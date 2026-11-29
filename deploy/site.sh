@@ -73,7 +73,11 @@ $DOMAIN {
         Referrer-Policy strict-origin-when-cross-origin
     }
 }
+
+# другие сайты на этом сервере (справка модератора и т.п.) лежат отдельными файлами
+import /etc/caddy/sites/*.caddy
 CADDY
+mkdir -p /etc/caddy/sites
 
 # если включён файрвол, открываем веб-порты
 if command -v ufw >/dev/null && ufw status | grep -q "Status: active"; then
