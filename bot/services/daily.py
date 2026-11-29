@@ -353,10 +353,12 @@ async def tick(bot: Bot) -> None:
         await db.prune_ai_log()   # разбивку расхода держим 40 дней
     if now.minute in (0, 30):
         trim_memory()
+    results_off = await db.kv_get("results_off") == "1"   # владелец выключил итоги дня во всех чатах
     for chat in await db.list_chats():
         ai.CURRENT_CHAT.set(chat)
         try:
-            if chat["results"] and now.hour == chat["results_hour"] and chat["last_results"] != day:
+            if (chat["results"] and not results_off and now.hour == chat["results_hour"]
+                    and chat["last_results"] != day):
                 await db.update_chat(chat["chat_id"], last_results=day)
                 await post_results(bot, chat)
             if (chat["pairpoll"] and chat["last_pairpoll"] != day and POLL_HOURS[0] <= now.hour < POLL_HOURS[1]

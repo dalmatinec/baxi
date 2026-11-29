@@ -41,13 +41,26 @@ async def cb_menu(cb: CallbackQuery, state: FSMContext) -> None:
             f"😎 Премиум-эмодзи бота: <b>{len(await db.emoji_list())}</b>\n"
             f"👑 Создатель: {creator}\n"
             f"🎁 Пробный период: <b>{config.TRIAL_DAYS} дн.</b> (TRIAL_DAYS в .env)\n"
-            f"🤖 Лимит ИИ в сутки: <b>${config.DAILY_LIMIT_USD:.2f}</b> (меняется в 🤖 ИИ и расход)\n\n"
+            f"🤖 Лимит ИИ в сутки: <b>${config.DAILY_LIMIT_USD:.2f}</b> (меняется в 🤖 ИИ и расход)\n"
+            f"📊 Итоги дня в чатах: <b>{'выключены везде' if await db.kv_get('results_off') == '1' else 'как в настройках чата'}</b>\n\n"
             "<i>Строки в .env меняются на сервере: nano /opt/linkhub/.env, потом systemctl restart linkhub</i>")
     await show(cb, text, kb([[("💾 Бэкап", "cfg:bk", "primary"), ("😎 Премиум-эмодзи", "cfg:emoji")],
                              [("🎁 Пробный и бесплатный", "cfg:pl"), ("✏️ Тексты бота", "cfg:tx")],
                              [("🎚 Активность для всех чатов", "cfg:cap")],
+                             [("📊 Итоги дня: " + ("выкл везде" if await db.kv_get("results_off") == "1"
+                                                  else "вкл"), "cfg:res")],
                              [("🩺 Состояние сервера", "cfg:hl", "success"), ("🔄 Меню команд", "cfg:cmds")],
                              [BACK_MENU]]))
+
+
+@router.callback_query(F.data == "cfg:res")
+async def cb_results_switch(cb: CallbackQuery, state: FSMContext) -> None:
+    """Владелец выключает автоматические итоги дня сразу во всех чатах (и включает обратно).
+    Ручная команда /results в чате продолжает работать."""
+    off = await db.kv_get("results_off") == "1"
+    await db.kv_set("results_off", "0" if off else "1")
+    await cb.answer("📊 Итоги дня снова по настройкам чатов" if off else "📊 Итоги дня выключены во всех чатах")
+    await cb_menu(cb, state)
 
 
 # ---------- состояние сервера ----------
