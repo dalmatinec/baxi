@@ -12,6 +12,8 @@ GET  /v1/wallet/{user_id}         монеты человека: {"coins", "leve
 POST /v1/coins/spend              {"user_id", "amount", "ref", "reason"} списать монеты (ник в модераторе):
                                   {"ok": true, "coins"} или {"ok": false, "error": "not_enough", "coins"};
                                   тот же ref второй раз не списывает
+POST /v1/coins/award              {"user_id", "amount", "ref", "reason"} монеты за игры модератора, один ref
+                                  один раз, не больше 2000 в сутки на человека -> {"ok", "given", "capped", "coins"}
 POST /v1/chat/move                {"src", "dst", "by_id"} модератор перенёс чат: Бакси переносит своё (аренду,
                                   репутацию, память о людях, триггеры). {"ok": true, "counts"} или
                                   {"ok": false, "error": "no_src" | "no_dst" | "same"}; повтор: {"ok": true, "already": true}
@@ -149,6 +151,20 @@ async def coins_spend(request: web.Request) -> web.Response:
     return _json(await guardlink.spend_coins(user_id, amount, ref, str(data.get("reason") or "")))
 
 
+async def coins_award(request: web.Request) -> web.Response:
+    """Монеты за игры модератора. {"user_id", "amount", "ref", "reason", "name"} -> {"ok", "given", "capped", "coins"}."""
+    try:
+        data = await request.json()
+        user_id, amount = int(data["user_id"]), int(data["amount"])
+        ref = str(data["ref"])[:80]
+    except (json.JSONDecodeError, KeyError, TypeError, ValueError):
+        return _json({"ok": False, "error": "bad request"}, 400)
+    if user_id <= 0 or not 0 < amount <= 10_000 or not ref:
+        return _json({"ok": False, "error": "bad request"}, 400)
+    return _json(await guardlink.award_coins(user_id, amount, ref, str(data.get("reason") or ""),
+                                             str(data.get("name") or "")[:64]))
+
+
 async def chat_user(request: web.Request) -> web.Response:
     """Репутация, ранг и монеты человека: модератор показывает их в профиле."""
     from bot.economy import catalog, store
@@ -205,6 +221,7 @@ def make_app(bot) -> web.Application:
     app.router.add_get("/v1/users", users)
     app.router.add_get(r"/v1/wallet/{user_id:\d+}", wallet)
     app.router.add_post("/v1/coins/spend", coins_spend)
+    app.router.add_post("/v1/coins/award", coins_award)
     app.router.add_post("/v1/chat/move", chat_move)
     return app
 

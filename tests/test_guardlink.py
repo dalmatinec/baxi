@@ -300,3 +300,20 @@ def test_chat_move_from_guard(tmp_path, monkeypatch):
         assert r["ok"] and r["already"]                               # повтор ничего не делает
         assert (await c.post("/v1/chat/move", json=body)).status == 401
     run(tmp_path, monkeypatch, fn)
+
+
+def test_coins_award_daily_cap(tmp_path, monkeypatch):
+    async def fn(c):
+        async def award(amount, ref):
+            r = await c.post("/v1/coins/award", headers=H, json={"user_id": 5, "amount": amount, "ref": ref,
+                                                                   "reason": "игра"})
+            return await r.json()
+        r = await award(500, "win:1")
+        assert r["given"] == 500
+        assert (await award(500, "win:1"))["repeat"]                 # повтор ничего не добавляет
+        for i in range(2, 5):
+            await award(500, f"win:{i}")                              # всего 2000
+        r = await award(100, "play:9")
+        assert r["given"] == 0 and r["capped"] and r["coins"] == 2000  # потолок суток
+        assert (await c.post("/v1/coins/award", json={"user_id": 5, "amount": 1, "ref": "x"})).status == 401
+    run(tmp_path, monkeypatch, fn)

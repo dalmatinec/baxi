@@ -65,6 +65,14 @@ CREATE TABLE IF NOT EXISTS guard_nicks (
     plain    TEXT    NOT NULL DEFAULT '',
     updated  INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS guard_awards (
+    ref      TEXT    PRIMARY KEY,                 -- номер начисления от модератора: повтор не начислит дважды
+    user_id  INTEGER NOT NULL,
+    amount   INTEGER NOT NULL,                    -- сколько начислено на самом деле (с учётом потолка)
+    reason   TEXT    NOT NULL DEFAULT '',
+    ts       INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS guard_awards_user ON guard_awards (user_id, ts);
 CREATE TABLE IF NOT EXISTS guard_spends (
     ref      TEXT    PRIMARY KEY,                 -- номер списания от модератора: повтор не спишет дважды
     user_id  INTEGER NOT NULL,
@@ -390,6 +398,29 @@ async def spend_coins(user_id: int, amount: int, ref: str, reason: str) -> dict:
         await c.commit()
         return {"ok": False, "error": "not_enough", "coins": (await store.wallet(user_id))["coins"]}
     return {"ok": True, "coins": (await store.wallet(user_id))["coins"]}
+
+
+AWARD_DAILY = 2000   # монет за игры модератора одному человеку за сутки, не больше
+
+
+async def award_coins(user_id: int, amount: int, ref: str, reason: str, name: str = "") -> dict:
+    """Начислить монеты за игры модератора (участие, победа, топ). Один ref один раз; за сутки не больше
+    AWARD_DAILY: что не влезло, просто не начисляется."""
+    from bot.economy import store
+    c = db.conn()
+    async with c.execute("SELECT amount FROM guard_awards WHERE ref = ?", (ref,)) as cur:
+        old = await cur.fetchone()
+    if old:
+        return {"ok": True, "repeat": True, "given": old[0], "coins": (await store.wallet(user_id))["coins"]}
+    async with c.execute("SELECT COALESCE(SUM(amount), 0) FROM guard_awards WHERE user_id = ? AND ts > ?",
+                         (user_id, now() - 86400)) as cur:
+        used = (await cur.fetchone())[0]
+    given = max(0, min(amount, AWARD_DAILY - used))
+    await c.execute("INSERT OR IGNORE INTO guard_awards (ref, user_id, amount, reason, ts) VALUES (?, ?, ?, ?, ?)",
+                    (ref, user_id, given, reason[:100], now()))
+    await c.commit()
+    coins = await store.add_coins(user_id, given, name) if given else (await store.wallet(user_id, name))["coins"]
+    return {"ok": True, "given": given, "capped": given < amount, "coins": coins}
 
 
 async def handle(bot, ev: dict) -> None:
