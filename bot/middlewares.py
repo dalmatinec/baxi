@@ -84,6 +84,8 @@ class GroupTracker(BaseMiddleware):
                         heard = await voice.hear(data["bot"], event)
                         if heard:
                             text = f"[голосовое] {heard}"
+                            from bot.handlers.voicetext import after_voice
+                            await after_voice(data["bot"], chat, event)
                 await db.add_history(event.chat.id, event.message_id, user.id, name, text, reply_name,
                                      reply_user_id=reply_user_id)
                 from bot.services import talk as _talk
