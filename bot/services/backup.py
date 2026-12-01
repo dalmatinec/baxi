@@ -151,31 +151,25 @@ def _gunzip(src: Path, dst: Path) -> None:
 
 # ---------- бэкап с сервера одной командой (перед обновлением) ----------
 # .venv/bin/python -m bot.services.backup   (update.sh делает это сам перед каждым обновлением)
-
-def _channel_from_db() -> str:
-    """Канал бэкапов из настроек, база только читается: бот в это время может работать."""
-    try:
-        con = sqlite3.connect(f"file:{config.DB_PATH}?mode=ro", uri=True)
-        row = con.execute("SELECT value FROM kv WHERE key = 'backup_channel'").fetchone()
-        con.close()
-        return (row[0] if row else "") or ""
-    except Exception:
-        return ""
-
+# Копия остаётся на сервере, файл уходит владельцам в личку бота (OWNER_IDS из .env).
 
 async def _cli() -> None:
     path = await make()
     rotate()
     print(f"Бэкап на сервере: {path} ({path.stat().st_size / 1024 / 1024:.1f} МБ)")
-    channel = os.getenv("BACKUP_CHANNEL", "").strip() or _channel_from_db()
-    if not channel or not config.BOT_TOKEN:
-        print("Канал бэкапов не настроен (/admin → Настройки → Бэкап), файл остался только на сервере")
+    if not config.BOT_TOKEN or not config.OWNER_IDS:
+        print("В .env нет BOT_TOKEN или OWNER_IDS: файл остался только на сервере")
         return
     bot = Bot(config.BOT_TOKEN)
+    caption = (f"💾 Бэкап перед обновлением {datetime.now(config.TZ):%d.%m.%Y %H:%M}\n"
+               "Восстановить: переслать этот файл боту сюда же")
     try:
-        caption = f"💾 Бэкап перед обновлением {datetime.now(config.TZ):%d.%m.%Y %H:%M}\nВосстановить: переслать боту в личку"
-        await bot.send_document(int(channel), FSInputFile(path), caption=caption, disable_notification=True)
-        print("Отправил в канал бэкапов")
+        for owner in config.OWNER_IDS:
+            try:
+                await bot.send_document(owner, FSInputFile(path), caption=caption, disable_notification=True)
+                print(f"Отправил владельцу {owner} в личку")
+            except Exception as exc:
+                print(f"Владельцу {owner} не отправилось: {exc}")
     finally:
         await bot.session.close()
 

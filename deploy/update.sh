@@ -3,7 +3,7 @@
 #   bash /opt/linkhub/deploy/update.sh
 set -euo pipefail
 cd /opt/linkhub
-# бэкап базы до обновления: на сервере и в канал бэкапов (если не вышло, обновление всё равно идёт)
+# бэкап базы до обновления: на сервере и владельцу в личку бота (если не вышло, обновление всё равно идёт)
 .venv/bin/python -m bot.services.backup || echo "бэкап перед обновлением не получился, проверь вручную"
 git pull --ff-only
 .venv/bin/pip install -q -r requirements.txt
