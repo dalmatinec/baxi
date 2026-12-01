@@ -44,8 +44,8 @@ async def cb_menu(cb: CallbackQuery, state: FSMContext) -> None:
             f"🤖 Лимит ИИ в сутки: <b>${config.DAILY_LIMIT_USD:.2f}</b> (меняется в 🤖 ИИ и расход)\n"
             f"📊 Итоги дня в чатах: <b>{'выключены везде' if await db.kv_get('results_off') == '1' else 'как в настройках чата'}</b>\n\n"
             "<i>Строки в .env меняются на сервере: nano /opt/linkhub/.env, потом systemctl restart linkhub</i>")
-    await show(cb, text, kb([[("💾 Бэкап", "cfg:bk", "primary"), ("😎 Премиум-эмодзи", "cfg:emoji")],
-                             [("🎁 Пробный и бесплатный", "cfg:pl"), ("✏️ Тексты бота", "cfg:tx")],
+    await show(cb, text, kb([[("💾 Бэкап", "cfg:bk", "primary"), ("🎨 Оформление", "sec:look")],
+                             [("🎁 Пробный и бесплатный", "cfg:pl")],
                              [("🎚 Активность для всех чатов", "cfg:cap")],
                              [("📊 Итоги дня: " + ("выкл везде" if await db.kv_get("results_off") == "1"
                                                   else "вкл"), "cfg:res")],
@@ -151,7 +151,7 @@ async def _emoji_screen(target) -> None:
             "Иначе показывается обычный эмодзи, ничего не ломается.</i>\n\n"
             + (f"Сейчас ({len(rows)}): {sample}" if rows else "Пока пусто."))
     await show(target, text, kb([[("🗑 Очистить все", "cfg:emoji:clear", "danger")] if rows else [],
-                                 [("⬅️ Настройки", "cfg:menu"), BACK_MENU]]))
+                                 [("⬅️ Оформление", "sec:look"), BACK_MENU]]))
 
 
 @router.callback_query(F.data == "cfg:emoji")
@@ -330,8 +330,8 @@ async def cb_texts(cb: CallbackQuery, state: FSMContext) -> None:
     await show(cb, "✏️ <b>Тексты бота в чатах</b>\n\nСообщения, которые бот пишет сам: репутация, деньги, кости, "
                    "Жизнь. Выбери раздел, внутри можно посмотреть, как всё выглядит, и поменять любой текст.\n\n"
                    "Можно с премиум-эмодзи, жирным, курсивом: как пришлёшь, так и будет во всех чатах. "
-                   "Обычные эмодзи бот сам меняет на премиум из эмодзи-пака (Настройки → Эмодзи).",
-               kb(rows + [[("⬅️ Настройки", "cfg:menu"), BACK_MENU]]))
+                   "Обычные эмодзи бот сам меняет на премиум из эмодзи-пака (Оформление → Премиум-эмодзи).",
+               kb(rows + [[("⬅️ Оформление", "sec:look"), BACK_MENU]]))
 
 
 async def _group_screen(cb: CallbackQuery, n: int) -> None:

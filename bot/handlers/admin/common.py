@@ -127,7 +127,7 @@ async def menu_kb() -> InlineKeyboardMarkup:
         [("💬 Чаты", "ch:list"), ("👥 Люди", "ppl:menu")],
         [("💰 Деньги", "sec:money"),
          (f"📣 Реклама · {w['orders']}" if w["orders"] else "📣 Реклама", "sec:ads", "danger" if w["orders"] else None)],
-        [("🎨 Меню и тексты", "se:list"), ("🗂 Фразы, стикеры", "ph:menu")],
+        [("🧠 ИИ и голос", "aiv:menu"), ("🗂 Фразы, стикеры", "ph:menu")],
         [("🤖 ИИ и расход", "spend"), ("⚙️ Настройки", "cfg:menu")],
         [("💼 Клиенты", "cl:list", "success")] if config.IS_MAIN else [],
     ])
@@ -145,8 +145,10 @@ SECTIONS = {
         [("🛒 Товары за звёзды", "sh:menu"), ("🧾 Платежи и возвраты", "sh:pay")],
         [("💵 Деньги и Жизнь: выдать, тесты", "eca:menu", "success")],
     ]),
-    "look": ("🎨 <b>Оформление</b>\n\nТо, что люди видят в личке, и фразы бота в чатах.", [
-        [("🎨 Экраны и тексты", "se:list", "primary"), ("🗯 Фразы и стикеры", "ph:menu")],
+    "look": ("🎨 <b>Оформление</b>\n\nТо, что люди видят в личке, тексты бота в чатах, премиум-эмодзи и фразы.", [
+        [("📄 Меню и экраны лички", "se:list", "primary"), ("✏️ Тексты бота в чатах", "cfg:tx")],
+        [("😎 Премиум-эмодзи", "cfg:emoji"), ("🗯 Фразы и стикеры", "ph:menu")],
+        [("⬅️ Настройки", "cfg:menu")],
     ]),
 }
 
@@ -284,8 +286,7 @@ async def cb_spend(cb: CallbackQuery) -> None:
     steps = [0.1, 0.15, 0.2, 0.3, 0.5, 1]
     row = [((f"✓ ${v:g}" if abs(v - config.DAILY_LIMIT_USD) < 1e-9 else f"${v:g}"), f"lim:{v}") for v in steps]
     await show(cb, text, kb([[("⏰ По часам", "spend:hour"), ("💬 По чатам", "spend:chat_id"), ("🧩 На что", "spend:kind")],
-                             [("🎙 Голос: расход", "vspend:1")],
-                             [("🧪 Проверить ИИ", "chk:ai"), ("🧪 Проверить голос", "chk:menu")],
+                             [("🎙 Голос: расход", "vspend:1"), ("🧠 ИИ и голос", "aiv:menu")],
                              [("🎚 Частота и доля ИИ для всех чатов", "cfg:cap")],
                              row[:3], row[3:], [("✏️ Своя сумма", "lim:own")], [BACK_MENU]]))
 
@@ -347,7 +348,27 @@ class VoiceCheck(StatesGroup):
     wait = State()
 
 
-CHECK_BACK = [("🧪 Голос", "chk:menu"), ("⬅️ Расход", "spend")]
+CHECK_BACK = [("⬅️ ИИ и голос", "aiv:menu")]
+
+
+@router.callback_query(lambda c: c.data == "aiv:menu")
+async def cb_ai_voice(cb: CallbackQuery, state: FSMContext) -> None:
+    """🧠 ИИ и голос: проверить, что нейросеть и голос работают, выбрать голос Бакси. Расход отдельно."""
+    from bot.services import voice
+    await state.clear()
+    cur = await voice.settings()
+    ai_line = (f"✅ работает, модель <code>{esc(config.AI_MODEL)}</code>" if config.IS_MAIN else "✅ работает") \
+        if ai.enabled() else "❌ нет ключа AI_API_KEY в .env"
+    voice_line = (f"✅ ключ есть, голос <code>{esc(cur['voice'])}</code> · {esc(cur['role'] or 'обычный')} · "
+                  f"скорость {esc(cur['speed'])}" if voice.available() else "❌ нет YANDEX_API_KEY в .env")
+    await show(cb, "🧠 <b>ИИ и голос</b>\n\n"
+                   f"🤖 Нейросеть: {ai_line}\n🎙 Голос: {voice_line}\n\n"
+                   "Голос включается в каждом чате отдельно: 💬 Чаты → чат → 🎙 Голос.",
+               kb([[("🧪 Проверить ИИ", "chk:ai"), ("🎛 Выбрать голос", "chk:pick")],
+                   [("🗣 Озвучить фразу", "chk:tts"), ("👂 Распознать голосовое", "chk:stt")],
+                   [("🤖 Расход ИИ", "spend"), ("🎙 Расход голоса", "vspend:1")],
+                   [("🎚 Частота и доля ИИ для всех чатов", "cfg:cap")],
+                   [BACK_MENU]]))
 
 
 @router.callback_query(lambda c: c.data == "chk:ai")
@@ -356,7 +377,7 @@ async def cb_check_ai(cb: CallbackQuery) -> None:
     import time
     await cb.answer("спрашиваю нейросеть…")
     if not ai.enabled():
-        return await show(cb, "🤖 Нейросеть выключена: в .env нет ключа AI_API_KEY.", kb([[("⬅️ Расход", "spend")]]))
+        return await show(cb, "🤖 Нейросеть выключена: в .env нет ключа AI_API_KEY.", kb([CHECK_BACK]))
     start = time.time()
     answer = await ai.chat([{"role": "system", "content": "Ты Бакси, живой участник чата: коротко, с юмором, без запятых."},
                             {"role": "user", "content": "Скажи одной фразой как у тебя дела"}],
@@ -368,7 +389,7 @@ async def cb_check_ai(cb: CallbackQuery) -> None:
     else:
         why = "лимит на сегодня или пауза" if ai.LAST_FAIL == "limit" else "сервис не ответил или ошибка ключа"
         text = f"🤖 <b>Нейросеть не ответила</b> ❌\nПричина: {why} ({took:.1f} с).\nЛоги: journalctl -u linkhub -n 50"
-    await show(cb, text, kb([[("🔁 Ещё раз", "chk:ai"), ("⬅️ Расход", "spend")]]))
+    await show(cb, text, kb([[("🔁 Ещё раз", "chk:ai"), ("⬅️ ИИ и голос", "aiv:menu")]]))
 
 
 @router.callback_query(lambda c: c.data == "chk:menu")
@@ -386,7 +407,7 @@ async def cb_check_menu(cb: CallbackQuery, state: FSMContext) -> None:
                    "Своя фраза для озвучки: /voicetest твой текст",
                kb([[("🗣 Озвучить фразу", "chk:tts"), ("👂 Распознать моё голосовое", "chk:stt")],
                    [("🎛 Выбрать голос Бакси", "chk:pick")],
-                   [("⬅️ Расход", "spend"), BACK_MENU]]))
+                   [("⬅️ ИИ и голос", "aiv:menu"), BACK_MENU]]))
 
 
 SAMPLE = "Салам! Ну что, опять без меня всё обсудили? Ладно, рассказывайте, что у вас нового."
@@ -410,7 +431,7 @@ async def cb_voice_pick(cb: CallbackQuery) -> None:
     await show(cb, "🎛 <b>Голос Бакси</b>\n\nЖми на голос: пришлю пример. Под примером можно поменять амплуа и скорость "
                    "и сделать голос основным.\n\n💡 Живее всего обычно звучат Антон и Кирилл с амплуа good и "
                    "скоростью 1.1. Захар и Ермил старее, звучат ровнее.",
-               kb(rows + [[("⬅️ Проверка голоса", "chk:menu")]]))
+               kb(rows + [[("⬅️ ИИ и голос", "aiv:menu")]]))
 
 
 @router.callback_query(lambda c: c.data.startswith("chk:p:") or c.data.startswith("chk:s:"))
@@ -461,7 +482,7 @@ async def cb_check_stt(cb: CallbackQuery, state: FSMContext) -> None:
         return await cb.answer("нет YANDEX_API_KEY в .env", show_alert=True)
     await state.set_state(VoiceCheck.wait)
     await show(cb, "👂 Пришли сюда голосовое (до 2 минут), верну текст, который услышал.",
-               kb([[("Отмена", "chk:menu")]]))
+               kb([[("Отмена", "aiv:menu")]]))
 
 
 @router.message(VoiceCheck.wait, F.voice)

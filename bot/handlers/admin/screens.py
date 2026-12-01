@@ -51,7 +51,7 @@ async def cb_list(cb: CallbackQuery, state: FSMContext) -> None:
     await state.clear()
     rows = [[(f"📄 {title}", f"se:o:{key}")] for key, title in screens.TITLES.items()]
     await show(cb, "🎨 <b>Экраны и тексты</b>\n\nЭто то, что видят люди в личке с ботом. "
-                   "Выбери экран, чтобы поменять текст, картинку или кнопки.", kb(rows + [[BACK_MENU]]))
+                   "Выбери экран, чтобы поменять текст, картинку или кнопки.", kb(rows + [[("⬅️ Оформление", "sec:look"), BACK_MENU]]))
 
 
 async def _card(target, key: str) -> None:
