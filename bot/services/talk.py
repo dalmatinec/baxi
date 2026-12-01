@@ -260,7 +260,39 @@ async def ai_answer(bot: Bot, chat, message: Message, author: str, text: str, ju
             from bot.services import reactions
             await reactions.react(bot, chat, message)
         return
-    await send_parts(bot, chat, prompts.split_parts(reply) or [reply], message, author, got)
+    parts = prompts.split_parts(reply) or [reply]
+    from bot.services import voice
+    if voice.want_voice(chat, bool(message.voice), " ".join(parts)):
+        if await send_voice(bot, chat, " ".join(parts), message, author, got):
+            return
+    await send_parts(bot, chat, parts, message, author, got)
+
+
+async def send_voice(bot: Bot, chat, text: str, message: Message, author: str, got: float) -> bool:
+    """Ответ голосовым голосом Захара. False: озвучка не вышла (лимит, сбой), тогда пишем текстом."""
+    from aiogram.types import BufferedInputFile
+
+    from bot.services import voice
+    chat_id = chat["chat_id"]
+    try:
+        await bot.send_chat_action(chat_id, ChatAction.RECORD_VOICE)
+    except Exception:
+        pass
+    audio = await voice.synth(text, chat_id)
+    if not audio:
+        return False
+    left = brain.typing_delay(text) - (time.time() - got)
+    while left > 0:   # как человек: «записывает голосовое…»
+        try:
+            await bot.send_chat_action(chat_id, ChatAction.RECORD_VOICE)
+        except Exception:
+            pass
+        step = min(left, 4.5)
+        await asyncio.sleep(step)
+        left -= step
+    sent = await bot.send_voice(chat_id, BufferedInputFile(audio, "baxi.ogg"), reply_parameters=_reply(message))
+    await remember_self(bot, chat, sent, text, author)
+    return True
 
 
 async def send_parts(bot: Bot, chat, parts: list[str], message: Message, author: str, got: float) -> None:

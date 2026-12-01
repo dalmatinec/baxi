@@ -78,6 +78,12 @@ class GroupTracker(BaseMiddleware):
                     reply_name = chat["bot_name"] if rt.from_user.id == bot.id else \
                         full_name(rt.from_user.first_name, rt.from_user.last_name, rt.from_user.username)
                 text = describe(event)
+                if event.content_type == "voice":
+                    from bot.services import voice
+                    if voice.enabled(chat):   # 🎙 включён: голосовое становится текстом для памяти и ответа
+                        heard = await voice.hear(data["bot"], event)
+                        if heard:
+                            text = f"[голосовое] {heard}"
                 await db.add_history(event.chat.id, event.message_id, user.id, name, text, reply_name,
                                      reply_user_id=reply_user_id)
                 from bot.services import talk as _talk

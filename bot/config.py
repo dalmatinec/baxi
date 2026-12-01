@@ -44,6 +44,18 @@ OWNER_IDS = {int(x) for x in os.getenv("OWNER_IDS", "").replace(" ", "").split("
 AI_BASE_URL = os.getenv("AI_BASE_URL", "https://api.deepseek.com").rstrip("/")
 AI_API_KEY = os.getenv("AI_API_KEY", "")
 AI_MODEL = os.getenv("AI_MODEL", "deepseek-chat")
+
+# Голос: Yandex SpeechKit (Казахстан, API v3). Ключ сервисного аккаунта только в .env на сервере.
+YANDEX_API_KEY = os.getenv("YANDEX_API_KEY", "").strip()
+VOICE_NAME = os.getenv("VOICE_NAME", "zahar")            # голос Бакси
+VOICE_ROLE = os.getenv("VOICE_ROLE", "")                 # амплуа голоса (у zahar: neutral, good), пусто: по умолчанию
+VOICE_SPEED = os.getenv("VOICE_SPEED", "1.0")
+VOICE_SHARE = float(os.getenv("VOICE_SHARE", "0.2") or 0.2)    # на обычный текст голосом отвечает каждый 5-й раз
+VOICE_MAX_CHARS = int(os.getenv("VOICE_MAX_CHARS", "250") or 250)   # длиннее: текстом (250 символов = 1 единица)
+VOICE_DAY_REPLIES = int(os.getenv("VOICE_DAY_REPLIES", "60") or 60)  # голосовых ответов в день на чат, не больше
+VOICE_DAY_HEARD = int(os.getenv("VOICE_DAY_HEARD", "300") or 300)    # распознаваний в день на чат, не больше
+VOICE_MAX_SECONDS = int(os.getenv("VOICE_MAX_SECONDS", "120") or 120)  # длиннее не распознаём
+KZT_PER_USD = float(os.getenv("KZT_PER_USD", "500") or 500)         # для расхода в долларах
 AI_TIMEOUT = _float("AI_TIMEOUT", 40)
 AI_MAX_TOKENS = _int("AI_MAX_TOKENS", 160)
 AI_TEMPERATURE = _float("AI_TEMPERATURE", 1.1)

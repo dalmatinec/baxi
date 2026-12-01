@@ -55,7 +55,8 @@ async def _card(target, chat_id: int) -> None:
          (f"📣 Реклама: {'✅' if c['ads'] else '❌'}", f"ch:ads:{cid}")],
         [("👁 Итоги картинками", f"ch:rp:{cid}"),
          (f"🎨 Цвет: {STYLES[style_for(cid, c['card_style'])][0]}", f"ch:cs:{cid}")] if not pending else [],
-        [(f"🔔 Тегать: {'✅' if c['tag_user'] else 'выкл'}", f"ch:tg:{cid}")] if not pending else [],
+        [(f"🔔 Тегать: {'✅' if c['tag_user'] else 'выкл'}", f"ch:tg:{cid}"),
+         (f"🎙 Голос: {'✅' if c['voice'] else 'выкл'}", f"ch:vc:{cid}")] if not pending else [],
         [("🚫 Отказать", f"ap:no:{cid}", "danger")] if pending else [],
     ] + _contact(c) + [[("🧠 Стереть заметки", f"ch:nz:{cid}"), ("🚪 Выйти из чата", f"ch:bye:{cid}")]
                        if not pending else [],
@@ -229,6 +230,20 @@ async def cb_leave_delete(cb: CallbackQuery, bot: Bot) -> None:
     await db.delete_chat(cid)
     await cb.answer("🗑 Вышел и убрал из списка", show_alert=True)
     await _list(cb)
+
+
+@router.callback_query(F.data.startswith("ch:vc:"))
+async def cb_voice(cb: CallbackQuery) -> None:
+    """🎙 Голос в чате: слышит голосовые и иногда отвечает голосом. Нужен YANDEX_API_KEY в .env."""
+    from bot.services import voice
+    if not voice.available():
+        return await cb.answer("Сначала добавь YANDEX_API_KEY в .env на сервере и перезапусти бота", show_alert=True)
+    cid = int(cb.data.split(":")[2])
+    chat = await db.get_chat(cid)
+    if chat:
+        await db.update_chat(cid, voice=0 if chat["voice"] else 1)
+        await cb.answer("🎙 Голос включён" if not chat["voice"] else "🎙 Голос выключен")
+    await _card(cb, cid)
 
 
 @router.callback_query(F.data.startswith("ch:ads:"))

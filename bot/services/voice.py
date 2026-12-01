@@ -1,0 +1,258 @@
+"""Голос Бакси через Yandex SpeechKit (регион Казахстан, API v3).
+
+  слышит: голосовое человека → текст (асинхронное распознавание), дальше как обычное сообщение: память,
+          характер, обращение по имени («бакси, ...» голосом тоже работает)
+  говорит: готовый текст ответа нейросети → голосовое OGG Opus голосом config.VOICE_NAME (Захар)
+
+Работает только в чатах, где владелец включил 🎙 Голос (карточка чата), и если в .env есть YANDEX_API_KEY.
+Когда отвечать голосом: всегда, если человек сам прислал голосовое, и примерно каждый 5-й раз на текст.
+Длинные ответы (больше 250 символов, то есть дороже одной единицы) и любые сбои: обычным текстом.
+Расход в тенге пишется в voice_log и виден в админке: Расход → 🎙 Голос."""
+
+import asyncio
+import base64
+import json
+import logging
+import math
+import random
+import re
+import time
+
+import httpx
+
+from bot import config, db
+
+log = logging.getLogger(__name__)
+
+TTS_URL = "https://tts.api.ml.yandexcloud.kz/tts/v3/utteranceSynthesis"
+STT_URL = "https://stt.api.ml.yandexcloud.kz/stt/v3/recognizeFileAsync"
+STT_RESULT_URL = "https://stt.api.ml.yandexcloud.kz/stt/v3/getRecognition"
+TTS_UNIT_CHARS, TTS_UNIT_KZT = 250, 1.0771      # синтез: за каждые 250 символов
+STT_SEC_KZT, STT_MIN_SEC = 0.0673, 15           # распознавание файла: за секунду, минимум 15 секунд
+
+HEARD: dict[tuple[int, int], str] = {}          # (чат, сообщение) → что сказали в голосовом
+_client: httpx.AsyncClient | None = None
+_ready = False
+
+
+def _http() -> httpx.AsyncClient:
+    global _client
+    if _client is None:
+        _client = httpx.AsyncClient(timeout=httpx.Timeout(30.0, connect=10.0))
+    return _client
+
+
+def _headers() -> dict:
+    return {"Authorization": f"Api-Key {config.YANDEX_API_KEY}"}
+
+
+def available() -> bool:
+    return bool(config.YANDEX_API_KEY)
+
+
+def enabled(chat) -> bool:
+    return available() and bool(chat and chat["voice"])
+
+
+# ---------- учёт расхода ----------
+
+async def _init() -> None:
+    global _ready
+    if _ready:
+        return
+    await db.conn().execute("CREATE TABLE IF NOT EXISTS voice_log (ts REAL NOT NULL, day TEXT NOT NULL, "
+                            "chat_id INTEGER NOT NULL DEFAULT 0, kind TEXT NOT NULL, units REAL NOT NULL DEFAULT 0, "
+                            "kzt REAL NOT NULL DEFAULT 0)")
+    await db.conn().execute("CREATE INDEX IF NOT EXISTS voice_log_day ON voice_log (day)")
+    await db.conn().commit()
+    _ready = True
+
+
+async def _log(chat_id: int, kind: str, units: float, kzt: float) -> None:
+    await _init()
+    await db.conn().execute("INSERT INTO voice_log (ts, day, chat_id, kind, units, kzt) VALUES (?, ?, ?, ?, ?, ?)",
+                            (time.time(), db.today(), chat_id, kind, units, kzt))
+    await db.conn().commit()
+
+
+async def count_today(chat_id: int, kind: str) -> int:
+    await _init()
+    async with db.conn().execute("SELECT COUNT(*) FROM voice_log WHERE day = ? AND chat_id = ? AND kind = ?",
+                                 (db.today(), chat_id, kind)) as cur:
+        return (await cur.fetchone())[0]
+
+
+async def spend(days: int = 1) -> dict:
+    """Для админки: {'tts': (запросов, тенге), 'stt': (...), 'chats': [(chat_id, тенге, запросов)]}."""
+    await _init()
+    since = time.time() - days * 86400 if days > 1 else 0
+    where, args = ("ts >= ?", (since,)) if days > 1 else ("day = ?", (db.today(),))
+    out = {"tts": (0, 0.0), "stt": (0, 0.0), "chats": []}
+    async with db.conn().execute(f"SELECT kind, COUNT(*), COALESCE(SUM(kzt), 0) FROM voice_log WHERE {where} "
+                                 "GROUP BY kind", args) as cur:
+        for kind, n, kzt in await cur.fetchall():
+            out[kind] = (n, kzt)
+    async with db.conn().execute(f"SELECT chat_id, COALESCE(SUM(kzt), 0) AS k, COUNT(*) FROM voice_log WHERE {where} "
+                                 "GROUP BY chat_id ORDER BY k DESC LIMIT 10", args) as cur:
+        out["chats"] = list(await cur.fetchall())
+    return out
+
+
+# ---------- говорит ----------
+
+_EMOJI = re.compile(r"[^\w\s.,!?…:;()«»\"'%+-]", re.UNICODE)
+
+
+def speakable(text: str) -> str:
+    """Текст для озвучки: без эмодзи и разметки, ссылки не читаем."""
+    text = re.sub(r"https?://\S+", "", text or "")
+    text = re.sub(r"<[^>]+>", "", text)
+    return " ".join(_EMOJI.sub(" ", text).split())
+
+
+def want_voice(chat, incoming_voice: bool, text: str) -> bool:
+    """Отвечать ли голосом: включено в чате, ответ короткий, на голосовое всегда, на текст изредка."""
+    if not enabled(chat) or not speakable(text) or len(speakable(text)) > config.VOICE_MAX_CHARS:
+        return False
+    return incoming_voice or random.random() < config.VOICE_SHARE
+
+
+async def synth(text: str, chat_id: int = 0) -> bytes | None:
+    """Голосовое OGG Opus или None (ключа нет, лимит, сбой: тогда бот пишет текстом)."""
+    text = speakable(text)
+    if not available() or not text:
+        return None
+    if chat_id and await count_today(chat_id, "tts") >= config.VOICE_DAY_REPLIES:
+        return None
+    hints = [{"voice": config.VOICE_NAME}]
+    if config.VOICE_ROLE:
+        hints.append({"role": config.VOICE_ROLE})
+    if config.VOICE_SPEED and config.VOICE_SPEED != "1.0":
+        hints.append({"speed": config.VOICE_SPEED})
+    body = {"text": text, "hints": hints, "outputAudioSpec": {"containerAudio": {"containerAudioType": "OGG_OPUS"}},
+            "loudnessNormalizationType": "LUFS"}
+    try:
+        resp = await _http().post(TTS_URL, headers=_headers(), json=body)
+        if resp.status_code != 200:
+            log.warning("Озвучка: %s %s", resp.status_code, resp.text[:300])
+            return None
+        audio = b"".join(base64.b64decode(chunk) for chunk in _audio_chunks(resp.text))
+    except Exception as exc:
+        log.warning("Озвучка не получилась: %s", exc)
+        return None
+    if not audio:
+        return None
+    units = math.ceil(len(text) / TTS_UNIT_CHARS)
+    await _log(chat_id, "tts", units, units * TTS_UNIT_KZT)
+    return audio
+
+
+def _objects(raw: str) -> list[dict]:
+    """Потоковый ответ: JSON-объекты подряд (по строке, слитно или массивом). Разбираем любой вариант."""
+    dec, pos, out = json.JSONDecoder(), 0, []
+    raw = raw.strip()
+    while pos < len(raw):
+        while pos < len(raw) and raw[pos] in " \r\n\t,[]":
+            pos += 1
+        if pos >= len(raw):
+            break
+        try:
+            obj, pos = dec.raw_decode(raw, pos)
+        except ValueError:
+            break
+        if isinstance(obj, dict):
+            out.append(obj.get("result", obj))
+    return out
+
+
+def _audio_chunks(raw: str) -> list[str]:
+    """Из каждого куска ответа достаём audioChunk.data (base64)."""
+    out = []
+    for obj in _objects(raw):
+        data = (obj.get("audioChunk") or {}).get("data")
+        if data:
+            out.append(data)
+    return out
+
+
+# ---------- слышит ----------
+
+async def recognize(audio: bytes, seconds: int, chat_id: int = 0) -> str:
+    """Текст голосового или '' (не вышло, слишком длинное, лимит на сегодня)."""
+    if not available() or not audio or seconds > config.VOICE_MAX_SECONDS:
+        return ""
+    if chat_id and await count_today(chat_id, "stt") >= config.VOICE_DAY_HEARD:
+        return ""
+    body = {"content": base64.b64encode(audio).decode(),
+            "recognitionModel": {"model": "general",
+                                 "audioFormat": {"containerAudio": {"containerAudioType": "OGG_OPUS"}},
+                                 "textNormalization": {"textNormalization": "TEXT_NORMALIZATION_ENABLED",
+                                                       "literatureText": True},
+                                 "languageRestriction": {"restrictionType": "WHITELIST",
+                                                         "languageCode": ["ru-RU", "kk-KZ"]}}}
+    try:
+        resp = await _http().post(STT_URL, headers=_headers(), json=body)
+        if resp.status_code != 200:
+            log.warning("Распознавание: %s %s", resp.status_code, resp.text[:300])
+            return ""
+        op = resp.json().get("id")
+        text = await _wait_result(op) if op else ""
+    except Exception as exc:
+        log.warning("Распознавание не получилось: %s", exc)
+        return ""
+    await _log(chat_id, "stt", seconds, max(STT_MIN_SEC, seconds) * STT_SEC_KZT)
+    return text
+
+
+async def _wait_result(op: str, timeout: float = 25) -> str:
+    """Ждём результат: короткое голосовое обычно готово за 2-5 секунд."""
+    start = time.time()
+    await asyncio.sleep(1.5)
+    while time.time() - start < timeout:
+        resp = await _http().get(STT_RESULT_URL, headers=_headers(), params={"operationId": op})
+        if resp.status_code == 200 and resp.text.strip():
+            text = _final_text(resp.text)
+            if text:
+                return text
+        await asyncio.sleep(1.5)
+    return ""
+
+
+def _final_text(raw: str) -> str:
+    """Склеиваем финальные куски: берём нормализованный текст, если есть, иначе обычный."""
+    final, norm = [], []
+    for obj in _objects(raw):
+        if obj.get("channelTag") not in (None, "0", 0):
+            continue
+        for key, bucket in (("final", final), ("finalRefinement", norm)):
+            part = obj.get(key) or {}
+            if key == "finalRefinement":
+                part = part.get("normalizedText") or {}
+            alts = part.get("alternatives") or []
+            if alts and alts[0].get("text"):
+                bucket.append(alts[0]["text"])
+    return " ".join(norm or final).strip()
+
+
+async def hear(bot, message) -> str:
+    """Голосовое из чата → текст (запоминаем, чтобы обработчик чата взял его как обычный текст)."""
+    v = message.voice
+    if not v or v.duration > config.VOICE_MAX_SECONDS:
+        return ""
+    try:
+        file = await bot.get_file(v.file_id)
+        data = await bot.download_file(file.file_path)
+        audio = data.read() if hasattr(data, "read") else bytes(data)
+    except Exception as exc:
+        log.warning("Голосовое не скачалось: %s", exc)
+        return ""
+    text = await recognize(audio, v.duration, message.chat.id)
+    if text:
+        if len(HEARD) > 500:
+            HEARD.clear()
+        HEARD[(message.chat.id, message.message_id)] = text
+    return text
+
+
+def heard(chat_id: int, message_id: int) -> str:
+    return HEARD.get((chat_id, message_id), "")

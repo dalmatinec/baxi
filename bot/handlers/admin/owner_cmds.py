@@ -86,3 +86,21 @@ async def cmd_maint(message: Message, state: FSMContext) -> None:
                          "Нейросеть на паузе, сам в разговоры не лезет, на обращения отвечает шуткой вроде "
                          f"<i>{maint.PHRASES[0]}</i>\nИгры и команды работают. Выключить: /maint off",
                          parse_mode="HTML")
+
+
+@router.message(Command("voicetest"))
+async def cmd_voicetest(message: Message, bot: Bot, state: FSMContext) -> None:
+    """Проверка голоса: Захар говорит фразу (или твой текст после команды). Только владельцу."""
+    from aiogram.types import BufferedInputFile
+
+    from bot import config
+    from bot.services import voice
+    await state.clear()
+    if not voice.available():
+        return await message.answer("🎙 Ключа нет: добавь YANDEX_API_KEY в .env на сервере и перезапусти бота")
+    text = (message.text or "").partition(" ")[2].strip() or "Салам, я Бакси. Теперь умею говорить голосом, так что держитесь."
+    audio = await voice.synth(text)
+    if not audio:
+        return await message.answer("🎙 Яндекс не ответил. Смотри логи: journalctl -u linkhub -n 50 | grep -i озвуч")
+    await bot.send_voice(message.chat.id, BufferedInputFile(audio, "baxi.ogg"),
+                         caption=f"🎙 {config.VOICE_NAME}" + (f" · {config.VOICE_ROLE}" if config.VOICE_ROLE else ""))

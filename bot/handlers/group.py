@@ -40,6 +40,9 @@ async def on_message(message: Message, bot: Bot, chat_row=None, user_row=None) -
 
     me = await bot.me()
     text = message.text or message.caption or ""
+    if message.voice:
+        from bot.services import voice
+        text = voice.heard(chat_id, message.message_id)   # голосовое уже распознано (если в чате включён 🎙)
     rt = message.reply_to_message
     reply_to_bot = bool(rt and rt.from_user and rt.from_user.id == me.id)
     aliases = brain.parse_aliases(chat_row["bot_name"], chat_row["aliases"])

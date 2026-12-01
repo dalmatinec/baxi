@@ -284,6 +284,7 @@ async def cb_spend(cb: CallbackQuery) -> None:
     steps = [0.1, 0.15, 0.2, 0.3, 0.5, 1]
     row = [((f"✓ ${v:g}" if abs(v - config.DAILY_LIMIT_USD) < 1e-9 else f"${v:g}"), f"lim:{v}") for v in steps]
     await show(cb, text, kb([[("⏰ По часам", "spend:hour"), ("💬 По чатам", "spend:chat_id"), ("🧩 На что", "spend:kind")],
+                             [("🎙 Голос: расход", "vspend:1")],
                              [("🎚 Частота и доля ИИ для всех чатов", "cfg:cap")],
                              row[:3], row[3:], [("✏️ Своя сумма", "lim:own")], [BACK_MENU]]))
 
@@ -310,6 +311,32 @@ async def cb_spend_split(cb: CallbackQuery) -> None:
     text = (f"🤖 <b>{titles.get(by, by)}, сегодня</b>\n\n" + ("\n".join(lines) if lines else "Сегодня запросов пока нет.")
             + f"\n\nВсего: <b>${sum(r['usd'] for r in rows):.4f}</b> · {sum(r['requests'] for r in rows)} запр.")
     await show(cb, text, kb([[("⏰ По часам", "spend:hour"), ("💬 По чатам", "spend:chat_id"), ("🧩 На что", "spend:kind")],
+                             [("⬅️ Расход", "spend"), BACK_MENU]]))
+
+
+@router.callback_query(lambda c: c.data.startswith("vspend:"))
+async def cb_voice_spend(cb: CallbackQuery) -> None:
+    """🎙 Голос отдельно от текста: распознавание и озвучка, в тенге и долларах, за сегодня или 30 дней."""
+    from bot.services import voice
+    days = int(cb.data.split(":")[1])
+    data = await voice.spend(days)
+    (tn, tk), (sn, sk) = data["tts"], data["stt"]
+    total = tk + sk
+    chats = {c["chat_id"]: c["title"] for c in await db.list_chats(active_only=False)}
+    usd = config.KZT_PER_USD
+    lines = [f"• {esc(short(chats.get(cid) or str(cid), 28))}: <b>{k:.0f} ₸</b> · {n} запр." for cid, k, n in data["chats"]]
+    period = "сегодня" if days == 1 else f"за {days} дней"
+    text = (f"🎙 <b>Голос, {period}</b>\n"
+            f"Голос: <code>{esc(config.VOICE_NAME)}</code> · "
+            + ("ключ есть ✅" if voice.available() else "ключа нет: YANDEX_API_KEY в .env") + "\n\n"
+            f"🗣 Озвучка ответов: <b>{tk:.0f} ₸</b> (${tk / usd:.3f}) · {tn} шт.\n"
+            f"👂 Распознавание голосовых: <b>{sk:.0f} ₸</b> (${sk / usd:.3f}) · {sn} шт.\n"
+            f"Всего: <b>{total:.0f} ₸</b> (${total / usd:.3f})\n\n"
+            + ("<b>По чатам:</b>\n" + "\n".join(lines) if lines else "Голосовых пока не было.")
+            + "\n\n💡 Яндекс: озвучка ≈1 ₸ за 250 символов, распознавание ≈1 ₸ за 15 секунд. "
+              "Точная сумма и остаток гранта: консоль Yandex Cloud → Биллинг. Включить голос в чате: "
+              "Чаты → чат → 🎙 Голос.")
+    await show(cb, text, kb([[("Сегодня", "vspend:1"), ("30 дней", "vspend:30")],
                              [("⬅️ Расход", "spend"), BACK_MENU]]))
 
 
