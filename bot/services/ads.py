@@ -22,8 +22,38 @@ def markup(buttons) -> InlineKeyboardMarkup | None:
     if not rows:
         return None
     return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text=b[0], url=b[1], style=b[2] if len(b) > 2 and b[2] else None) for b in row]
-        for row in rows])
+        [_button(b) for b in row] for row in rows])
+
+
+def _button(b: list) -> InlineKeyboardButton:
+    """[текст, ссылка, цвет?, id премиум-эмодзи?]: премиум-эмодзи ставится значком перед текстом кнопки."""
+    style = b[2] if len(b) > 2 and b[2] else None
+    icon = b[3] if len(b) > 3 and b[3] else None
+    if icon:
+        try:
+            return InlineKeyboardButton(text=b[0], url=b[1], style=style, icon_custom_emoji_id=icon)
+        except Exception:
+            pass
+    return InlineKeyboardButton(text=b[0], url=b[1], style=style)
+
+
+def button_icons(rows: list, message) -> list:
+    """Если в строке кнопок владелец поставил премиум-эмодзи в начале подписи, запоминаем его как значок."""
+    from bot.services import emoji
+    found = {alt: eid for eid, alt in emoji.extract(message)}
+    if not found:
+        return rows
+    out = []
+    for row in rows:
+        new = []
+        for b in row:
+            b = list(b) + [""] * (3 - len(b))
+            alt = next((a for a in found if b[0].startswith(a)), "")
+            if alt:
+                b = [b[0][len(alt):].strip() or b[0], b[1], b[2], found[alt]]
+            new.append(b)
+        out.append(new)
+    return out
 
 
 def extract_post(message: Message) -> tuple[str, str, str] | str:

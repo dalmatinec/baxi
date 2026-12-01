@@ -25,6 +25,7 @@ class PriceEdit(StatesGroup):
 
 
 class Broadcast(StatesGroup):
+    pick = State()
     post = State()
     buttons = State()
 
@@ -175,7 +176,7 @@ async def on_title(message: Message, state: FSMContext) -> None:
 
 # ---------- рассылка ----------
 
-TARGETS = {"dm": "👤 в личку бота", "groups": "👥 по группам", "both": "🌐 везде"}
+TARGETS = {"dm": "👤 в личку бота", "groups": "👥 по группам", "both": "🌐 везде", "pick": "💬 в выбранные чаты"}
 
 
 @router.callback_query(F.data == "bc:new")
@@ -185,15 +186,49 @@ async def cb_broadcast(cb: CallbackQuery, state: FSMContext) -> None:
     await show(cb, f"📢 <b>Рассылка</b>\n\nВ личке: {reach['dm']} человек\nГрупп: {reach['chats']} "
                    f"({reach['members']} участников)\n\nКуда отправить?",
                kb([[("👤 В личку", "bc:t:dm"), ("👥 По группам", "bc:t:groups")],
-                   [("🌐 Везде", "bc:t:both", "primary")], [BACK_MENU]]))
+                   [("💬 Выбрать чаты", "bc:t:pick"), ("🌐 Везде", "bc:t:both", "primary")], [BACK_MENU]]))
 
 
-@router.callback_query(F.data.startswith("bc:t:"))
+async def _pick_screen(cb: CallbackQuery, state: FSMContext) -> None:
+    picked = set((await state.get_data()).get("picked", []))
+    chats = [c for c in await db.list_chats() if c["approved"]]
+    rows = [[(("✅ " if c["chat_id"] in picked else "▫️ ") + short(c["title"] or str(c["chat_id"]), 28),
+              f"bc:p:{c['chat_id']}")] for c in chats]
+    rows.append([(f"Готово, дальше ▶️ ({len(picked)})", "bc:pd", "success")] if picked else [])
+    rows.append([("Отмена", "bc:new")])
+    await show(cb, "💬 <b>Выбери чаты</b> для рассылки (нажми, чтобы отметить). Сюда уйдёт пост, даже если "
+                   "в чате выключена реклама.", kb(rows))
+
+
+@router.callback_query(F.data == "bc:t:pick")
+async def cb_broadcast_pick(cb: CallbackQuery, state: FSMContext) -> None:
+    await state.set_state(Broadcast.pick)
+    await state.update_data(target="pick", picked=[])
+    await _pick_screen(cb, state)
+
+
+@router.callback_query(Broadcast.pick, F.data.startswith("bc:p:"))
+async def cb_broadcast_pick_toggle(cb: CallbackQuery, state: FSMContext) -> None:
+    cid = int(cb.data[5:])
+    picked = set((await state.get_data()).get("picked", []))
+    picked ^= {cid}
+    await state.update_data(picked=sorted(picked))
+    await _pick_screen(cb, state)
+
+
+@router.callback_query(Broadcast.pick, F.data == "bc:pd")
+async def cb_broadcast_pick_done(cb: CallbackQuery, state: FSMContext) -> None:
+    await state.set_state(Broadcast.post)
+    await show(cb, "📝 Пришли пост: текст, фото, видео или гифку. Премиум-эмодзи и форматирование сохранятся, "
+                   "обычные эмодзи из твоего эмодзи-пака станут премиум.", kb([[("Отмена", "bc:new")]]))
+
+
+@router.callback_query(F.data.in_({"bc:t:dm", "bc:t:groups", "bc:t:both"}))
 async def cb_broadcast_target(cb: CallbackQuery, state: FSMContext) -> None:
     await state.set_state(Broadcast.post)
     await state.update_data(target=cb.data[5:])
-    await show(cb, "📝 Пришли пост: текст, фото, видео или гифку. Премиум-эмодзи и форматирование сохранятся.",
-               kb([[("Отмена", "bc:new")]]))
+    await show(cb, "📝 Пришли пост: текст, фото, видео или гифку. Премиум-эмодзи и форматирование сохранятся, "
+                   "обычные эмодзи из твоего эмодзи-пака станут премиум.", kb([[("Отмена", "bc:new")]]))
 
 
 @router.message(Broadcast.post)
@@ -201,9 +236,11 @@ async def on_broadcast_post(message: Message, state: FSMContext) -> None:
     post = extract_post(message)
     if isinstance(post, str):
         return await message.answer(post)
-    await state.update_data(media_kind=post[0], file_id=post[1], html=post[2])
+    from bot.services import emoji
+    await state.update_data(media_kind=post[0], file_id=post[1], html=emoji.decorate(post[2]))
     await state.set_state(Broadcast.buttons)
-    await message.answer("🔘 Кнопки?\n\n" + BUTTONS_HINT, parse_mode="HTML",
+    await message.answer("🔘 Кнопки?\n\n" + BUTTONS_HINT + "\n\nПремиум-эмодзи в начале подписи кнопки станет её значком.",
+                         parse_mode="HTML",
                          reply_markup=kb([[("Без кнопок", "bc:nob")], [("Отмена", "bc:new")]]))
 
 
@@ -212,7 +249,8 @@ async def _broadcast_preview(bot: Bot, chat_id: int, state: FSMContext) -> None:
     fake = {"media_kind": data["media_kind"], "file_id": data["file_id"], "text_html": data["html"],
             "buttons": data.get("buttons", [])}
     await send_ad(bot, fake, chat_id)
-    await bot.send_message(chat_id, f"☝️ Предпросмотр. Отправить {TARGETS[data['target']]}?",
+    where = TARGETS[data["target"]] + (f" ({len(data.get('picked', []))})" if data["target"] == "pick" else "")
+    await bot.send_message(chat_id, f"☝️ Предпросмотр. Отправить {where}?",
                            reply_markup=kb([[("🚀 Отправить", "bc:go", "success"), ("Отмена", "bc:new")]]))
 
 
@@ -221,7 +259,8 @@ async def on_broadcast_buttons(message: Message, bot: Bot, state: FSMContext) ->
     rows, errors = parse_buttons(message.text)
     if errors or not rows:
         return await message.answer("Не разобрал:\n" + "\n".join(esc(e) for e in errors[:5]))
-    await state.update_data(buttons=rows)
+    from bot.services.ads import button_icons
+    await state.update_data(buttons=button_icons(rows, message))
     await _broadcast_preview(bot, message.chat.id, state)
 
 
@@ -236,9 +275,12 @@ async def cb_broadcast_nob(cb: CallbackQuery, bot: Bot, state: FSMContext) -> No
 async def cb_broadcast_go(cb: CallbackQuery, bot: Bot, state: FSMContext) -> None:
     data = await state.get_data()
     await state.clear()
-    oid = await db.create_order(cb.from_user.id, "владелец", data["target"], f"Рассылка {TARGETS[data['target']]}",
+    kind = "groups" if data["target"] == "pick" else data["target"]
+    oid = await db.create_order(cb.from_user.id, "владелец", kind, f"Рассылка {TARGETS[data['target']]}",
                                 0, 1, data["media_kind"], data["file_id"], data["html"], data.get("buttons", []),
                                 "paid")
+    if data["target"] == "pick":
+        await db.update_order(oid, target="pick:" + ",".join(str(c) for c in data.get("picked", [])))
     adorders.spawn(adorders.run_order(bot, await db.get_order(oid)))
     await cb.answer()
     await cb.message.edit_text(f"🚀 Рассылка #{oid} запущена. Когда закончу, напишу итог.")

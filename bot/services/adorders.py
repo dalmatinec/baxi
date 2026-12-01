@@ -278,7 +278,13 @@ async def mark_paid(bot: Bot, order_id: int, tx: str = "manual") -> None:
 
 async def post_groups(bot: Bot, order, pin: bool = False) -> int:
     sent = 0
-    for chat in [c for c in await db.list_chats() if c["ads"]]:
+    target = (order["target"] if "target" in order.keys() else "") or ""
+    if target.startswith("pick:"):   # рассылка владельца в выбранные чаты: туда, даже если реклама выключена
+        ids = {int(x) for x in target[5:].split(",") if x.lstrip("-").isdigit()}
+        chats = [c for c in await db.list_chats() if c["chat_id"] in ids]
+    else:
+        chats = [c for c in await db.list_chats() if c["ads"]]
+    for chat in chats:
         try:
             message_id = await send_ad(bot, order, chat["chat_id"])
             sent += 1

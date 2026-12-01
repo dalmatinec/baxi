@@ -59,11 +59,11 @@ async def _card(target, key: str) -> None:
     edited = await db.get_screen(key) is not None
     text = (f"📄 <b>{esc(screens.TITLES.get(key, key))}</b>{' · изменён' if edited else ' · по умолчанию'}\n\n"
             f"<b>Текст:</b>\n<blockquote>{esc(short(screen['text'], 500))}</blockquote>\n"
-            f"<b>Картинка:</b> {'есть' if screen['photo'] else 'нет'}\n"
+            f"<b>Медиа:</b> {_kind(screen['photo'])}\n"
             f"<b>Кнопок:</b> {len(screen['buttons'])}")
     await show(target, text, kb([
         [("👁 Показать как у людей", f"se:v:{key}", "primary")],
-        [("✏️ Текст", f"se:t:{key}"), ("🖼 Картинка", f"se:p:{key}")],
+        [("✏️ Текст", f"se:t:{key}"), ("🖼 Картинка, видео, гиф", f"se:p:{key}")],
         [("🔘 Кнопки", f"se:b:{key}")],
         [("↩️ Вернуть как было", f"se:r:{key}", "danger")] if edited else [],
         [("⬅️ Экраны", "se:list"), BACK_MENU],
@@ -120,24 +120,34 @@ async def on_text(message: Message, state: FSMContext) -> None:
     await _card(message, key)
 
 
+def _kind(photo: str) -> str:
+    if not photo:
+        return "нет"
+    return "видео" if photo.startswith("video:") else "гифка" if photo.startswith("gif:") else "картинка"
+
+
 @router.callback_query(F.data.startswith("se:p:"))
 async def cb_photo(cb: CallbackQuery, state: FSMContext) -> None:
     key = cb.data[5:]
     await state.set_state(Edit.photo)
     await state.update_data(key=key)
-    await show(cb, "🖼 Пришли картинку для экрана. Чтобы убрать картинку, пришли -.",
+    await show(cb, "🖼 Пришли картинку, видео или гифку для экрана. Чтобы убрать, пришли -.",
                kb([[("Отмена", f"se:o:{key}")]]))
 
 
 @router.message(Edit.photo)
 async def on_photo(message: Message, state: FSMContext) -> None:
     key = (await state.get_data())["key"]
-    if message.photo:
+    if message.animation:
+        await _save(key, photo="gif:" + message.animation.file_id)
+    elif message.video:
+        await _save(key, photo="video:" + message.video.file_id)
+    elif message.photo:
         await _save(key, photo=message.photo[-1].file_id)
     elif (message.text or "").strip() == "-":
         await _save(key, photo="")
     else:
-        return await message.answer("Нужна картинка (фото) или -.")
+        return await message.answer("Нужна картинка, видео, гифка или -.")
     await state.clear()
     await message.answer("✅ Сохранил")
     await _card(message, key)

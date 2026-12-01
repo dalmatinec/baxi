@@ -151,7 +151,24 @@ async def _remember(photo: str, sent) -> None:
         await db.kv_set("fid_" + photo, sent.photo[-1].file_id)
 
 
+def _media(photo: str) -> tuple[str, str]:
+    """В поле photo экрана лежит картинка, видео (video:id) или гифка (gif:id)."""
+    for kind in ("video", "gif"):
+        if photo.startswith(kind + ":"):
+            return kind, photo[len(kind) + 1:]
+    return "photo", photo
+
+
 async def send_screen(bot: Bot, chat_id: int, text: str, photo: str, markup) -> None:
+    kind, file_id = _media(photo or "")
+    if photo and kind != "photo":   # видео или гифка на экране
+        send = bot.send_video if kind == "video" else bot.send_animation
+        if len(text) <= 1024:
+            await send(chat_id, file_id, caption=text, parse_mode="HTML", reply_markup=markup)
+            return
+        await send(chat_id, file_id)
+        await bot.send_message(chat_id, text, parse_mode="HTML", reply_markup=markup, link_preview_options=NO_PREVIEW)
+        return
     if photo and len(text) <= 1024:
         sent = await bot.send_photo(chat_id, await _photo(photo), caption=text, parse_mode="HTML", reply_markup=markup)
         await _remember(photo, sent)
