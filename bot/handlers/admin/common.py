@@ -285,6 +285,7 @@ async def cb_spend(cb: CallbackQuery) -> None:
     row = [((f"✓ ${v:g}" if abs(v - config.DAILY_LIMIT_USD) < 1e-9 else f"${v:g}"), f"lim:{v}") for v in steps]
     await show(cb, text, kb([[("⏰ По часам", "spend:hour"), ("💬 По чатам", "spend:chat_id"), ("🧩 На что", "spend:kind")],
                              [("🎙 Голос: расход", "vspend:1")],
+                             [("🧪 Проверить ИИ", "chk:ai"), ("🧪 Проверить голос", "chk:menu")],
                              [("🎚 Частота и доля ИИ для всех чатов", "cfg:cap")],
                              row[:3], row[3:], [("✏️ Своя сумма", "lim:own")], [BACK_MENU]]))
 
@@ -338,6 +339,90 @@ async def cb_voice_spend(cb: CallbackQuery) -> None:
               "Чаты → чат → 🎙 Голос.")
     await show(cb, text, kb([[("Сегодня", "vspend:1"), ("30 дней", "vspend:30")],
                              [("⬅️ Расход", "spend"), BACK_MENU]]))
+
+
+# ---------- 🧪 проверки: ИИ, озвучка, распознавание ----------
+
+class VoiceCheck(StatesGroup):
+    wait = State()
+
+
+CHECK_BACK = [("🧪 Голос", "chk:menu"), ("⬅️ Расход", "spend")]
+
+
+@router.callback_query(lambda c: c.data == "chk:ai")
+async def cb_check_ai(cb: CallbackQuery) -> None:
+    """Один короткий запрос к нейросети: отвечает ли, за сколько секунд и сколько стоило."""
+    import time
+    await cb.answer("спрашиваю нейросеть…")
+    if not ai.enabled():
+        return await show(cb, "🤖 Нейросеть выключена: в .env нет ключа AI_API_KEY.", kb([[("⬅️ Расход", "spend")]]))
+    start = time.time()
+    answer = await ai.chat([{"role": "system", "content": "Ты Бакси, живой участник чата: коротко, с юмором, без запятых."},
+                            {"role": "user", "content": "Скажи одной фразой как у тебя дела"}],
+                           max_tokens=60, kind="reply")
+    took = time.time() - start
+    if answer:
+        text = (f"🤖 <b>Нейросеть работает</b> ✅\n\nМодель: <code>{esc(config.AI_MODEL)}</code>\n"
+                f"Ответ за {took:.1f} с:\n<blockquote>{esc(answer)}</blockquote>\nСтоимость такого запроса меньше $0.0001.")
+    else:
+        why = "лимит на сегодня или пауза" if ai.LAST_FAIL == "limit" else "сервис не ответил или ошибка ключа"
+        text = f"🤖 <b>Нейросеть не ответила</b> ❌\nПричина: {why} ({took:.1f} с).\nЛоги: journalctl -u linkhub -n 50"
+    await show(cb, text, kb([[("🔁 Ещё раз", "chk:ai"), ("⬅️ Расход", "spend")]]))
+
+
+@router.callback_query(lambda c: c.data == "chk:menu")
+async def cb_check_menu(cb: CallbackQuery, state: FSMContext) -> None:
+    from bot.services import voice
+    await state.clear()
+    await cb.answer()
+    status = (f"ключ есть ✅, голос <code>{esc(config.VOICE_NAME)}</code>"
+              + (f", амплуа <code>{esc(config.VOICE_ROLE)}</code>" if config.VOICE_ROLE else "")
+              if voice.available() else "ключа нет ❌: добавь YANDEX_API_KEY в .env и перезапусти бота")
+    await show(cb, f"🧪 <b>Проверка голоса</b>\n{status}\n\n"
+                   "🗣 <b>Озвучка</b>: Захар скажет тестовую фразу голосовым.\n"
+                   "👂 <b>Распознавание</b>: пришли голосовое, верну текст, который услышал.\n\n"
+                   "Своя фраза для озвучки: /voicetest твой текст",
+               kb([[("🗣 Озвучить фразу", "chk:tts"), ("👂 Распознать моё голосовое", "chk:stt")],
+                   [("⬅️ Расход", "spend"), BACK_MENU]]))
+
+
+@router.callback_query(lambda c: c.data == "chk:tts")
+async def cb_check_tts(cb: CallbackQuery) -> None:
+    from aiogram.types import BufferedInputFile
+
+    from bot.services import voice
+    if not voice.available():
+        return await cb.answer("нет YANDEX_API_KEY в .env", show_alert=True)
+    await cb.answer("озвучиваю…")
+    audio = await voice.synth("Салам, я Бакси. Проверка связи: голос работает, можно болтать.")
+    if not audio:
+        return await cb.message.answer("🗣 Яндекс не ответил ❌\nЛоги: journalctl -u linkhub -n 50 | grep -i озвуч",
+                                       reply_markup=kb([CHECK_BACK]))
+    await cb.message.answer_voice(BufferedInputFile(audio, "baxi.ogg"), caption="🗣 Озвучка работает ✅",
+                                  reply_markup=kb([CHECK_BACK]))
+
+
+@router.callback_query(lambda c: c.data == "chk:stt")
+async def cb_check_stt(cb: CallbackQuery, state: FSMContext) -> None:
+    from bot.services import voice
+    if not voice.available():
+        return await cb.answer("нет YANDEX_API_KEY в .env", show_alert=True)
+    await state.set_state(VoiceCheck.wait)
+    await show(cb, "👂 Пришли сюда голосовое (до 2 минут), верну текст, который услышал.",
+               kb([[("Отмена", "chk:menu")]]))
+
+
+@router.message(VoiceCheck.wait, F.voice)
+async def on_check_voice(message: Message, state: FSMContext) -> None:
+    from bot.services import voice
+    await state.clear()
+    await message.answer("👂 слушаю…")
+    text = await voice.hear(message.bot, message)
+    await message.answer(f"👂 <b>Услышал</b> ✅\n<blockquote>{esc(text)}</blockquote>" if text else
+                         "👂 Распознать не вышло ❌ (тишина, длиннее 2 минут или Яндекс не ответил). "
+                         "Логи: journalctl -u linkhub -n 50 | grep -i распозн",
+                         parse_mode="HTML", reply_markup=kb([CHECK_BACK]))
 
 
 class LimitEdit(StatesGroup):
