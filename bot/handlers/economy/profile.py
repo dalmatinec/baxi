@@ -12,9 +12,9 @@ from aiogram.types import CallbackQuery, LabeledPrice, Message, User
 
 from bot import config, db
 from bot.economy import catalog, service, store
-from bot.handlers.economy.common import EARN_TEXT, kb, name_of, profile_lines
+from bot.handlers.economy.common import EARN_TEXT, kb, name_of, profile_text
 from bot.services import adorders, stars
-from bot.textutil import esc, mention
+from bot.textutil import esc
 
 log = logging.getLogger(__name__)
 router = Router(name="economy_profile")
@@ -28,9 +28,7 @@ BACK = ("⬅️ Профиль", "pf:home")
 
 async def profile_screen(user: User) -> tuple[str, object]:
     w = await store.wallet(user.id, name_of(user))
-    perks = await db.get_perks(user.id)
-    nick = ["✨ Свой ник: навсегда ✅"] if perks and perks["look_forever"] else []
-    text = "\n".join([f"👤 <b>Профиль</b> {mention(user.id, name_of(user))}", "", *await profile_lines(user), *nick])
+    text = await profile_text(user)
     # профиль отдельно от общего меню (/start): только своё, мало кнопок, зелёная одна
     rows = [[("🎁 Забрать бонус", "pf:bonus", "success")] if service.bonus_ready(w) else [],
             [("🏠 Жизнь", "pf:life", "success"), ("🛒 Магазин", "pf:shop")],

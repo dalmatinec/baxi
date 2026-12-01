@@ -65,26 +65,50 @@ async def chat_ranks_lines(user_id: int) -> list[str]:
                                           f"{catalog.title_for(r['level'])}" for r in rows]
 
 
-async def rank_card(chat_id: int, user: User) -> str:
-    """Для чата: ранг в этом чате, общий уровень, деньги и семья."""
-    name = name_of(user)
-    r = await store.chat_rank(chat_id, user.id, name)
-    w = await store.wallet(user.id, name)
-    place, total = await store.chat_rank_place(chat_id, user.id)
-    lo, hi = catalog.xp_for(r["level"]), catalog.xp_for(r["level"] + 1)
+async def profile_values(user: User, chat_id: int = 0) -> dict:
+    """Подстановки для карточек профиля (шаблоны eco_profile и eco_card, меняются в админке)."""
+    from bot import db
     from bot.economy import life
+    name = name_of(user)
+    w = await store.wallet(user.id, name)
+    lvl = w["level"]
+    lo, hi = catalog.xp_for(lvl), catalog.xp_for(lvl + 1)
     fam = await life.family(user.id, name)
-    return (f"👤 {mention(user.id, name)}\n\n"
-            f"🏅 Ранг в этом чате: <b>{r['level']}</b> · {catalog.title_for(r['level'])}"
-            + (f" · {place} место из {total}" if r["xp"] else "") + "\n"
-            f"📈 {bar(r['xp'] - lo, hi - lo)} {r['xp'] - lo}/{hi - lo}\n"
-            f"🌍 Общий уровень: <b>{w['level']}</b> · {catalog.title_for(w['level'])} "
-            f"(во всех чатах, #{await store.global_place(user.id)})\n"
-            f"💰 На руках: <b>{catalog.money(w['coins'])}</b>\n"
-            + "\n".join(_family_short(fam)))
+    perks = await db.get_perks(user.id)
+    vals = {"ник": mention(user.id, name), "деньги": catalog.money(w["coins"]), "уровень": lvl,
+            "звание": catalog.title_for(lvl), "место": await store.global_place(user.id),
+            "прогресс": f"{bar(w['xp'] - lo, hi - lo, 8)} {w['xp'] - lo}/{hi - lo}",
+            "бонус": (f"можно забрать 🎁 (+{catalog.money(service.next_bonus(w['streak'] if w['bonus_day'] else 0, lvl))})"
+                      if service.bonus_ready(w) else f"забран ✅, серия {w['streak']} дн."),
+            "семья": "\n".join(f"   {line}" if i else line for i, line in enumerate(_family_short(fam))),
+            "плюшки": catalog.perks_text(catalog.perks_for(lvl)),
+            "ранги": "\n".join(await chat_ranks_lines(user.id)),
+            "ник_навсегда": "✨ Свой ник: навсегда ✅" if perks and perks["look_forever"] else ""}
+    if chat_id:
+        r = await store.chat_rank(chat_id, user.id, name)
+        place, total = await store.chat_rank_place(chat_id, user.id)
+        clo, chi = catalog.xp_for(r["level"]), catalog.xp_for(r["level"] + 1)
+        vals.update({"ранг": r["level"], "звание_ранга": catalog.title_for(r["level"]),
+                     "место_в_чате": f" · {place} место из {total}" if r["xp"] else "",
+                     "прогресс_ранга": f"{bar(r['xp'] - clo, chi - clo)} {r['xp'] - clo}/{chi - clo}"})
+    return vals
 
 
+def _tidy(text: str) -> str:
+    """Пустые подстановки не оставляют лишних пустых строк."""
+    import re
+    return re.sub(r"\n{3,}", "\n\n", text).strip()
 
+
+async def profile_text(user: User) -> str:
+    from bot.services import texts
+    return _tidy(await texts.render("eco_profile", **await profile_values(user)))
+
+
+async def rank_card(chat_id: int, user: User) -> str:
+    """Для чата: ранг в этом чате, общий уровень, деньги и семья (шаблон eco_card)."""
+    from bot.services import texts
+    return _tidy(await texts.render("eco_card", **await profile_values(user, chat_id)))
 
 
 def card_allowed(chat_id: int, user_id: int) -> bool:

@@ -313,7 +313,7 @@ def _texts() -> dict:
             for key, (_, title, default, subs) in texts.TEXTS.items()}
 
 
-GROUP_ICONS = {"Репутация": "💜", "Деньги": "💵", "Ранги": "🏅", "Кости": "🎲", "Жизнь": "🏠"}
+GROUP_ICONS = {"Профиль": "👤", "Репутация": "💜", "Деньги": "💵", "Ранги": "🏅", "Кости": "🎲", "Жизнь": "🏠"}
 
 
 @router.callback_query(F.data == "cfg:tx")
