@@ -93,7 +93,6 @@ async def cmd_voicetest(message: Message, bot: Bot, state: FSMContext) -> None:
     """Проверка голоса: Захар говорит фразу (или твой текст после команды). Только владельцу."""
     from aiogram.types import BufferedInputFile
 
-    from bot import config
     from bot.services import voice
     await state.clear()
     if not voice.available():
@@ -102,5 +101,6 @@ async def cmd_voicetest(message: Message, bot: Bot, state: FSMContext) -> None:
     audio = await voice.synth(text)
     if not audio:
         return await message.answer("🎙 Яндекс не ответил. Смотри логи: journalctl -u linkhub -n 50 | grep -i озвуч")
+    cur = await voice.settings()
     await bot.send_voice(message.chat.id, BufferedInputFile(audio, "baxi.ogg"),
-                         caption=f"🎙 {config.VOICE_NAME}" + (f" · {config.VOICE_ROLE}" if config.VOICE_ROLE else ""))
+                         caption=f"🎙 {cur['voice']} · {cur['role'] or 'обычный'} · {cur['speed']}")

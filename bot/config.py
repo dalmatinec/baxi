@@ -47,9 +47,9 @@ AI_MODEL = os.getenv("AI_MODEL", "deepseek-chat")
 
 # Голос: Yandex SpeechKit (Казахстан, API v3). Ключ сервисного аккаунта только в .env на сервере.
 YANDEX_API_KEY = os.getenv("YANDEX_API_KEY", "").strip()
-VOICE_NAME = os.getenv("VOICE_NAME", "zahar")            # голос Бакси
-VOICE_ROLE = os.getenv("VOICE_ROLE", "")                 # амплуа голоса (у zahar: neutral, good), пусто: по умолчанию
-VOICE_SPEED = os.getenv("VOICE_SPEED", "1.0")
+VOICE_NAME = os.getenv("VOICE_NAME", "anton")            # голос Бакси (выбирается и в админке)
+VOICE_ROLE = os.getenv("VOICE_ROLE", "good")             # амплуа: good звучит теплее и живее neutral
+VOICE_SPEED = os.getenv("VOICE_SPEED", "1.1")            # чуть быстрее обычного: меньше «робота»
 VOICE_MAX_CHARS = int(os.getenv("VOICE_MAX_CHARS", "250") or 250)   # длиннее: текстом (250 символов = 1 единица)
 VOICE_DAY_REPLIES = int(os.getenv("VOICE_DAY_REPLIES", "60") or 60)  # голосовых ответов в день на чат, не больше
 VOICE_DAY_HEARD = int(os.getenv("VOICE_DAY_HEARD", "300") or 300)    # распознаваний в день на чат, не больше

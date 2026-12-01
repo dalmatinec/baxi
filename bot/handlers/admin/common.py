@@ -376,15 +376,66 @@ async def cb_check_menu(cb: CallbackQuery, state: FSMContext) -> None:
     from bot.services import voice
     await state.clear()
     await cb.answer()
-    status = (f"ключ есть ✅, голос <code>{esc(config.VOICE_NAME)}</code>"
-              + (f", амплуа <code>{esc(config.VOICE_ROLE)}</code>" if config.VOICE_ROLE else "")
+    cur = await voice.settings()
+    status = (f"ключ есть ✅, голос Бакси: <code>{esc(cur['voice'])}</code> · {esc(cur['role'] or 'обычный')} · "
+              f"скорость {esc(cur['speed'])}"
               if voice.available() else "ключа нет ❌: добавь YANDEX_API_KEY в .env и перезапусти бота")
     await show(cb, f"🧪 <b>Проверка голоса</b>\n{status}\n\n"
                    "🗣 <b>Озвучка</b>: Захар скажет тестовую фразу голосовым.\n"
                    "👂 <b>Распознавание</b>: пришли голосовое, верну текст, который услышал.\n\n"
                    "Своя фраза для озвучки: /voicetest твой текст",
                kb([[("🗣 Озвучить фразу", "chk:tts"), ("👂 Распознать моё голосовое", "chk:stt")],
+                   [("🎛 Выбрать голос Бакси", "chk:pick")],
                    [("⬅️ Расход", "spend"), BACK_MENU]]))
+
+
+SAMPLE = "Салам! Ну что, опять без меня всё обсудили? Ладно, рассказывайте, что у вас нового."
+VOICE_TITLES = {"anton": "Антон", "kirill": "Кирилл", "alexander": "Александр", "zahar": "Захар", "ermil": "Ермил",
+                "filipp": "Филипп", "madi_ru": "Мади (с местным акцентом)"}
+
+
+@router.callback_query(lambda c: c.data == "chk:pick")
+async def cb_voice_pick(cb: CallbackQuery) -> None:
+    from bot.services import voice
+    cur = await voice.settings()
+    rows, row = [], []
+    for v, roles in voice.VOICES.items():
+        role = "good" if "good" in roles else "-"
+        mark = "✓ " if v == cur["voice"] else ""
+        row.append((f"{mark}{VOICE_TITLES.get(v, v)}", f"chk:p:{v}:{role}:{cur['speed']}"))
+        if len(row) == 2:
+            rows.append(row)
+            row = []
+    rows += [row] if row else []
+    await show(cb, "🎛 <b>Голос Бакси</b>\n\nЖми на голос: пришлю пример. Под примером можно поменять амплуа и скорость "
+                   "и сделать голос основным.\n\n💡 Живее всего обычно звучат Антон и Кирилл с амплуа good и "
+                   "скоростью 1.1. Захар и Ермил старее, звучат ровнее.",
+               kb(rows + [[("⬅️ Проверка голоса", "chk:menu")]]))
+
+
+@router.callback_query(lambda c: c.data.startswith("chk:p:") or c.data.startswith("chk:s:"))
+async def cb_voice_try(cb: CallbackQuery) -> None:
+    from aiogram.types import BufferedInputFile
+
+    from bot.services import voice
+    _, op, v, role, speed = cb.data.split(":")
+    if v not in voice.VOICES:
+        return await cb.answer()
+    role = "" if role == "-" else role
+    if op == "s":
+        await voice.save_settings(v, role, speed)
+        return await cb.answer(f"✅ Теперь Бакси говорит голосом {VOICE_TITLES.get(v, v)}", show_alert=True)
+    await cb.answer("озвучиваю…")
+    audio = await voice.synth(SAMPLE, voice=v, role=role, speed=speed)
+    if not audio:
+        return await cb.message.answer("Яндекс не ответил ❌", reply_markup=kb([[("⬅️ Голоса", "chk:pick")]]))
+    roles = voice.VOICES[v]
+    rows = [[(("✓ " if r == role else "") + r, f"chk:p:{v}:{r}:{speed}") for r in roles]] if roles else []
+    rows.append([(("✓ " if sp == speed else "") + sp, f"chk:p:{v}:{role or '-'}:{sp}") for sp in voice.SPEEDS])
+    rows += [[("✅ Сделать голосом Бакси", f"chk:s:{v}:{role or '-'}:{speed}", "success")], [("⬅️ Голоса", "chk:pick")]]
+    await cb.message.answer_voice(BufferedInputFile(audio, "sample.ogg"),
+                                  caption=f"🎙 {VOICE_TITLES.get(v, v)} · {role or 'обычный'} · скорость {speed}",
+                                  reply_markup=kb(rows))
 
 
 @router.callback_query(lambda c: c.data == "chk:tts")

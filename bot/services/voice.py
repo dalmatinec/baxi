@@ -110,6 +110,44 @@ def speakable(text: str) -> str:
     return " ".join(_EMOJI.sub(" ", text).split())
 
 
+def smooth(text: str) -> str:
+    """Чтобы звучало живо, а не по-роботски: Яндекс делает длинные паузы на многоточиях, двоеточиях,
+    тире и точках с запятой. Меняем их на запятые, кавычки и скобки выкидываем, повторы знаков сжимаем."""
+    text = speakable(text)
+    text = re.sub(r"\.{2,}|…", ",", text)
+    text = re.sub(r"\s[-–—]\s|[:;]", ", ", text)
+    text = re.sub(r"[\"'«»()]", "", text)
+    text = re.sub(r"([!?])[!?.]+", r"\1", text)
+    text = re.sub(r"\s*,\s*(,\s*)+", ", ", text)
+    text = re.sub(r"\s+([,.!?])", r"\1", text)
+    return " ".join(text.split()).strip(" ,")
+
+
+# голоса, которые можно выбрать в админке (русские мужские, API v3 Казахстан): голос → амплуа
+VOICES = {"anton": ["neutral", "good"], "kirill": ["neutral", "good", "strict"], "alexander": ["neutral", "good"],
+          "zahar": ["neutral", "good"], "ermil": ["neutral", "good"], "filipp": [], "madi_ru": []}
+SPEEDS = ["1.0", "1.1", "1.2", "1.3"]
+_settings: dict | None = None
+
+
+async def settings() -> dict:
+    """Голос Бакси: выбранный в админке (kv), иначе из .env."""
+    global _settings
+    if _settings is None:
+        _settings = {"voice": await db.kv_get("voice_name") or config.VOICE_NAME,
+                     "role": await db.kv_get("voice_role", config.VOICE_ROLE),
+                     "speed": await db.kv_get("voice_speed") or config.VOICE_SPEED}
+    return _settings
+
+
+async def save_settings(voice: str, role: str, speed: str) -> None:
+    global _settings
+    await db.kv_set("voice_name", voice)
+    await db.kv_set("voice_role", role)
+    await db.kv_set("voice_speed", speed)
+    _settings = None
+
+
 _counter: dict[int, int] = {}   # чат → сколько ответов текстом с последнего голосового
 
 
@@ -129,18 +167,23 @@ def want_voice(chat, incoming_voice: bool, text: str) -> bool:
     return False
 
 
-async def synth(text: str, chat_id: int = 0) -> bytes | None:
-    """Голосовое OGG Opus или None (ключа нет, лимит, сбой: тогда бот пишет текстом)."""
-    text = speakable(text)
+async def synth(text: str, chat_id: int = 0, voice: str = "", role: str | None = None,
+                speed: str = "") -> bytes | None:
+    """Голосовое OGG Opus или None (ключа нет, лимит, сбой: тогда бот пишет текстом).
+    voice, role, speed: попробовать другой голос (админка), иначе выбранный голос Бакси."""
+    text = smooth(text)
     if not available() or not text:
         return None
     if chat_id and await count_today(chat_id, "tts") >= config.VOICE_DAY_REPLIES:
         return None
-    hints = [{"voice": config.VOICE_NAME}]
-    if config.VOICE_ROLE:
-        hints.append({"role": config.VOICE_ROLE})
-    if config.VOICE_SPEED and config.VOICE_SPEED != "1.0":
-        hints.append({"speed": config.VOICE_SPEED})
+    cur = await settings()
+    voice, speed = voice or cur["voice"], speed or cur["speed"]
+    role = cur["role"] if role is None else role
+    hints = [{"voice": voice}]
+    if role and role in VOICES.get(voice, [role]):
+        hints.append({"role": role})
+    if speed and speed != "1.0":
+        hints.append({"speed": speed})
     body = {"text": text, "hints": hints, "outputAudioSpec": {"containerAudio": {"containerAudioType": "OGG_OPUS"}},
             "loudnessNormalizationType": "LUFS"}
     try:
