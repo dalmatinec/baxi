@@ -27,6 +27,8 @@ class SupportWrite(StatesGroup):
 async def cmd_start(message: Message, bot: Bot, state: FSMContext, command: CommandObject) -> None:
     await state.clear()
     args = (command.args or "").strip()
+    if args == "support":   # кнопка «Поддержка» из постов в чатах
+        return await menu.show(bot, message, "support")
     if args == "order":
         await state.set_state(SupportWrite.message)
         await state.update_data(topic="заказ проекта")
