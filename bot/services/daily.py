@@ -147,8 +147,8 @@ async def build_results(bot: Bot, chat, manual: bool = False) -> dict | None:
     rows = await db.history_since(chat_id, since, limit=600)
     system, _ = await talk.context(chat)
     data = await ai.chat_json_as("results", [{"role": "system", "content": system},
-                               {"role": "user", "content": prompts.day_task(prompts.transcript(rows, 250, 120),
-                                                                            stats)}], max_tokens=400)
+                               {"role": "user", "content": prompts.day_task(prompts.transcript(rows, 400, 160),
+                                                                            stats)}], max_tokens=1200)
 
     now = datetime.now(config.TZ)
     date = human_date(now.strftime("%m-%d"))
@@ -171,6 +171,9 @@ async def build_results(bot: Bot, chat, manual: bool = False) -> dict | None:
                  f"<blockquote>{mention(top_msg['user_id'], top_msg['name'])}\n{esc(top_msg['text'][:300])}"
                  "</blockquote>"]
         lines += quote
+    story = prompts.clean_reply(str((data or {}).get("story") or ""), chat["bot_name"], limit=2200)
+    if story:
+        lines += ["", "📖 <b>Как прошёл день</b>", esc(story)]
     word = prompts.clean_reply(str((data or {}).get("joke") or ""), chat["bot_name"]) or random.choice(DAY_WORDS)
     tail = ["", f"🕷 <b>{esc(chat['bot_name'])} о сегодняшнем дне</b>", esc(word)]
     lines += tail

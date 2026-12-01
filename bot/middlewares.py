@@ -80,6 +80,8 @@ class GroupTracker(BaseMiddleware):
                 text = describe(event)
                 await db.add_history(event.chat.id, event.message_id, user.id, name, text, reply_name,
                                      reply_user_id=reply_user_id)
+                from bot.services import talk as _talk
+                _talk.mark_human(event.chat.id)
                 await db.add_daily(event.chat.id, user.id, name, is_mat(event.text or event.caption or ""))
                 from bot.economy import hooks  # опыт и монеты за сообщение (не чаще 2 раз в минуту)
                 await hooks.on_group_message(data["bot"], chat, event, name)

@@ -75,15 +75,15 @@ async def summary(bot: Bot, chat, message: Message, text: str) -> None:
     nom = nominations.nominate(people)
     system, _ = await talk.context(chat)
     data = await ai.chat_json_as("summary", [{"role": "system", "content": system},
-                               {"role": "user", "content": prompts.summary_task(prompts.transcript(rows), label)}],
-                              max_tokens=500)
+                               {"role": "user", "content": prompts.summary_task(prompts.transcript(rows, 500, 200), label)}],
+                              max_tokens=1300)
     lines = [f"📋 <b>Что было {label}</b> · {nom.total} {plural(nom.total, MSGS)}", ""]
     lines += nominees_html(nom)
     rude = rude_line(data)
     if rude:
         lines.append(rude)
     short_text = str((data or {}).get("summary") or "").strip()
-    lines += ["", "<b>Коротко</b>", esc(prompts.clean_reply(short_text, chat["bot_name"], limit=900))] if short_text \
+    lines += ["", "<b>О чём говорили</b>", esc(prompts.clean_reply(short_text, chat["bot_name"], limit=2500))] if short_text \
         else ["", "<i>пересказать словами сейчас не выйдет, но цифры выше честные</i>"]
     sent = await say(bot, chat_id, "\n".join(lines), reply_to=message)
     await talk.remember_self(bot, chat, sent, "[выжимка чата]")

@@ -140,6 +140,14 @@ def _fresh_texts(chat_id: int) -> list[str]:
     return [t for _, t in items]
 
 
+LIVE_SHARE = 0.22   # примерно каждый 4-5 ответ бот пишет в 2-3 сообщения подряд
+LAST_HUMAN: dict[int, float] = {}   # чат → когда последний раз писал человек (нужно, чтобы не дописывать поверх)
+
+
+def mark_human(chat_id: int) -> None:
+    LAST_HUMAN[chat_id] = time.time()
+
+
 SKIP = ""   # _ask вернул пустую строку: ответ повторяется даже со второй попытки, лучше промолчать
 
 
@@ -190,7 +198,7 @@ async def _ask(chat, make_task, incoming: str | None = None) -> str | None:
             hint.append(f"Не повторяй словечки собеседника ({', '.join(sorted(echo))}), отвечай на смысл.")
         task += "\n" + " ".join(hint)
     if text:
-        _fresh.setdefault(chat["chat_id"], []).append((time.time(), text))
+        _fresh.setdefault(chat["chat_id"], []).append((time.time(), text.replace("||", " ")))
     return text or None
 
 
@@ -228,10 +236,12 @@ async def ai_answer(bot: Bot, chat, message: Message, author: str, text: str, ju
     rt = message.reply_to_message
     me_id = (await bot.me()).id if rt else 0
     quoted = (rt.text or rt.caption or "") if rt and rt.from_user and rt.from_user.id == me_id else ""
+    split = random.random() < LIVE_SHARE and not prompts.is_greeting(text or "")
+    tail = ("\n" + prompts.SPLIT_HINT) if split else ""
     if jump:
-        make = lambda history: prompts.jump_task(history, author, text or "[без текста]")  # noqa: E731
+        make = lambda history: prompts.jump_task(history, author, text or "[без текста]") + tail  # noqa: E731
     else:
-        make = lambda history: prompts.reply_task(history, author, text or "[без текста]", quoted)  # noqa: E731
+        make = lambda history: prompts.reply_task(history, author, text or "[без текста]", quoted) + tail  # noqa: E731
     reply = await _ask(chat, make, incoming=text or "")
     creator = bool(message.from_user and message.from_user.id in config.CREATOR_IDS)
     if reply == SKIP:
@@ -250,7 +260,26 @@ async def ai_answer(bot: Bot, chat, message: Message, author: str, text: str, ju
             from bot.services import reactions
             await reactions.react(bot, chat, message)
         return
-    await send_text(bot, chat, esc(reply), reply, reply_to=message, reply_name=author, since=got)
+    await send_parts(bot, chat, prompts.split_parts(reply) or [reply], message, author, got)
+
+
+async def send_parts(bot: Bot, chat, parts: list[str], message: Message, author: str, got: float) -> None:
+    """Первое сообщение ответом на человека, остальные следом, каждое со своим «печатает…».
+    Если пока бот печатал, в чате кто-то написал, остаток не отправляем: разговор ушёл дальше."""
+    chat_id = chat["chat_id"]
+    await send_text(bot, chat, esc(parts[0]), parts[0], reply_to=message, reply_name=author, since=got)
+    started = time.time()
+    for part in parts[1:]:
+        try:
+            await bot.send_chat_action(chat_id, ChatAction.TYPING)
+        except Exception:
+            pass
+        await asyncio.sleep(min(1.2 + len(part) / 15 + random.uniform(0, 0.8), 4.0))   # допечатывает быстро
+        if LAST_HUMAN.get(chat_id, 0) > started:
+            return
+        sent = await say(bot, chat_id, esc(part), thread=thread_of(message))
+        await remember_self(bot, chat, sent, part)
+        started = time.time()
 
 
 _net_warned = 0.0
