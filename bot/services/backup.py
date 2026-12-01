@@ -147,3 +147,38 @@ async def prepare_restore(src: Path) -> str:
 def _gunzip(src: Path, dst: Path) -> None:
     with gzip.open(src, "rb") as g, open(dst, "wb") as f:
         shutil.copyfileobj(g, f)
+
+
+# ---------- бэкап с сервера одной командой (перед обновлением) ----------
+# .venv/bin/python -m bot.services.backup   (update.sh делает это сам перед каждым обновлением)
+
+def _channel_from_db() -> str:
+    """Канал бэкапов из настроек, база только читается: бот в это время может работать."""
+    try:
+        con = sqlite3.connect(f"file:{config.DB_PATH}?mode=ro", uri=True)
+        row = con.execute("SELECT value FROM kv WHERE key = 'backup_channel'").fetchone()
+        con.close()
+        return (row[0] if row else "") or ""
+    except Exception:
+        return ""
+
+
+async def _cli() -> None:
+    path = await make()
+    rotate()
+    print(f"Бэкап на сервере: {path} ({path.stat().st_size / 1024 / 1024:.1f} МБ)")
+    channel = os.getenv("BACKUP_CHANNEL", "").strip() or _channel_from_db()
+    if not channel or not config.BOT_TOKEN:
+        print("Канал бэкапов не настроен (/admin → Настройки → Бэкап), файл остался только на сервере")
+        return
+    bot = Bot(config.BOT_TOKEN)
+    try:
+        caption = f"💾 Бэкап перед обновлением {datetime.now(config.TZ):%d.%m.%Y %H:%M}\nВосстановить: переслать боту в личку"
+        await bot.send_document(int(channel), FSInputFile(path), caption=caption, disable_notification=True)
+        print("Отправил в канал бэкапов")
+    finally:
+        await bot.session.close()
+
+
+if __name__ == "__main__":
+    asyncio.run(_cli())
