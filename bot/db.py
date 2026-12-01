@@ -338,6 +338,7 @@ NEW_COLUMNS = {
         "share_notes": "INTEGER NOT NULL DEFAULT 1",     # общая память: бот узнаёт людей по заметкам из других чатов
         "tag_user": "INTEGER NOT NULL DEFAULT 0",
         "voice": "INTEGER NOT NULL DEFAULT 0",            # 🎙 голос (включает владелец в карточке чата)
+        "voice_every": "INTEGER NOT NULL DEFAULT 10",     # сам отвечает голосом раз в N ответов, 0: выкл
         "reactions": "INTEGER NOT NULL DEFAULT 1",
         "plan_days": "INTEGER NOT NULL DEFAULT -1",       # на сколько дней выдана аренда (0 навсегда, -1 неизвестно)       # бот иногда ставит реакции 👍 ❤ 😁        # владелец задал: в каждом сообщении бота тегать этого человека
         "last_results": "TEXT NOT NULL DEFAULT ''",
@@ -397,7 +398,7 @@ NEW_COLUMNS = {
 
 CHAT_FIELDS = {"bot_name", "aliases", "persona", "topic", "chance", "ai_share",
                "cooldown", "greet", "games", "ads", "title", "active", "last_jump",
-               "pairpoll", "results", "rep", "bday", "results_hour", "last_results", "last_pairpoll", "card_style", "act_locked", "share_notes", "tag_user", "voice", "reactions", "plan_days",
+               "pairpoll", "results", "rep", "bday", "results_hour", "last_results", "last_pairpoll", "card_style", "act_locked", "share_notes", "tag_user", "voice", "voice_every", "reactions", "plan_days",
                "results_manual", "approved", "pending_since", "added_by", "rent_until", "rent_warned", "members",
                "shop", "added_name", "added_username", "quiz", "quiz_count", "quiet_from", "quiet_to",
                "quiet_until", "humor", "mat", "banned", "protect_admins", "call_text", "call_who", "call_style",

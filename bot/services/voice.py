@@ -5,7 +5,8 @@
   говорит: готовый текст ответа нейросети → голосовое OGG Opus голосом config.VOICE_NAME (Захар)
 
 Работает только в чатах, где владелец включил 🎙 Голос (карточка чата), и если в .env есть YANDEX_API_KEY.
-Когда отвечать голосом: всегда, если человек сам прислал голосовое, и примерно каждый 5-й раз на текст.
+Когда отвечать голосом: всегда, если человек сам прислал голосовое, и сам раз в N ответов (N выбирает админ
+чата: 10, 15, 20, 30, своё число или выкл; по умолчанию 10).
 Длинные ответы (больше 250 символов, то есть дороже одной единицы) и любые сбои: обычным текстом.
 Расход в тенге пишется в voice_log и виден в админке: Расход → 🎙 Голос."""
 
@@ -14,7 +15,6 @@ import base64
 import json
 import logging
 import math
-import random
 import re
 import time
 
@@ -110,11 +110,23 @@ def speakable(text: str) -> str:
     return " ".join(_EMOJI.sub(" ", text).split())
 
 
+_counter: dict[int, int] = {}   # чат → сколько ответов текстом с последнего голосового
+
+
 def want_voice(chat, incoming_voice: bool, text: str) -> bool:
-    """Отвечать ли голосом: включено в чате, ответ короткий, на голосовое всегда, на текст изредка."""
-    if not enabled(chat) or not speakable(text) or len(speakable(text)) > config.VOICE_MAX_CHARS:
+    """Отвечать ли голосом: включено владельцем, админ чата не выключил (раз в N ответов, 0: выкл),
+    ответ короткий. На голосовое человека всегда голосом, сам раз в N ответов."""
+    every = chat["voice_every"] if chat and "voice_every" in chat.keys() else 10
+    if not enabled(chat) or not every:
         return False
-    return incoming_voice or random.random() < config.VOICE_SHARE
+    if not speakable(text) or len(speakable(text)) > config.VOICE_MAX_CHARS:
+        return False
+    cid = chat["chat_id"]
+    _counter[cid] = _counter.get(cid, 0) + 1
+    if incoming_voice or _counter[cid] >= every:
+        _counter[cid] = 0
+        return True
+    return False
 
 
 async def synth(text: str, chat_id: int = 0) -> bytes | None:

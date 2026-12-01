@@ -257,6 +257,16 @@ async def section(target, chat_id: int, sec: str) -> None:
         rows = [[(f"{'✅' if c[f] else '❌'} {label}", f"mc:t:{cid}:{f}") for f, label in items[i:i + 2]]
                 for i in range(0, len(items), 2)]
         rows.append([_opt(f"🧠 {n} вопросов", f"mc:v:{cid}:qc:{n}", c["quiz_count"] == n) for n in presets.QUIZ_COUNTS])
+        from bot.services import voice
+        if c["voice"] and voice.available():
+            ve = c["voice_every"]
+            text += ("\n🎙 Голос: " + (f"сам отвечает голосом раз в <b>{ve}</b> ответов, на голосовые всегда голосом"
+                                       if ve else "<b>выключен</b>, голосовые людей всё равно понимает"))
+            rows.append([_opt(str(n), f"mc:v:{cid}:ve:{n}", ve == n) for n in presets.VOICE_STEPS])
+            rows.append([_opt("✏️ Своё число", f"mc:e:{cid}:voice_every", bool(ve) and ve not in presets.VOICE_STEPS),
+                         _opt("🔇 Выкл", f"mc:v:{cid}:ve:0", ve == 0)])
+        else:
+            rows.append([("🎙 Голос Бакси (платно)", f"mc:vp:{cid}")])
         rows.append([("❓ Свои вопросы дня", f"mc:s:{cid}:qday")])
         rows.append(back)
     elif sec == "rules":
@@ -408,7 +418,7 @@ async def cb_value(cb: CallbackQuery, bot: Bot) -> None:
     cid = int(cid)
     if not await _guard(cb, bot, cid):
         return
-    sec = {"mat": "rules", "qc": "fx", "cw": "call", "cs": "call", "cm": "call"}.get(key, "act")
+    sec = {"mat": "rules", "qc": "fx", "ve": "fx", "cw": "call", "cs": "call", "cm": "call"}.get(key, "act")
     try:
         if key == "chance" and (await db.get_chat(cid))["act_locked"] and cb.from_user.id not in config.OWNER_IDS:
             return await cb.answer(LOCKED, show_alert=True)
@@ -430,6 +440,8 @@ async def cb_value(cb: CallbackQuery, bot: Bot) -> None:
             await db.update_chat(cid, **({"results": 0} if h == 0 else {"results": 1, "results_hour": h}))
         elif key == "mat" and int(val) in presets.MAT:
             await db.update_chat(cid, mat=int(val))
+        elif key == "ve" and (int(val) == 0 or int(val) in presets.VOICE_STEPS):
+            await db.update_chat(cid, voice_every=int(val))
         elif key == "qc" and int(val) in presets.QUIZ_COUNTS:
             await db.update_chat(cid, quiz_count=int(val))
         elif key == "cw" and val in presets.CALL_WHO:
@@ -443,8 +455,14 @@ async def cb_value(cb: CallbackQuery, bot: Bot) -> None:
     await section(cb, cid, sec)
 
 
-EDIT_BACK = {"banned": "rules", "call_text": "call"}
+EDIT_BACK = {"banned": "rules", "call_text": "call", "voice_every": "fx"}
 CAN_BE_EMPTY = {"aliases", "banned", "call_text"}
+
+
+@router.callback_query(F.data.startswith("mc:vp:"))
+async def cb_voice_paid(cb: CallbackQuery) -> None:
+    await cb.answer("🎙 Бакси может понимать голосовые и отвечать голосом. Это платная функция: напиши владельцу "
+                    "бота через «✍️ Поддержка», включим для вашего чата.", show_alert=True)
 
 
 @router.callback_query(F.data.startswith("mc:e:"))
@@ -456,7 +474,7 @@ async def cb_edit(cb: CallbackQuery, bot: Bot, state: FSMContext) -> None:
     title, limit, hint = FIELDS[field]
     await state.set_state(McEdit.value)
     await state.update_data(chat_id=int(cid), field=field)
-    current = chat[field] if field == "call_text" else esc(short(chat[field], 1500))
+    current = chat[field] if field == "call_text" else esc(short(str(chat[field]), 1500))
     await _show(cb, f"✏️ <b>{title}</b>\n\nСейчас: {current or 'пусто'}\n\n{hint}\n\n"
                     f"Пришли новое значение сообщением (до {limit} символов).",
                 _kb([[("Отмена", f"mc:s:{cid}:{EDIT_BACK.get(field, 'who')}")]]))
@@ -471,9 +489,13 @@ async def on_value(message: Message, bot: Bot, state: FSMContext) -> None:
         return await message.answer(DENIED)
     title, limit, _ = FIELDS[field]
     value = message.html_text.strip() if field == "call_text" else message.text.strip()
+    if field == "voice_every":
+        if not value.isdigit() or not (int(value) == 0 or 2 <= int(value) <= 500):
+            return await message.answer("Нужно число от 2 до 500 или 0, чтобы выключить. Пришли ещё раз.")
+        value = int(value)
     if field in CAN_BE_EMPTY and message.text.strip() == "-":
         value = ""
-    if len(value) > limit:
+    if isinstance(value, str) and len(value) > limit:
         return await message.answer(f"Слишком длинно, максимум {limit} символов. Сократи и пришли ещё раз.")
     if field not in CAN_BE_EMPTY and not value:
         return await message.answer("Пустое значение не подойдёт, пришли текст.")
