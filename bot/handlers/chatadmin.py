@@ -267,6 +267,8 @@ async def section(target, chat_id: int, sec: str) -> None:
                          _opt("🔇 Выкл", f"mc:v:{cid}:ve:0", ve == 0)])
             rows.append([(f"{'✅' if c['voice_hint'] else '❌'} 📝 Предлагать «Текстом» под голосовыми",
                           f"mc:t:{cid}:voice_hint")])
+            rows.append([(f"{'✅' if c['voice_auto'] else '❌'} 📝 Расшифровывать все голосовые",
+                          f"mc:t:{cid}:voice_auto")])
         else:
             rows.append([("🎙 Голос Бакси (платно)", f"mc:vp:{cid}")])
         rows.append([("❓ Свои вопросы дня", f"mc:s:{cid}:qday")])
@@ -389,7 +391,7 @@ async def cb_lock(cb: CallbackQuery) -> None:
     await db.update_chat(cid, act_locked=0 if chat["act_locked"] else 1)
     await cb.answer("🔒 Закреплено: админы чата не поменяют" if not chat["act_locked"] else "🔓 Админы снова могут менять")
     await section(cb, cid, "act")
-TOGGLE_FIELDS = set(CLIENT_TOGGLES) | {"protect_admins", "voice_hint"}
+TOGGLE_FIELDS = set(CLIENT_TOGGLES) | {"protect_admins", "voice_hint", "voice_auto"}
 
 
 @router.callback_query(F.data.startswith(("mc:c:", "mc:t:")))

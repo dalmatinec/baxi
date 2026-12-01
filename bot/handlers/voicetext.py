@@ -3,6 +3,8 @@
   ответом на голосовое: /text, «текст», «текстом», «расшифруй», «в текст» (можно с «бакси,» впереди) → Бакси пишет, что сказали
   под длинными голосовыми (от 20 секунд) Бакси сам предлагает кнопку «📝 Текстом» (не чаще раза в минуту)
   /textoff и /texton: админы чата выключают и включают эти предложения (то же в настройках чата → Фишки)
+  /autotext: авторасшифровка, админы включают, и Бакси сам отвечает текстом на каждое голосовое, пока не выключат
+             (той же командой, кнопкой «🔕 Выключить» под каждой расшифровкой или в Фишках)
 Один раз в чате Бакси рассказывает, что так умеет. Распознанное уже есть в памяти (voice.heard), второй раз
 за то же голосовое не платим."""
 
@@ -25,11 +27,14 @@ router = Router(name="voicetext")
 ASK = re.compile(r"^\s*(/text(@\w+)?|(бакси[,\s]+)?(текстом|текст|расшифруй|расшифровка|расшифровать|в текст)|что (он|она) сказал[аи]?)\s*[!?.]*\s*$",
                  re.I)
 TOGGLE = re.compile(r"^\s*/(textoff|texton)(@\w+)?\s*$", re.I)
+AUTO = re.compile(r"^\s*(/autotext(@\w+)?|авторасшифровка)\s*$", re.I)
+OFF_KB = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔕 Выключить авторасшифровку",
+                                                                     callback_data="vt:off")]])
 HINT_FROM = 20          # секунд: под голосовыми длиннее Бакси предлагает кнопку «Текстом»
 HINT_GAP = 60           # в одном чате не чаще раза в минуту
 _last_hint: dict[int, float] = {}
-INTRO = ("🎧 Кстати, я понимаю голосовые. Ответь на голосовое словом <b>текстом</b> (или /text), и я его "
-         "расшифрую. Под длинными голосовыми сам предложу кнопку, выключить: /textoff")
+INTRO = ("🎧 Кстати, я понимаю голосовые. Ответь на голосовое словом <b>текст</b>, и я его расшифрую. "
+         "Расшифровывать все голосовые подряд: /autotext")
 
 
 async def _chat_ok(message: Message, chat_row) -> bool:
@@ -60,6 +65,20 @@ async def on_toggle(message: Message, bot: Bot, chat_row=None) -> None:
               reply_to=message)
 
 
+@router.message(F.chat.type.in_(GROUPS), F.text.regexp(AUTO))
+async def on_auto(message: Message, bot: Bot, chat_row=None) -> None:
+    if not await _chat_ok(message, chat_row):
+        return
+    if not await perms.is_admin(bot, message):
+        return await say(bot, message.chat.id, "это пусть админы решают 😏", reply_to=message)
+    on = not chat_row["voice_auto"]
+    await db.update_chat(message.chat.id, voice_auto=1 if on else 0)
+    await say(bot, message.chat.id,
+              "📝 Авторасшифровка включена: на каждое голосовое отвечу текстом. Выключить: /autotext" if on else
+              "📝 Авторасшифровка выключена. Разово можно всегда: ответь на голосовое словом <b>текст</b>",
+              reply_to=message)
+
+
 @router.message(F.chat.type.in_(GROUPS), F.text.regexp(ASK), F.reply_to_message.voice)
 async def on_ask(message: Message, bot: Bot, chat_row=None) -> None:
     if not await _chat_ok(message, chat_row):
@@ -76,6 +95,14 @@ async def after_voice(bot: Bot, chat_row, message: Message) -> None:
     """Вызывается после распознавания (middlewares): один раз рассказать о фишке и предложить кнопку."""
     chat_id = chat_row["chat_id"]
     try:
+        if chat_row["voice_auto"]:   # авторасшифровка: текстом на каждое голосовое
+            text = voice.heard(chat_id, message.message_id)
+            if text:
+                await bot.send_message(chat_id, f"📝 {_who(message)}:\n<blockquote>{esc(text)}</blockquote>",
+                                       parse_mode="HTML", reply_markup=OFF_KB, disable_notification=True,
+                                       reply_parameters=ReplyParameters(message_id=message.message_id,
+                                                                        allow_sending_without_reply=True))
+            return
         if await db.kv_get(f"voice_intro_{chat_id}") != "1":
             await db.kv_set(f"voice_intro_{chat_id}", "1")
             await say(bot, chat_id, INTRO)
@@ -93,6 +120,20 @@ async def after_voice(bot: Bot, chat_row, message: Message) -> None:
                                disable_notification=True)
     except Exception as exc:
         log.info("Подсказка расшифровки не ушла: %s", exc)
+
+
+@router.callback_query(F.data == "vt:off")
+async def on_auto_off(cb: CallbackQuery, bot: Bot) -> None:
+    chat_id = cb.message.chat.id
+    if not await perms.is_admin_id(bot, chat_id, cb.from_user.id):
+        return await cb.answer("выключить могут только админы чата", show_alert=True)
+    await db.update_chat(chat_id, voice_auto=0)
+    await cb.answer("🔕 Авторасшифровка выключена", show_alert=True)
+    try:
+        await cb.message.edit_reply_markup(reply_markup=None)
+    except Exception:
+        pass
+    await say(bot, chat_id, "🔕 Авторасшифровка выключена. Включить снова: /autotext")
 
 
 @router.callback_query(F.data.startswith("vt:"))
