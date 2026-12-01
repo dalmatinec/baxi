@@ -70,7 +70,7 @@ async def profile_kb(bot: Bot, text: str = "👤 Профиль и магази�
 
 
 SHOP_HINT = ("👤 Профиль у каждого свой, в личке бота: 💵, семья, дом, животные, ник и пополнение. "
-             "Всё общее во всех чатах. Магазин прямо тут: /shop")
+             "Всё общее во всех чатах.")
 
 
 # ---------- команды словами ----------
@@ -182,9 +182,8 @@ async def on_button(cb: CallbackQuery, bot: Bot) -> None:
             await say(bot, chat_id, await bonus_text(user))
         elif action == "shop":
             await cb.answer()
-            from bot.handlers.economy.life import home_screen
-            text, rows = await home_screen(user.id, name_of(user), in_chat=True)
-            await say(bot, chat_id, text, markup=kb(rows))
+            await say(bot, chat_id, "🛒 Магазин домов и животных в личке бота, у каждого свой",
+                      markup=await profile_kb(bot, "🛒 Открыть магазин"))
         elif action == "fam":
             await cb.answer()
             from bot.handlers.economy.life import family_text

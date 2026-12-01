@@ -264,22 +264,19 @@ async def ai_answer(bot: Bot, chat, message: Message, author: str, text: str, ju
 
 
 async def send_parts(bot: Bot, chat, parts: list[str], message: Message, author: str, got: float) -> None:
-    """Первое сообщение ответом на человека, остальные следом, каждое со своим «печатает…».
-    Если пока бот печатал, в чате кто-то написал, остаток не отправляем: разговор ушёл дальше."""
+    """Первое сообщение ответом на человека (обычная пауза «читает, печатает»), остальные почти сразу следом,
+    через 0.7-1.5 секунды: длинная пауза тут не нужна, иначе кто-нибудь успеет написать и ответ разорвётся.
+    Отправляем все части всегда, даже если в чате кто-то написал."""
     chat_id = chat["chat_id"]
     await send_text(bot, chat, esc(parts[0]), parts[0], reply_to=message, reply_name=author, since=got)
-    started = time.time()
     for part in parts[1:]:
         try:
             await bot.send_chat_action(chat_id, ChatAction.TYPING)
         except Exception:
             pass
-        await asyncio.sleep(min(1.2 + len(part) / 15 + random.uniform(0, 0.8), 4.0))   # допечатывает быстро
-        if LAST_HUMAN.get(chat_id, 0) > started:
-            return
+        await asyncio.sleep(random.uniform(0.7, 1.5))
         sent = await say(bot, chat_id, esc(part), thread=thread_of(message))
         await remember_self(bot, chat, sent, part)
-        started = time.time()
 
 
 _net_warned = 0.0

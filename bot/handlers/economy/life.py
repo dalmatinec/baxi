@@ -1,7 +1,7 @@
-"""Жизнь в чате и в личке: свадьба, дети, дома, животные, развод, магазин.
+"""Жизнь: свадьба, дети, развод и семья в чате; магазин домов и животных только в личке.
 
-В чате: /marry (ответом), /baby, /family (ответом: чужая), /divorce, /shop или «магазин».
-В личке: /profile → 🏠 Жизнь, те же экраны. Кнопки lf:<хозяин>:<действие>[:<что>]: в чате нажимает только тот,
+В чате: /marry (ответом), /baby, /family (ответом: чужая), /divorce. /shop или «магазин» в чате дают кнопку в личку.
+В личке: /shop или /profile → 🏠 Жизнь. Кнопки lf:<хозяин>:<действие>[:<что>]: в чате нажимает только тот,
 кто открыл меню, остальным «это не твоё меню». Имена детям и животным пишут ответом на сообщение бота
 (в личке можно просто текстом). Логика: bot/economy/life.py, цифры: catalog.py, тексты: services/texts.py."""
 
@@ -172,8 +172,10 @@ async def on_life(message: Message, bot: Bot, lifecmd: str, chat_row) -> None:
     chat_id, user = message.chat.id, message.from_user
     try:
         if lifecmd == "shop":
-            text, rows = await home_screen(user.id, name_of(user), in_chat=True)
-            await say(bot, chat_id, text, reply_to=message, markup=kb(rows))
+            me = await bot.me()
+            await say(bot, chat_id, "🛒 Магазин домов и животных в личке бота, у каждого свой",
+                      reply_to=message, markup=kb([[("🛒 Открыть магазин", f"https://t.me/{me.username}?start=shop",
+                                                     "success")]]))
         elif lifecmd == "family":
             rt = message.reply_to_message
             target = rt.from_user if rt and rt.from_user and not rt.from_user.is_bot and not rt.forum_topic_created \

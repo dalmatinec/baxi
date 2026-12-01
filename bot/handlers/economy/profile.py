@@ -106,13 +106,22 @@ async def open_profile(message: Message) -> None:
 
 
 async def open_shop(message: Message) -> None:
-    await show(message, *await shop_screen(message.from_user))
+    """Магазин из чата и по /shop: сразу Жизнь (дома, животные), оттуда же назад в профиль."""
+    from bot.handlers.economy.life import home_screen
+    text, rows = await home_screen(message.from_user.id, name_of(message.from_user), in_chat=False)
+    await show(message, text, kb(rows))
 
 
 # кнопка «👤 Профиль и магазин» стоит в главном меню (bot/screens.py, действие pf:home)
 
 
 # ---------- команды ----------
+
+@router.message(Command("shop", "life"))
+async def cmd_shop(message: Message, state: FSMContext) -> None:
+    await state.clear()
+    await open_shop(message)
+
 
 @router.message(Command("profile", "me", "wallet"))
 async def cmd_profile(message: Message, state: FSMContext) -> None:
