@@ -105,7 +105,7 @@ _thinking_param = True
 # вид запроса для разбивки расхода в админке: reply ответы, memory заметки, results итоги и т.д.
 KINDS = {"reply": "💬 ответы в чате", "memory": "🧠 заметки о людях", "results": "📊 итоги дня",
          "event": "🎉 приветствия, вопрос дня, оживление", "quiz": "🎯 викторины", "joke": "😂 шутки",
-         "roast": "🔥 прожарки", "summary": "📝 что тут было"}
+         "roast": "🔥 прожарки", "summary": "📝 что тут было", "life": "💍 тосты и шутки Жизни"}
 
 
 async def chat_as(kind: str, messages: list[dict], **kw) -> str | None:

@@ -389,7 +389,7 @@ async def tick(bot: Bot) -> None:
         log.exception("Вопрос дня: ошибка в расписании")
     from bot.economy import hooks as economy
     try:
-        await economy.tick(bot)  # голодные питомцы и брошенные кости
+        await economy.tick(bot)  # брошенные кости, призы недели
     except Exception:
         log.exception("Экономика: ошибка в расписании")
     await stars.expire_titles(bot)

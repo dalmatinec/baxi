@@ -310,13 +310,20 @@ def test_economy_catalog():
     assert all(catalog.level_for(catalog.xp_for(n)) == n for n in range(1, 30))
     assert catalog.title_for(1) == "Новичок" and catalog.title_for(20) == "Бог чата"
     assert catalog.AWARD_COOLDOWN >= 30   # не чаще 2 раз в минуту
-    prices = [catalog.PETS[k]["price"] for k in catalog.PET_ORDER]
-    assert prices == sorted(prices) and all(prices) and len(catalog.PETS) == 20   # все за монеты, от дешёвых к дорогим
-    from pathlib import Path
-    assets = Path(catalog.__file__).parent / "assets"
-    assert all((assets / f"{k}.png").exists() and (assets / f"f_{k}.png").exists() for k in catalog.PETS)
-    foods = catalog.foods("cat")
-    assert [f["key"] for f in foods] == ["food", "treat"] and foods[1]["price"] > foods[0]["price"]
+    houses = [catalog.HOUSES[k] for k in catalog.HOUSE_ORDER]
+    assert [h["price"] for h in houses] == sorted(h["price"] for h in houses)   # дома от дешёвого к дорогому
+    assert [h["kids"] for h in houses] == [1, 2, 4, 5] and houses[-1]["bonus"] == 10
+    assert catalog.money(100000) == "100 000 💵" and catalog.sell_price(50000) == 35000
+    assert catalog.kid_age(0) == "малыш" and catalog.kid_age(25) == "взрослый"
+    assert all(catalog.LIFE_PETS[k]["tier"] <= 3 for k in catalog.LIFE_PETS)
+
+
+def test_life_names():
+    pytest.importorskip("aiosqlite")
+    from bot.economy import life
+    assert life.clean_name("  Айя  ") == "Айя" and life.clean_name("@spam") == "" and life.clean_name("/x") == ""
+    assert life.best_home({"house": "room"}, {"house": "flat"}) == "flat" and life.best_home({"house": ""}) == ""
+    assert life.married_word("f", "Олег").startswith("Замужем")
 
 
 def test_editable_texts():

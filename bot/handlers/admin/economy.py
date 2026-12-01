@@ -1,9 +1,7 @@
-"""Админка → Экономика: цифры по монетам и питомцам, выдача монет людям (сразу многим) и тесты на себе.
+"""Админка → Экономика: цифры по деньгам и Жизни, выдача монет людям (сразу многим) и тесты на себе.
 
-Тесты нужны, чтобы проверить всё руками: накрутить себе монет, сбросить бонус, сделать питомца голодным
-(бот напишет в личку через минуту), убрать питомца и купить заново."""
+Тесты нужны, чтобы проверить всё руками: накрутить себе 💵, сбросить бонус, обнулить деньги."""
 
-import time
 
 from aiogram import F, Router
 from aiogram.fsm.context import FSMContext
@@ -26,18 +24,17 @@ class GiveCoins(StatesGroup):
 async def _menu(target, user_id: int) -> None:
     t = await store.totals()
     w = await store.wallet(user_id)
-    pet = await store.pet(user_id)
-    pet_line = f"{catalog.PETS[pet['species']]['emoji']} {esc(pet['name'])}" if pet else "нет"
+    lt = await store.life_totals()
     await show(target, "💰 <b>Экономика</b>\n\n"
                        f"👥 Людей с кошельком: <b>{t['people']}</b>\n"
-                       f"🪙 Монет у всех: <b>{t['coins']}</b>\n"
-                       f"🐾 Питомцев: <b>{t['pets']}</b>\n\n"
-                       f"🧪 <b>Ты:</b> {w['coins']} 🪙, {w['level']} ур., питомец: {pet_line}\n\n"
-                       "Цены, награды и питомцы правятся в коде: bot/economy/catalog.py",
+                       f"💵 Денег у всех: <b>{catalog.money(t['coins'])}</b>\n"
+                       f"💍 Браков: <b>{lt['married']}</b> · 👶 детей: <b>{lt['kids']}</b> · "
+                       f"🏠 домов: <b>{lt['houses']}</b> · 🐾 животных: <b>{lt['animals']}</b>\n\n"
+                       f"🧪 <b>Ты:</b> {catalog.money(w['coins'])}, {w['level']} ур.\n\n"
+                       "Цены и награды: bot/economy/catalog.py (в админку переедут отдельным шагом)",
                kb([[("🎁 Выдать монеты людям", "eca:give", "success")],
                    [("+1 000 мне", "eca:me:1000"), ("+10 000 мне", "eca:me:10000"), ("+100 000 мне", "eca:me:100000")],
-                   [("🔄 Сбросить мой бонус", "eca:bonus"), ("😿 Питомец голодный", "eca:hungry")],
-                   [("🗑 Убрать моего питомца", "eca:nopet"), ("0️⃣ Обнулить мои монеты", "eca:zero")],
+                   [("🔄 Сбросить мой бонус", "eca:bonus"), ("0️⃣ Обнулить мои деньги", "eca:zero")],
                    [("👤 Открыть мой профиль", "pf:home", "primary")],
                    [("⬅️ Деньги", "sec:money"), BACK_MENU]]))
 
@@ -52,28 +49,20 @@ async def cb_menu(cb: CallbackQuery, state: FSMContext) -> None:
 @router.callback_query(F.data.startswith("eca:me:"))
 async def cb_me(cb: CallbackQuery) -> None:
     balance = await store.add_coins(cb.from_user.id, int(cb.data[7:]), cb.from_user.full_name)
-    await cb.answer(f"Готово, у тебя {balance} 🪙")
+    await cb.answer(f"Готово, у тебя {catalog.money(balance)}")
     await _menu(cb, cb.from_user.id)
 
 
-@router.callback_query(F.data.in_({"eca:bonus", "eca:hungry", "eca:nopet", "eca:zero"}))
+@router.callback_query(F.data.in_({"eca:bonus", "eca:zero"}))
 async def cb_tests(cb: CallbackQuery) -> None:
     uid, action = cb.from_user.id, cb.data[4:]
     await store.wallet(uid, cb.from_user.full_name)
     if action == "bonus":
         await store.update_wallet(uid, bonus_day="")
         note = "Бонус можно забрать снова (серия сохранилась)"
-    elif action == "hungry":
-        if not await store.pet(uid):
-            return await cb.answer("сначала заведи питомца в профиле", show_alert=True)
-        await store.update_pet(uid, satiety=5, fed_at=time.time(), warned=0)
-        note = "Питомец голодный. Днём (10-22) в течение минуты бот напишет тебе в личку"
-    elif action == "nopet":
-        await store.delete_pet(uid)
-        note = "Питомца нет, можно купить заново"
     else:
         await store.update_wallet(uid, coins=0)
-        note = "Монеты обнулены"
+        note = "Деньги обнулены"
     await cb.answer(note, show_alert=True)
     await _menu(cb, uid)
 
@@ -116,6 +105,6 @@ async def on_amount(message: Message, state: FSMContext) -> None:
     lines = []
     for uid, name in ids:
         balance = await store.add_coins(uid, amount, name)
-        lines.append(f"• {esc(name or str(uid))}: {'+' if amount > 0 else ''}{amount}, теперь {balance} 🪙")
+        lines.append(f"• {esc(name or str(uid))}: {'+' if amount > 0 else ''}{amount}, теперь {catalog.money(balance)}")
     await message.answer("✅ Готово\n\n" + "\n".join(lines), parse_mode="HTML",
                          reply_markup=kb([[("💰 Экономика", "eca:menu")]]))

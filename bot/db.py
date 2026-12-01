@@ -349,7 +349,7 @@ NEW_COLUMNS = {
         "rent_until": "REAL NOT NULL DEFAULT 0",          # 0 = без срока
         "rent_warned": "INTEGER NOT NULL DEFAULT 0",
         "members": "INTEGER NOT NULL DEFAULT 0",          # участников, обновляется раз в сутки
-        "shop": "INTEGER NOT NULL DEFAULT 1",             # монеты, питомцы, кости и магазин за монеты
+        "shop": "INTEGER NOT NULL DEFAULT 1",             # деньги, Жизнь, кости и магазин
         "added_name": "TEXT NOT NULL DEFAULT ''",         # кто добавил бота: имя
         "added_username": "TEXT NOT NULL DEFAULT ''",     # и юзернейм, чтобы владелец мог связаться
         "quiz": "INTEGER NOT NULL DEFAULT 1",             # викторины включены

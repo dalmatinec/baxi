@@ -17,7 +17,7 @@ from bot.textutil import VIP_LOOK, esc
 log = logging.getLogger(__name__)
 
 # ключ, название, цена в звёздах, порядок (цены владелец меняет в админке)
-DEFAULT_ITEMS = [(key, f"🪙 {coins} монет", price, n) for n, (key, (coins, price, _)) in enumerate(catalog.COIN_PACKS.items())]
+DEFAULT_ITEMS = [(key, f"💵 {catalog.num(coins)}", price, n) for n, (key, (coins, price, _)) in enumerate(catalog.COIN_PACKS.items())]
 DEFAULT_ITEMS += [
     ("don20", "💛 Поддержать: 20", 20, 7),
     ("don50", "💛 Поддержать: 50", 50, 8),
@@ -26,7 +26,7 @@ DEFAULT_ITEMS += [
 ]
 CHAT_ITEMS = tuple(catalog.COIN_PACKS)
 
-DESCRIPTIONS = {key: f"{pack[0]} монет на твой кошелёк. Монеты общие во всех чатах." for key, pack in catalog.COIN_PACKS.items()}
+DESCRIPTIONS = {key: f"{catalog.money(pack[0])} на твой кошелёк, общий во всех чатах." for key, pack in catalog.COIN_PACKS.items()}
 
 
 def item_text(key: str) -> str:

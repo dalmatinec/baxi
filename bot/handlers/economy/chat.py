@@ -1,9 +1,8 @@
-"""Экономика в чате: короткий кошелёк, бонус, питомец и корм, топы, кости и переводы.
-Магазин и полный профиль в личке бота (profile.py), отсюда на них ведут кнопки.
+"""Экономика в чате: короткий кошелёк, бонус, топы, кости и переводы. Семья, дома, животные и магазин: life.py.
+Полный профиль в личке бота (profile.py), отсюда на него ведут кнопки.
 
-Слова в чате (работают, если включён тумблер «Монеты и питомцы»):
-  кошелёк, бонус, магазин, профиль, питомец, покормить, топ питомцев, богачи, топ уровней,
-  кости 100 (ответом), передать 100 (ответом), кличка Пушок"""
+Слова в чате (работают, если включён тумблер «Монеты и Жизнь»):
+  кошелёк, бонус, профиль, богачи, топ уровней, кости 100 (ответом), передать 100 (ответом)"""
 
 import asyncio
 import logging
@@ -13,13 +12,12 @@ from aiogram import Bot, F, Router
 from aiogram.types import CallbackQuery, Message, User
 
 from bot import db
-from bot.economy import hooks, service, store
-from bot.handlers.economy.common import (TOPS_KB_ROWS, card_allowed, kb, name_of, pets_top_text, rank_card,
-                                         send_pet, top_text)
+from bot.economy import catalog, hooks, service, store
+from bot.handlers.economy.common import TOPS_KB_ROWS, kb, name_of, rank_card, top_text
 from bot.middlewares import GROUPS
 from bot.services import texts
 from bot.services.out import say
-from bot.textutil import esc, mention
+from bot.textutil import mention
 
 log = logging.getLogger(__name__)
 router = Router(name="economy_chat")
@@ -28,26 +26,22 @@ _TAIL = r"(@\w+)?\s*[!?.]*\s*$"
 COMMANDS = [
     ("wallet", re.compile(r"^\s*(кошел[её]к|баланс|ранг|мой ранг|мой уровень|/wallet|/me|/rank)" + _TAIL, re.I)),
     ("tops", re.compile(r"^\s*(топы|/top)" + _TAIL, re.I)),
-    ("profile", re.compile(r"^\s*(профиль|мой профиль|магазин|/shop|/profile)" + _TAIL, re.I)),
+    ("profile", re.compile(r"^\s*(профиль|мой профиль|/profile)" + _TAIL, re.I)),
     ("bonus", re.compile(r"^\s*(бонус|/bonus)" + _TAIL, re.I)),
-    ("pet", re.compile(r"^\s*(питомец|мой питомец|/pet)" + _TAIL, re.I)),
-    ("feed", re.compile(r"^\s*(покормить|покорми|/feed)" + _TAIL, re.I)),
-    ("pets", re.compile(r"^\s*(топ питомцев|питомцы|/pets)" + _TAIL, re.I)),
     ("rich", re.compile(r"^\s*(богачи|топ богачей|топ монет|/rich)" + _TAIL, re.I)),
     ("ranks", re.compile(r"^\s*(топ рангов|топ уровней|ранги|/ranks|/levels)" + _TAIL, re.I)),
     ("global", re.compile(r"^\s*(общий топ|топ везде|/global)" + _TAIL, re.I)),
-    ("dice", re.compile(r"^\s*(кости|кубик|/dice)(@\w+)?\s+(\d{1,6})\s*$", re.I)),
+    ("dice", re.compile(r"^\s*(кости|кубик|/dice)(@\w+)?\s+(\d{1,7})\s*$", re.I)),
     ("dicehelp", re.compile(r"^\s*(/dice|/give)" + _TAIL, re.I)),
-    ("gift", re.compile(r"^\s*(передать|перевести|подарить|/give)(@\w+)?\s+(\d{1,6})\s*$", re.I)),
-    ("rename", re.compile(r"^\s*(кличка|/petname)(@\w+)?\s+(.{1,30})$", re.I)),
+    ("gift", re.compile(r"^\s*(передать|перевести|подарить|/give)(@\w+)?\s+(\d{1,9})\s*$", re.I)),
 ]
 DICE_HELP = ("🎲 <b>Дуэль костей</b>\n\n"
-             "1. Ответь на сообщение соперника: <b>кости 100</b> (100 это ставка в монетах)\n"
+             "1. Ответь на сообщение соперника: <b>кости 1000</b> (1000 это ставка в 💵)\n"
              "2. Соперник жмёт ✅ Принять, ставки уходят в банк\n"
              "3. Каждый по разу кидает 🎲 в чат, кто первый, без разницы\n"
              "4. У кого больше, тот забирает банк. Ничья: перебрасываете\n\n"
              "Можно до 10 игр в чате одновременно, у каждого своя: бот не путает, чей кубик\n\n"
-             "💸 Подарить монеты: ответь <b>передать 100</b>")
+             "💸 Подарить 💵: ответь <b>передать 1000</b>")
 DICE_DELAY = 3.5   # столько крутится кубик в Telegram, ждём, чтобы не спойлерить результат
 
 
@@ -75,8 +69,8 @@ async def profile_kb(bot: Bot, text: str = "👤 Профиль и магази�
     return kb([[(text, await dm_link(bot), "success")]])
 
 
-SHOP_HINT = ("🛒 Магазин у каждого свой, в личке бота: профиль, монеты, питомцы, ник навсегда и пополнение. "
-             "Монеты общие во всех чатах.")
+SHOP_HINT = ("👤 Профиль у каждого свой, в личке бота: 💵, семья, дом, животные, ник и пополнение. "
+             "Всё общее во всех чатах. Магазин прямо тут: /shop")
 
 
 # ---------- команды словами ----------
@@ -94,24 +88,8 @@ async def on_eco(message: Message, bot: Bot, eco: tuple[str, str], chat_row) -> 
             await say(bot, chat_id, SHOP_HINT, reply_to=message, markup=await profile_kb(bot, "🛒 Открыть в личке"))
         elif name == "bonus":
             await say(bot, chat_id, await bonus_text(user), reply_to=message)
-        elif name == "pet":
-            await show_pet(bot, chat_row, user, message)
-        elif name == "feed":
-            pet = await store.pet(user.id)
-            if not pet:
-                await say(bot, chat_id, "у тебя пока нет питомца, завести можно в личке бота", reply_to=message,
-                          markup=await profile_kb(bot, "🐾 Завести питомца"))
-            else:
-                await say(bot, chat_id, f"Чем покормить {esc(pet['name'])}? Сытость {int(service.satiety(pet))}%",
-                          reply_to=message, markup=hooks.feed_kb(user.id, pet["species"]))
-        elif name == "pets":
-            await say(bot, chat_id, await pets_top_text(chat_id), reply_to=message)
         elif name in ("rich", "ranks", "global"):
             await say(bot, chat_id, await top_text(chat_id, name), reply_to=message)
-        elif name == "rename":
-            why = await service.rename_pet(user.id, arg)
-            await say(bot, chat_id, why or f"✅ Теперь твоего питомца зовут <b>{esc(service.clean_pet_name(arg))}</b>",
-                      reply_to=message)
         elif name == "dicehelp":
             await say(bot, chat_id, DICE_HELP, reply_to=message)
         elif name in ("dice", "gift"):
@@ -126,17 +104,8 @@ async def bonus_text(user: User) -> str:
         return f"🎁 {mention(user.id, name_of(user))}, бонус уже забран сегодня. Приходи завтра, серия растёт!"
     amount, streak = got
     level = (await store.wallet(user.id))["level"]
-    return await texts.render("eco_bonus", кто=mention(user.id, name_of(user)), сколько=amount, серия=streak,
-                              завтра=service.next_bonus(streak, level))
-
-
-async def show_pet(bot: Bot, chat, user: User, reply_to: Message | None = None) -> None:
-    if not card_allowed(chat["chat_id"], user.id):
-        return
-    if not await send_pet(bot, chat["chat_id"], user, chat["bot_name"], reply_to):
-        await say(bot, chat["chat_id"], f"🐾 {mention(user.id, name_of(user))}, у тебя пока нет питомца. "
-                                        "Выбрать можно в личке бота: от улитки до дракона.",
-                  reply_to=reply_to, markup=await profile_kb(bot, "🐾 Выбрать питомца"))
+    return await texts.render("eco_bonus", кто=mention(user.id, name_of(user)), сколько=catalog.num(amount),
+                              серия=streak, завтра=catalog.num(service.next_bonus(streak, level)))
 
 
 async def _with_target(bot: Bot, message: Message, name: str, amount: int) -> None:
@@ -145,7 +114,7 @@ async def _with_target(bot: Bot, message: Message, name: str, amount: int) -> No
     rt = message.reply_to_message
     target = rt.from_user if rt and rt.from_user and not rt.from_user.is_bot and not rt.forum_topic_created else None
     if not target:
-        hint = "кости 100" if name == "dice" else "передать 100"
+        hint = "кости 1000" if name == "dice" else "передать 1000"
         whom = "играть" if name == "dice" else "делиться"
         await say(bot, chat_id, f"напиши <b>{hint}</b> ответом на сообщение того, с кем {whom}", reply_to=message)
         return
@@ -153,7 +122,7 @@ async def _with_target(bot: Bot, message: Message, name: str, amount: int) -> No
     if name == "gift":
         why = await service.gift(user.id, a_name, target.id, b_name, amount)
         text = why or await texts.render("eco_gift", от=mention(user.id, a_name), кому=mention(target.id, b_name),
-                                         сколько=amount)
+                                         сколько=catalog.num(amount))
         await say(bot, chat_id, text, reply_to=message)
         return
     d = await service.start_duel(chat_id, user.id, a_name, target.id, b_name, amount)
@@ -161,7 +130,7 @@ async def _with_target(bot: Bot, message: Message, name: str, amount: int) -> No
         await say(bot, chat_id, d, reply_to=message)
         return
     text = await texts.render("eco_dice_call", от=mention(user.id, a_name), кому=mention(target.id, b_name),
-                              ставка=amount)
+                              ставка=catalog.num(amount))
     await say(bot, chat_id, text, reply_to=message,
               markup=kb([[("✅ Принять", f"eco:da:{d.id}", "success"), ("🏳 Сдаться", f"eco:dd:{d.id}")]]))
 
@@ -188,7 +157,7 @@ async def on_dice(message: Message, bot: Bot) -> None:
     else:
         va, vb = d.rolls[d.a], d.rolls[d.b]
         win_id, win_name = (d.a, d.a_name) if va > vb else (d.b, d.b_name)
-        text = await texts.render("eco_dice_win", победитель=mention(win_id, win_name), банк=d.bet * 2,
+        text = await texts.render("eco_dice_win", победитель=mention(win_id, win_name), банк=catalog.num(d.bet * 2),
                                   первый=a, очки1=va, второй=b, очки2=vb)
     await say(bot, chat_id, text, reply_to=message)
 
@@ -197,12 +166,12 @@ async def on_dice(message: Message, bot: Bot) -> None:
 
 @router.callback_query(F.data.startswith("eco:"))
 async def on_button(cb: CallbackQuery, bot: Bot) -> None:
-    """Кнопки работают для того, кто нажал: его кошелёк, его питомец, его игра."""
+    """Кнопки работают для того, кто нажал: его кошелёк, его игра."""
     if not cb.message or cb.message.chat.type not in GROUPS:
         return await cb.answer()
     chat = await db.get_chat(cb.message.chat.id)
     if not hooks.enabled(chat) or not chat["approved"]:
-        return await cb.answer("монеты и питомцы в этом чате выключены", show_alert=True)
+        return await cb.answer("деньги и Жизнь в этом чате выключены", show_alert=True)
     action, chat_id, user = cb.data.split(":")[1], chat["chat_id"], cb.from_user
     try:
         if action == "w":
@@ -213,16 +182,16 @@ async def on_button(cb: CallbackQuery, bot: Bot) -> None:
             await say(bot, chat_id, await bonus_text(user))
         elif action == "shop":
             await cb.answer()
-            await say(bot, chat_id, SHOP_HINT, markup=await profile_kb(bot, "🛒 Открыть в личке"))
-        elif action == "pet":
+            from bot.handlers.economy.life import home_screen
+            text, rows = await home_screen(user.id, name_of(user), in_chat=True)
+            await say(bot, chat_id, text, markup=kb(rows))
+        elif action == "fam":
             await cb.answer()
-            await show_pet(bot, chat, user)
+            from bot.handlers.economy.life import family_text
+            await say(bot, chat_id, await family_text(user.id, name_of(user)))
         elif action in ("rich", "ranks", "global"):
             await cb.answer()
             await say(bot, chat_id, await top_text(chat_id, action))
-        elif action == "pets":
-            await cb.answer()
-            await say(bot, chat_id, await pets_top_text(chat_id))
         elif action == "tops":
             await cb.answer()
             await say(bot, chat_id, "🏆 <b>Топы</b>: выбирай 👇", markup=kb(TOPS_KB_ROWS))
@@ -254,7 +223,7 @@ async def _duel_button(cb: CallbackQuery, chat_id: int, user: User, action: str,
         why, d = await service.accept_duel(chat_id, user.id, duel_id)
         if why:
             return await cb.answer(why, show_alert=True)
-        await _edit(cb, await texts.render("eco_dice_go", банк=d.bet * 2, первый=mention(d.a, d.a_name),
+        await _edit(cb, await texts.render("eco_dice_go", банк=catalog.num(d.bet * 2), первый=mention(d.a, d.a_name),
                                            второй=mention(d.b, d.b_name)),
                     kb([[("🏳 Сдаться", f"eco:dd:{d.id}")]]))
         return
@@ -266,24 +235,4 @@ async def _duel_button(cb: CallbackQuery, chat_id: int, user: User, action: str,
         await _edit(cb, f"🏳 {loser} отказался от игры. Ставка не списана.")
     else:
         win_id, win_name = (d.b, d.b_name) if user.id == d.a else (d.a, d.a_name)
-        await _edit(cb, f"🏳 {loser} сдался. {mention(win_id, win_name)} забирает <b>{d.bet * 2} 🪙</b>")
-
-
-# ---------- корм: кнопки под карточкой питомца, в чате и в личке ----------
-
-@router.callback_query(F.data.startswith("ef:"))
-async def on_feed(cb: CallbackQuery, bot: Bot) -> None:
-    """Покормить: платит тот, кто нажал. Можно кормить и чужого питомца, бот пишет кто и чем."""
-    _, owner_id, kind = cb.data.split(":")
-    owner_id, user = int(owner_id), cb.from_user
-    res = await service.feed(owner_id, user.id, name_of(user), kind)
-    if "error" in res:
-        return await cb.answer(res["error"], show_alert=True)
-    food, pet = res["food"], res["pet"]
-    sale = f" (скидка ранга {food['discount']}%)" if food.get("discount") else ""
-    await cb.answer(f"{food['emoji']} Ням! Сытость {res['satiety']}%{sale}")
-    whose = "" if owner_id == user.id else f" · хозяин {mention(owner_id, pet['owner'])}"
-    text = await texts.render("eco_feed", кто=mention(user.id, name_of(user)),
-                              питомец=f"<b>{esc(pet['name'])}</b>{whose}", корм=food["name"], еда=food["emoji"],
-                              цена=food["price"], сытость=res["satiety"])
-    await say(bot, cb.message.chat.id, text)
+        await _edit(cb, f"🏳 {loser} сдался. {mention(win_id, win_name)} забирает <b>{catalog.money(d.bet * 2)}</b>")

@@ -6,7 +6,7 @@ import logging
 from datetime import datetime
 
 from aiogram import Bot
-from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message
+from aiogram.types import Message
 
 from bot import config
 from bot.economy import catalog, service, store
@@ -18,7 +18,7 @@ log = logging.getLogger(__name__)
 
 
 def enabled(chat) -> bool:
-    """Экономика в чате включена тумблером «Монеты и питомцы» (колонка shop в настройках чата)."""
+    """Экономика в чате включена тумблером «Монеты и Жизнь» (колонка shop в настройках чата)."""
     return bool(chat and chat["shop"])
 
 
@@ -58,18 +58,7 @@ async def paid_coins(bot: Bot, user_id: int, name: str, coins: int) -> str:
     """Монеты пришли (звёзды или USDT). Возвращает текст для лички покупателя."""
     balance = await store.add_coins(user_id, coins, name)
     return (await texts.render("eco_topup", кто=esc(name), сколько=coins)
-            + f"\n\n💰 Баланс: <b>{balance} 🪙</b>")
-
-
-# ---------- кнопки корма ----------
-
-def feed_kb(owner_id: int, species: str, extra: list | None = None) -> InlineKeyboardMarkup:
-    """Кнопки выбора корма. В callback хозяин питомца: покормить можно и чужого, платит нажавший."""
-    rows = [[InlineKeyboardButton(text=f"{f['emoji']} {f['name']} · {f['price']} 🪙",
-                                  callback_data=f"ef:{owner_id}:{f['key']}",
-                                  style="success" if f["key"] == "food" else None)
-             for f in catalog.foods(species)]]
-    return InlineKeyboardMarkup(inline_keyboard=rows + (extra or []))
+            + f"\n\n💰 Баланс: <b>{catalog.money(balance)}</b>")
 
 
 # ---------- по расписанию ----------
@@ -98,7 +87,7 @@ async def weekly(bot: Bot) -> None:
         for i, r in enumerate(top):
             prize = catalog.WEEKLY_PRIZES[i]
             await store.add_coins(r["user_id"], prize, r["name"])
-            lines.append(f"{MEDALS[i]} {mention(r['user_id'], r['name'])} · {r['msgs']} сообщ. · +{prize} 🪙")
+            lines.append(f"{MEDALS[i]} {mention(r['user_id'], r['name'])} · {r['msgs']} сообщ. · +{catalog.money(prize)}")
         try:
             await say(bot, chat["chat_id"], await texts.render("eco_weekly", список="\n".join(lines)))
         except Exception as exc:
@@ -106,24 +95,31 @@ async def weekly(bot: Bot) -> None:
 
 
 async def tick(bot: Bot) -> None:
-    """Раз в минуту: возврат ставок из брошенных костей, призы недели, днём хозяевам голодных питомцев пишем в личку."""
+    """Раз в минуту: возврат ставок из брошенных костей, призы недели, один раз переход на Жизнь."""
     await weekly(bot)
     for d in await service.refund_expired():
         if d.accepted:
             try:
                 await say(bot, d.chat_id, f"🎲 {mention(d.a, d.a_name)} и {mention(d.b, d.b_name)} не докинули кости, "
-                                          f"ставки по {d.bet} 🪙 вернул")
+                                          f"ставки по {catalog.money(d.bet)} вернул")
             except Exception:
                 pass
-    if not 10 <= datetime.now(config.TZ).hour < 22:
+    await migrate_once(bot)
+
+
+_migrated = False
+
+
+async def migrate_once(bot: Bot) -> None:
+    """Один раз после обновления: балансы x15 и деньги за старых питомцев с письмом в личку."""
+    global _migrated
+    if _migrated:
         return
-    for pet in (await service.hungry_pets())[:20]:   # не больше 20 сообщений за минуту
-        await store.update_pet(pet["user_id"], warned=1)
-        food = catalog.PETS[pet["species"]]["food"]
-        emoji = catalog.PETS[pet["species"]]["emoji"]
-        text = await texts.render("eco_hungry", питомец=f"{emoji} <b>{esc(pet['name'])}</b>",
-                                  хозяин=mention(pet["user_id"], pet["owner"]), корм=f"{food[0]} {food[1]}")
+    _migrated = True
+    from bot.economy import life
+    for user_id, refund, pet_name in await life.migrate():
         try:
-            await say(bot, pet["user_id"], text, markup=feed_kb(pet["user_id"], pet["species"]))
-        except Exception as exc:
-            log.info("Хозяину голодного питомца не написал (не запускал бота?): %s", exc)
+            await say(bot, user_id, await texts.render("life_refund", кличка=esc(pet_name),
+                                                       сколько=catalog.num(refund)))
+        except Exception:
+            pass   # не запускал бота в личке: деньги всё равно вернулись

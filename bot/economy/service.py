@@ -1,5 +1,5 @@
-"""Логика экономики без Telegram: начисления за сообщения, бонус дня, покупки, питомцы, кости.
-Кошелёк и питомец общие на человека (во всех чатах одни). Обработчики: bot/handlers/economy/,
+"""Логика экономики без Telegram: начисления за сообщения, бонус дня, переводы, ник, кости.
+Кошелёк общий на человека (во всех чатах один). Семья, дома и животные: life.py. Обработчики: bot/handlers/economy/,
 картинки: bot/economy/cards.py, цифры: bot/economy/catalog.py."""
 
 import random
@@ -44,12 +44,12 @@ async def _global_award(user_id: int, name: str, now: float) -> tuple[int, int] 
         return None
     xp = w["xp"] + random.randint(*catalog.XP_PER_MSG)
     got = random.randint(*catalog.COINS_PER_MSG) + catalog.perks_for(w["level"])["coins"]   # плюшка ранга
+    if w["house"] == "mansion" or w["spouse"]:
+        from bot.economy import life
+        got = round(got * await life.income_mult(user_id))   # особняк в семье: +10%
     level = catalog.level_for(xp)
     await store.update_wallet(user_id, xp=xp, coins=w["coins"] + got, earned=w["earned"] + got, level=level,
                               last_award=now)
-    pet = await store.pet(user_id)
-    if pet and satiety(pet) >= catalog.PET_XP_HUNGRY:
-        await store.update_pet(user_id, xp=pet["xp"] + 1)  # сытый питомец растёт вместе с хозяином
     return (w["level"], level) if level > w["level"] else None
 
 
@@ -68,6 +68,8 @@ async def claim_bonus(user_id: int, name: str) -> tuple[int, int] | None:
     streak = w["streak"] + 1 if w["bonus_day"] == yesterday else 1
     amount = min(catalog.BONUS_BASE + catalog.BONUS_STEP * (streak - 1), catalog.BONUS_MAX)
     amount = round(amount * (100 + catalog.perks_for(w["level"])["bonus"]) / 100)   # плюшка ранга
+    from bot.economy import life
+    amount = round(amount * await life.income_mult(user_id))
     await store.update_wallet(user_id, coins=w["coins"] + amount, earned=w["earned"] + amount, bonus_day=today(),
                               streak=streak)
     return amount, streak
@@ -78,98 +80,13 @@ def next_bonus(streak: int, level: int = 1) -> int:
     return round(base * (100 + catalog.perks_for(level)["bonus"]) / 100)
 
 
-# ---------- питомцы ----------
-
-def satiety(pet) -> float:
-    """Текущая сытость с учётом времени с последнего кормления."""
-    hours = (time.time() - pet["fed_at"]) / 3600
-    return max(0.0, pet["satiety"] - hours * catalog.PET_HUNGER_PER_HOUR)
-
-
-def pet_level(pet) -> int:
-    return catalog.pet_level_for(pet["xp"])
-
-
-def pet_power(pet) -> int:
-    return catalog.PETS[pet["species"]]["power"] + pet_level(pet)
-
-
-def can_buy(current, species: str) -> str:
-    """'' если можно взять этого питомца, иначе причина."""
-    if species not in catalog.PETS:
-        return "такого питомца нет"
-    if current and catalog.PET_ORDER.index(current["species"]) >= catalog.PET_ORDER.index(species):
-        return "у тебя уже такой питомец или круче"
-    return ""
-
-
-async def buy_pet(user_id: int, owner: str, species: str) -> str:
-    """Покупка за монеты. Возвращает '' при успехе или причину отказа."""
-    why = can_buy(await store.pet(user_id), species)
-    if why:
-        return why
-    price = catalog.PETS[species]["price"]
-    await store.wallet(user_id, owner)
-    if not await store.spend(user_id, price):
-        return f"не хватает монет, нужно {price} 🪙"
-    await store.set_pet(user_id, owner, species, catalog.PETS[species]["name"])
-    return ""
-
-
-async def feed(owner_id: int, feeder_id: int, feeder: str, kind: str = "food") -> dict:
-    """Кормит питомца хозяина owner_id. Платит тот, кто нажал (можно кормить и чужого).
-    Возвращает {'error': ...} или {'food': ..., 'satiety': ..., 'pet': ...}."""
-    pet = await store.pet(owner_id)
-    if not pet:
-        return {"error": "у тебя ещё нет питомца, загляни в магазин" if owner_id == feeder_id else "питомца уже нет"}
-    food = next((f for f in catalog.foods(pet["species"]) if f["key"] == kind), None)
-    if not food:
-        return {"error": "такого корма нет"}
-    now_sat = satiety(pet)
-    if now_sat >= catalog.PET_FULL:
-        return {"error": f"{pet['name']} сыт и отказывается есть 😼"}
-    w = await store.wallet(feeder_id, feeder)
-    discount = catalog.perks_for(w["level"])["food"]       # плюшка ранга: скидка на корм
-    food = dict(food, price=max(1, round(food["price"] * (100 - discount) / 100)), discount=discount)
-    if not await store.spend(feeder_id, food["price"]):
-        return {"error": f"не хватает монет: {food['name']} стоит {food['price']} 🪙"}
-    new_sat = min(100.0, now_sat + food["plus"])
-    await store.update_pet(owner_id, satiety=new_sat, fed_at=time.time(), xp=pet["xp"] + food["xp"],
-                           fed_by=f"{feeder} · {food['name']} {food['emoji']}", warned=0)
-    return {"food": food, "satiety": int(new_sat), "pet": await store.pet(owner_id)}
-
-
-def clean_pet_name(name: str) -> str:
-    return " ".join((name or "").split())[:20]
-
-
-async def rename_pet(user_id: int, name: str) -> str:
-    name = clean_pet_name(name)
-    if not name or "http" in name.lower() or "@" in name or name.startswith("/"):
-        return "кличка до 20 символов, без ссылок и @"
-    if not await store.pet(user_id):
-        return "у тебя ещё нет питомца"
-    await store.update_pet(user_id, name=name)
-    return ""
-
-
-async def hungry_pets() -> list:
-    """Питомцы, которые проголодались и о которых хозяину ещё не писали."""
-    return [p for p in await store.all_pets() if not p["warned"] and satiety(p) < catalog.PET_XP_HUNGRY]
-
-
-async def pet_top(chat_id: int, limit: int = 10) -> list:
-    pets = await store.pets_in_chat(chat_id)
-    return sorted(pets, key=pet_power, reverse=True)[:limit]
-
-
 # ---------- переводы и ник ----------
 
 async def gift(from_id: int, from_name: str, to_id: int, to_name: str, amount: int) -> str:
     if from_id == to_id:
         return "себе переводить нельзя 🙃"
     if amount < catalog.GIFT_MIN:
-        return f"минимум {catalog.GIFT_MIN} 🪙"
+        return f"минимум {catalog.money(catalog.GIFT_MIN)}"
     await store.wallet(from_id, from_name)
     if not await store.spend(from_id, amount):
         return "не хватает монет"
@@ -184,7 +101,7 @@ async def buy_look(user_id: int) -> str:
     if perks and perks["look_forever"]:
         return "у тебя уже есть свой ник навсегда"
     if not await store.spend(user_id, catalog.NICK_PRICE):
-        return f"нужно {catalog.NICK_PRICE} 🪙"
+        return f"нужно {catalog.money(catalog.NICK_PRICE)}"
     await db.set_perks(user_id, look_forever=1)
     return ""
 
@@ -242,7 +159,7 @@ async def start_duel(chat_id: int, a: int, a_name: str, b: int, b_name: str, bet
     global _next_id
     await refund_expired()
     if not catalog.DICE_MIN <= bet <= catalog.DICE_MAX:
-        return f"ставка от {catalog.DICE_MIN} до {catalog.DICE_MAX} 🪙"
+        return f"ставка от {catalog.num(catalog.DICE_MIN)} до {catalog.money(catalog.DICE_MAX)}"
     if a == b:
         return "с собой играть нельзя 🙃"
     if duel_of(chat_id, a):
@@ -253,7 +170,7 @@ async def start_duel(chat_id: int, a: int, a_name: str, b: int, b_name: str, bet
         return f"в чате уже {DUEL_MAX} игр в кости, подождите, пока кто-нибудь доиграет"
     w = await store.wallet(a, a_name)
     if w["coins"] < bet:
-        return f"у тебя только {w['coins']} 🪙"
+        return f"у тебя только {catalog.money(w['coins'])}"
     _next_id += 1
     d = Duel(chat_id, a, a_name, b, b_name, bet, id=_next_id)
     DUELS[d.id] = d
@@ -280,7 +197,7 @@ async def accept_duel(chat_id: int, user_id: int, duel_id: int | None = None) ->
     if not await store.spend(d.b, d.bet):
         await store.add_coins(d.a, d.bet)
         DUELS.pop(d.id, None)
-        return f"у тебя не хватает монет, нужно {d.bet} 🪙", None
+        return f"у тебя не хватает, нужно {catalog.money(d.bet)}", None
     d.accepted, d.created = True, time.time()
     return "", d
 

@@ -1,13 +1,14 @@
-"""Экономика: монеты, уровни, питомцы, кости.
+"""Экономика: 💵, уровни, Жизнь, кости.
 
-  chat.py     команды в чатах: кошелёк, бонус, питомец и корм, топы, кости, переводы
+  life.py     Жизнь в чате и в личке: свадьба, дети, дома, животные, развод, магазин /shop
+  chat.py     команды в чатах: кошелёк, бонус, топы, кости, переводы
   profile.py  личка бота: профиль у каждого свой, магазин, пополнение звёздами и криптой, как заработать
-  common.py   общее: тексты профиля и топов, карточка питомца, кнопки
+  common.py   общее: тексты профиля и топов, кнопки
 Логика без Telegram: bot/economy/."""
 
 from aiogram import Router
 
-from bot.handlers.economy import chat, profile
+from bot.handlers.economy import chat, life, profile
 
 router = Router(name="economy")
-router.include_routers(chat.router, profile.router)
+router.include_routers(life.router, chat.router, profile.router)
