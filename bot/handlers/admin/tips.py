@@ -36,16 +36,15 @@ def _plain(html: str) -> str:
 async def _list(target) -> None:
     items = await tips.load()
     n = await tips.every_hours()
-    lines = [f"{i + 1}. {esc(short(_plain(t['html']), 60))}" + (" 🔘" if t.get("buttons") else "")
-             + (" 🖼" if t.get("media_kind") else "") + (" 🎙" if t.get("voice") else "") for i, t in enumerate(items)]
-    text = ("💡 <b>Подсказки Бакси</b>\n\nБакси сам пишет их в живых чатах (где включены деньги и Жизнь) "
-            "с 12 до 22 часов, по кругу, раз в выбранное число часов. 🔘 с кнопкой, 🖼 с медиа, 🎙 только где включён голос. "
-            "Нажми на номер, чтобы поменять.\n\n"
-            f"Сейчас: <b>{f'раз в {n} ч в каждом чате' if n else 'выключены'}</b>\n\n"
-            + ("\n".join(lines) or "Пусто"))
-    nums = [(f"✏️ {i + 1}", f"tip:o:{i}") for i in range(len(items))]
-    rows = [[(("✓ " if n == v else "") + (f"{v} ч" if v else "выкл"), f"tip:n:{v}") for v in (0, 1, 2, 3, 4, 6)]]
-    rows += [nums[i:i + 4] for i in range(0, len(nums), 4)]
+    text = ("💡 <b>Подсказки Бакси</b>\n\n"
+            f"Сейчас: <b>{f'раз в {n} ч' if n else 'выключены'}</b> в каждом живом чате, с 12 до 22, по кругу.\n\n"
+            "Нажми на подсказку, чтобы посмотреть или поменять текст, медиа и кнопки.\n"
+            "🔘 с кнопкой · 🖼 с медиа · 🎙 только где включён голос")
+    freq = [(("✓ " if n == v else "") + (f"{v} ч" if v else "выкл"), f"tip:n:{v}") for v in (0, 1, 2, 3, 4, 6)]
+    rows = [freq[:3], freq[3:]]
+    for i, t in enumerate(items):
+        marks = ("🔘" if t.get("buttons") else "") + ("🖼" if t.get("media_kind") else "") + ("🎙" if t.get("voice") else "")
+        rows.append([(f"{i + 1}. {short(_plain(t['html']), 30)} {marks}".strip(), f"tip:o:{i}")])
     rows += [[("➕ Добавить", "tip:add", "success"), ("↩️ Как было", "tip:reset")], [("⬅️ Реклама", "sec:ads"), BACK_MENU]]
     await show(target, text, kb(rows))
 
@@ -61,8 +60,9 @@ async def _card(target, i: int) -> None:
             f"<b>Кнопки:</b>\n{('<code>' + esc(buttons) + '</code>') if buttons else 'нет'}")
     await show(target, text, kb([
         [("👁 Показать как в чате", f"tip:v:{i}", "primary")],
-        [("✏️ Текст", f"tip:t:{i}"), ("🖼 Медиа", f"tip:m:{i}"), ("🔘 Кнопки", f"tip:b:{i}")],
-        [("🗑 Удалить", f"tip:d:{i}", "danger"), ("⬅️ Подсказки", "tip:list")],
+        [("✏️ Текст", f"tip:t:{i}"), ("🖼 Медиа", f"tip:m:{i}")],
+        [("🔘 Кнопки", f"tip:b:{i}"), ("🗑 Удалить", f"tip:d:{i}", "danger")],
+        [("⬅️ Подсказки", "tip:list")],
     ]))
 
 

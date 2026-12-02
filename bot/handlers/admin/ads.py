@@ -74,9 +74,9 @@ async def cb_list(cb: CallbackQuery, state: FSMContext) -> None:
     await state.clear()
     items = await db.list_ads()
     rows = [[(("▶️ " if a["enabled"] else "⏸ ") + short(a["title"], 34), f"ad:o:{a['id']}")] for a in items]
-    text = ("📣 <b>Реклама</b>\n\nПосты с кнопками, которые бот сам шлёт в чаты по расписанию."
+    text = ("🗓 <b>Автопосты</b>\n\nПосты с кнопками, которые бот сам шлёт в чаты по расписанию."
             if items else "📣 <b>Реклама</b>\n\nПостов пока нет.")
-    await show(cb, text, kb(rows + [[("➕ Новый пост", "ad:new")], [BACK_MENU]]))
+    await show(cb, text, kb(rows + [[("➕ Новый пост", "ad:new", "success")], [("⬅️ Реклама", "sec:ads"), BACK_MENU]]))
 
 
 @router.callback_query(F.data.startswith("ad:o:"))
