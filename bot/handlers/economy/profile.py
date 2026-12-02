@@ -8,6 +8,7 @@ import logging
 from aiogram import Bot, F, Router
 from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
+from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, LabeledPrice, Message, User
 
 from bot import config, db
@@ -24,6 +25,10 @@ router.message.filter(F.chat.type == "private")
 BACK = ("⬅️ Профиль", "pf:home")
 
 
+class StickerWait(StatesGroup):
+    sticker = State()
+
+
 # ---------- экраны ----------
 
 async def profile_screen(user: User) -> tuple[str, object]:
@@ -32,7 +37,8 @@ async def profile_screen(user: User) -> tuple[str, object]:
     # профиль отдельно от общего меню (/start): только своё, мало кнопок, зелёная одна
     rows = [[("🎁 Забрать бонус", "pf:bonus", "success")] if service.bonus_ready(w) else [],
             [("🏠 Жизнь", "pf:life", "success"), ("🛒 Магазин", "pf:shop")],
-            [("💳 Пополнить", "pf:top"), ("💡 Как заработать", "pf:earn")],
+            [("🎨 Оформление", "pf:look"), ("💳 Пополнить", "pf:top")],
+            [("💡 Как заработать", "pf:earn")],
             [("📜 Правила", "sc:terms"), ("🤖 О боте", "pf:about")],
             [("🧪 Тесты (видишь только ты)", "eca:menu")] if user.id in config.OWNER_IDS else []]
     return text, kb(rows)
@@ -100,7 +106,31 @@ async def show(target: Message | CallbackQuery, text: str, markup) -> None:
 
 
 async def open_profile(message: Message) -> None:
+    from bot.handlers.economy.common import sticker_of
+    sticker = await sticker_of(message.from_user.id)
+    if sticker:
+        try:
+            await message.answer_sticker(sticker)
+        except Exception:
+            pass
     await show(message, *await profile_screen(message.from_user))
+
+
+async def look_menu(user: User) -> tuple[str, object]:
+    """🎨 Оформление профиля: стикер и свой ник."""
+    w = await store.wallet(user.id, name_of(user))
+    perks = await db.get_perks(user.id)
+    has_nick = bool(perks and perks["look_forever"])
+    text = ("🎨 <b>Оформление профиля</b>\n\n"
+            f"🖼 Стикер профиля: {'стоит ✅' if w['sticker'] else 'не стоит'} · {catalog.money(catalog.STICKER_PRICE)}\n"
+            "<i>Любой стикер, хоть из своего пака. Его видят все в чате, когда ты открываешь кошелёк или /me.</i>\n\n"
+            f"✨ Свой ник: {'есть ✅' if has_nick else 'обычный'} · {catalog.money(catalog.NICK_PRICE)} навсегда\n"
+            "<i>Премиум-эмодзи и любой шрифт у твоего имени во всех топах, итогах и играх.</i>")
+    rows = [[("🖼 Поставить стикер" if not w["sticker"] else "🖼 Сменить стикер", "pf:stk", "success")],
+            [("✏️ Настроить ник", "st:vip")] if has_nick else [("✨ Свой ник", "pf:nick")],
+            [("🗑 Убрать стикер", "pf:stx")] if w["sticker"] else [],
+            [BACK]]
+    return text, kb(rows)
 
 
 async def open_shop(message: Message) -> None:
@@ -158,6 +188,20 @@ async def _button(cb: CallbackQuery, bot: Bot, state: FSMContext, user: User, ac
         from bot.handlers.economy.life import home_screen
         text, rows = await home_screen(user.id, name_of(user), in_chat=False)
         await show(cb, text, kb(rows))
+    elif action == "look":
+        await show(cb, *await look_menu(user))
+    elif action == "stk":
+        w = await store.wallet(user.id, name_of(user))
+        if w["coins"] < catalog.STICKER_PRICE:
+            return await cb.answer(f"нужно {catalog.money(catalog.STICKER_PRICE)}, у тебя {catalog.num(w['coins'])}",
+                                   show_alert=True)
+        await state.set_state(StickerWait.sticker)
+        await show(cb, f"🖼 Пришли стикер, который будет стоять в профиле. Спишу {catalog.money(catalog.STICKER_PRICE)}.",
+                   kb([[("Отмена", "pf:look")]]))
+    elif action == "stx":
+        await store.update_wallet(user.id, sticker="")
+        await cb.answer("стикер убран")
+        await show(cb, *await look_menu(user))
     elif action == "top":
         await show(cb, *await topup_screen())
     elif action == "st":
@@ -204,3 +248,20 @@ async def _button(cb: CallbackQuery, bot: Bot, state: FSMContext, user: User, ac
         await look_screen(cb, user)
     else:
         await cb.answer()
+
+
+@router.message(StickerWait.sticker, F.sticker)
+async def on_profile_sticker(message: Message, state: FSMContext) -> None:
+    await state.clear()
+    user = message.from_user
+    if not await store.spend(user.id, catalog.STICKER_PRICE):
+        return await message.answer(f"не хватает: стикер стоит {catalog.money(catalog.STICKER_PRICE)}")
+    await store.update_wallet(user.id, sticker=message.sticker.file_id)
+    await message.answer(f"✅ Стикер профиля поставлен, списано {catalog.money(catalog.STICKER_PRICE)}. "
+                         "Теперь его видят все в чате по кошельку и /me")
+    await open_profile(message)
+
+
+@router.message(StickerWait.sticker)
+async def on_profile_sticker_wrong(message: Message) -> None:
+    await message.answer("Нужен именно стикер. Пришли стикер или нажми Отмена.")

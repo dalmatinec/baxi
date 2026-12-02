@@ -84,6 +84,12 @@ async def profile_values(user: User, chat_id: int = 0) -> dict:
             "плюшки": catalog.perks_text(catalog.perks_for(lvl)),
             "ранги": "\n".join(await chat_ranks_lines(user.id)),
             "ник_навсегда": "✨ Свой ник: навсегда ✅" if perks and perks["look_forever"] else ""}
+    tips = []
+    if not w["sticker"]:
+        tips.append("💡 Стикер профиля не стоит: поставь в 🎨 Оформление, его увидят все в чате")
+    if not (perks and perks["look_forever"]):
+        tips.append("💡 Ник обычный: сделай свой с премиум-эмодзи в 🎨 Оформление")
+    vals["подсказки"] = "\n".join(tips)
     if chat_id:
         r = await store.chat_rank(chat_id, user.id, name)
         place, total = await store.chat_rank_place(chat_id, user.id)
@@ -103,6 +109,10 @@ def _tidy(text: str) -> str:
 async def profile_text(user: User) -> str:
     from bot.services import texts
     return _tidy(await texts.render("eco_profile", **await profile_values(user)))
+
+
+async def sticker_of(user_id: int) -> str:
+    return (await store.wallet(user_id))["sticker"]
 
 
 async def rank_card(chat_id: int, user: User) -> str:

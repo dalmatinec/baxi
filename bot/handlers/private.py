@@ -29,6 +29,10 @@ async def cmd_start(message: Message, bot: Bot, state: FSMContext, command: Comm
     args = (command.args or "").strip()
     if args == "support":   # кнопка «Поддержка» из постов в чатах
         return await menu.show(bot, message, "support")
+    if args == "look":      # подсказки Бакси в чатах: сразу оформление профиля
+        from bot.handlers.economy.profile import look_menu
+        text, markup = await look_menu(message.from_user)
+        return await message.answer(text, parse_mode="HTML", reply_markup=markup)
     if args == "order":
         await state.set_state(SupportWrite.message)
         await state.update_data(topic="заказ проекта")

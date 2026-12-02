@@ -81,6 +81,7 @@ async def on_eco(message: Message, bot: Bot, eco: tuple[str, str], chat_row) -> 
     chat_id, user = message.chat.id, message.from_user
     try:
         if name == "wallet":
+            await send_sticker(bot, chat_id, user.id, message)
             await say(bot, chat_id, await rank_card(chat_id, user), reply_to=message, markup=await profile_kb(bot))
         elif name == "tops":
             await say(bot, chat_id, "🏆 <b>Топы</b>: выбирай 👇", reply_to=message, markup=kb(TOPS_KB_ROWS))
@@ -96,6 +97,18 @@ async def on_eco(message: Message, bot: Bot, eco: tuple[str, str], chat_row) -> 
             await _with_target(bot, message, name, int(arg))
     except Exception:
         log.exception("Экономика: команда %s в чате %s не выполнилась", name, chat_id)
+
+
+async def send_sticker(bot: Bot, chat_id: int, user_id: int, reply_to: Message | None = None) -> None:
+    """Стикер профиля перед карточкой: его видят все в чате (ставится в личке, 🎨 Оформление)."""
+    sticker = (await store.wallet(user_id))["sticker"]
+    if not sticker:
+        return
+    from bot.services.out import reply_params
+    try:
+        await bot.send_sticker(chat_id, sticker, reply_parameters=reply_params(reply_to))
+    except Exception:
+        pass
 
 
 async def bonus_text(user: User) -> str:
@@ -176,6 +189,7 @@ async def on_button(cb: CallbackQuery, bot: Bot) -> None:
     try:
         if action == "w":
             await cb.answer()
+            await send_sticker(bot, chat_id, user.id)
             await say(bot, chat_id, await rank_card(chat_id, user), markup=await profile_kb(bot))
         elif action == "b":
             await cb.answer()

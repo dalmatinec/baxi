@@ -392,6 +392,11 @@ async def tick(bot: Bot) -> None:
         await economy.tick(bot)  # брошенные кости, призы недели
     except Exception:
         log.exception("Экономика: ошибка в расписании")
+    try:
+        from bot.services import tips
+        await tips.tick(bot)    # подсказки Бакси в живых чатах
+    except Exception:
+        log.exception("Подсказки: ошибка в расписании")
     await stars.expire_titles(bot)
     await stars.refresh_looks()
     await approval.tick(bot)
