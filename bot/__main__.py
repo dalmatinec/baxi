@@ -44,7 +44,16 @@ async def main() -> None:
     dp.message.outer_middleware(GroupTracker())
     dp.include_router(handlers.setup())
 
-    me = await bot.me()
+    me = None
+    for attempt in range(30):   # Telegram не отвечает (сеть сервера): ждём и пробуем, а не падаем
+        try:
+            me = await bot.me()
+            break
+        except Exception as exc:
+            logging.getLogger(__name__).warning("Telegram не отвечает (%s), попытка %s из 30", exc, attempt + 1)
+            await asyncio.sleep(10)
+    if me is None:
+        raise SystemExit("Telegram не отвечает 5 минут: проверь сеть сервера (curl https://api.telegram.org)")
     if not config.DEFAULT_NAME:
         config.DEFAULT_NAME = me.first_name or "бот"
         fixed = await db.fix_legacy_name(config.DEFAULT_NAME)
