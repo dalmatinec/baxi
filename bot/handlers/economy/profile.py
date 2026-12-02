@@ -126,7 +126,7 @@ async def look_menu(user: User) -> tuple[str, object]:
     has_nick = bool(perks and perks["look_forever"])
     text = ("🎨 <b>Оформление профиля</b>\n\n"
             f"🖼 Стикер профиля: {'стоит ✅' if w['sticker'] else 'не стоит'} · {catalog.money(catalog.STICKER_PRICE)}\n"
-            "<i>Любой стикер, хоть из своего пака. Его видят все в чате, когда ты открываешь кошелёк или /me.</i>\n\n"
+            "<i>Любой стикер, хоть из своего пака. Его видят все, когда ты пишешь в чате профиль или /me.</i>\n\n"
             f"✨ Свой ник: {'есть ✅' if has_nick else 'обычный'} · {catalog.money(catalog.NICK_PRICE)} навсегда\n"
             "<i>Премиум-эмодзи и любой шрифт у твоего имени во всех топах, итогах и играх.</i>")
     rows = [[("🖼 Поставить стикер" if not w["sticker"] else "🖼 Сменить стикер", "pf:stk", "success")],
@@ -261,7 +261,7 @@ async def on_profile_sticker(message: Message, state: FSMContext) -> None:
         return await message.answer(f"не хватает: стикер стоит {catalog.money(catalog.STICKER_PRICE)}")
     await store.update_wallet(user.id, sticker=message.sticker.file_id)
     await message.answer(f"✅ Стикер профиля поставлен, списано {catalog.money(catalog.STICKER_PRICE)}. "
-                         "Теперь его видят все в чате по кошельку и /me")
+                         "Теперь его видят все, когда пишешь в чате профиль или /me")
     await open_profile(message)
 
 
