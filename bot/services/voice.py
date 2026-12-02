@@ -47,6 +47,12 @@ def _headers() -> dict:
 
 
 def available() -> bool:
+    """Есть чем говорить: ElevenLabs или Яндекс."""
+    return bool(config.ELEVENLABS_API_KEY or config.YANDEX_API_KEY)
+
+
+def can_hear() -> bool:
+    """Распознавание голосовых только через Яндекс."""
     return bool(config.YANDEX_API_KEY)
 
 
@@ -204,12 +210,14 @@ def plan_voice(chat, incoming_voice: bool) -> bool:
 
 def fits(text: str) -> bool:
     """Ответ не длиннее одной единицы озвучки (иначе текстом)."""
-    return bool(speakable(text)) and len(speakable(text)) <= config.VOICE_MAX_CHARS
+    clean = speakable(strip_tags(text))
+    return bool(clean) and len(clean) <= config.VOICE_MAX_CHARS
 
 
 def unmark(text: str) -> str:
-    """Текст без ударений «+»: для чата и памяти бота."""
-    return re.sub(r"\+(?=[аеёиоуыэюяАЕЁИОУЫЭЮЯ])", "", text or "")
+    """Текст без ударений «+» и тегов эмоций [laughs]: для чата и памяти бота."""
+    text = re.sub(r"\+(?=[аеёиоуыэюяАЕЁИОУЫЭЮЯ])", "", text or "")
+    return " ".join(re.sub(r"\[[a-zA-Z][a-zA-Z ]{1,24}\]", " ", text).split()) if "[" in text else text
 
 
 def want_voice(chat, incoming_voice: bool, text: str) -> bool:
@@ -227,14 +235,104 @@ def want_voice(chat, incoming_voice: bool, text: str) -> bool:
     return False
 
 
+# ---------- ElevenLabs: основной голос (живой, с эмоциями через теги [laughs] и т.п.) ----------
+
+ELEVEN_URL = "https://api.elevenlabs.io/v1/text-to-speech/{voice}?output_format=opus_48000_64"
+TAG = re.compile(r"\[[a-zA-Z][a-zA-Z ]{1,24}\]")
+ELEVEN_TAGS = "[laughs], [chuckles], [sighs], [whispers], [sarcastic], [excited], [curious]"
+
+
+def strip_tags(text: str) -> str:
+    return " ".join(TAG.sub(" ", text or "").split())
+
+
+async def engine() -> str:
+    """Чем говорит Бакси: eleven (если есть ключ и не выбран Яндекс) или yandex."""
+    chosen = await db.kv_get("voice_engine")
+    if chosen == "yandex" or not config.ELEVENLABS_API_KEY:
+        return "yandex" if config.YANDEX_API_KEY else ("eleven" if config.ELEVENLABS_API_KEY else "")
+    return "eleven"
+
+
+async def eleven_voices() -> list[dict]:
+    raw = await db.kv_get("eleven_voices")
+    try:
+        return json.loads(raw) if raw else []
+    except ValueError:
+        return []
+
+
+async def eleven_current() -> tuple[str, str]:
+    """(voice_id, модель) голоса ElevenLabs, выбранного в админке."""
+    voices = await eleven_voices()
+    vid = await db.kv_get("eleven_voice") or (voices[0]["id"] if voices else "")
+    return vid, await db.kv_get("eleven_model") or "eleven_v4"
+
+
+def eleven_text(text: str) -> str:
+    """Для ElevenLabs: теги эмоций оставляем, остальное как для обычной озвучки, без значков ударения."""
+    parts = re.split(f"({TAG.pattern})", text or "")
+    out = [p if TAG.fullmatch(p) else smooth(unmark(p)) for p in parts]
+    return " ".join(" ".join(out).split())
+
+
+async def _eleven(text: str, chat_id: int, voice_id: str = "", model: str = "") -> bytes | None:
+    vid, cur_model = await eleven_current()
+    vid, model = voice_id or vid, model or cur_model
+    text = eleven_text(text)
+    if not config.ELEVENLABS_API_KEY or not vid or not strip_tags(text):
+        return None
+    try:
+        resp = await _http().post(ELEVEN_URL.format(voice=vid), json={"text": text, "model_id": model},
+                                  headers={"xi-api-key": config.ELEVENLABS_API_KEY, "accept": "audio/ogg"})
+        if resp.status_code != 200:
+            log.warning("ElevenLabs: %s %s", resp.status_code, resp.text[:300])
+            return None
+        audio = resp.content
+    except Exception as exc:
+        log.warning("ElevenLabs не ответил: %s", exc)
+        return None
+    if not audio.startswith(b"OggS"):   # Telegram нужен OGG Opus; если пришло другое, пробуем перегнать ffmpeg
+        audio = await _to_ogg(audio)
+        if not audio:
+            return None
+    usd = len(strip_tags(text)) / 1000 * config.ELEVEN_USD_PER_1K.get(model, 0.08)
+    await _log(chat_id, "tts_el", len(text), usd * config.KZT_PER_USD)
+    return audio
+
+
+async def _to_ogg(audio: bytes) -> bytes | None:
+    import shutil
+    if not shutil.which("ffmpeg"):
+        log.warning("ElevenLabs прислал не OGG, а ffmpeg на сервере нет: озвучу Яндексом")
+        return None
+    proc = await asyncio.create_subprocess_exec("ffmpeg", "-loglevel", "error", "-i", "pipe:0", "-c:a", "libopus",
+                                                "-b:a", "64k", "-f", "ogg", "pipe:1", stdin=asyncio.subprocess.PIPE,
+                                                stdout=asyncio.subprocess.PIPE)
+    out, _ = await proc.communicate(audio)
+    return out if out.startswith(b"OggS") else None
+
+
 async def synth(text: str, chat_id: int = 0, voice: str = "", role: str | None = None,
-                speed: str = "") -> bytes | None:
+                speed: str = "", use: str = "") -> bytes | None:
     """Голосовое OGG Opus или None (ключа нет, лимит, сбой: тогда бот пишет текстом).
-    voice, role, speed: попробовать другой голос (админка), иначе выбранный голос Бакси."""
-    text = await pronounce(smooth(text))
+    Сначала ElevenLabs (если выбран), не вышло: Яндекс. use='yandex'/'eleven' и voice: проба голоса в админке."""
     if not available() or not text:
         return None
-    if chat_id and await count_today(chat_id, "tts") >= config.VOICE_DAY_REPLIES:
+    if chat_id and await count_today(chat_id, "tts") + await count_today(chat_id, "tts_el") >= config.VOICE_DAY_REPLIES:
+        return None
+    eng = use or await engine()
+    if eng == "eleven":
+        audio = await _eleven(text, chat_id, voice_id=voice if use == "eleven" else "")
+        if audio or use == "eleven":
+            return audio
+    return await _yandex(strip_tags(text), chat_id, voice if use == "yandex" else "", role, speed)
+
+
+async def _yandex(text: str, chat_id: int = 0, voice: str = "", role: str | None = None,
+                  speed: str = "") -> bytes | None:
+    text = await pronounce(smooth(text))
+    if not config.YANDEX_API_KEY or not text:
         return None
     cur = await settings()
     voice, speed = voice or cur["voice"], speed or cur["speed"]
@@ -294,7 +392,7 @@ def _audio_chunks(raw: str) -> list[str]:
 
 async def recognize(audio: bytes, seconds: int, chat_id: int = 0) -> str:
     """Текст голосового или '' (не вышло, слишком длинное, лимит на сегодня)."""
-    if not available() or not audio or seconds > config.VOICE_MAX_SECONDS:
+    if not can_hear() or not audio or seconds > config.VOICE_MAX_SECONDS:
         return ""
     if chat_id and await count_today(chat_id, "stt") >= config.VOICE_DAY_HEARD:
         return ""

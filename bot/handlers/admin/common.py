@@ -346,7 +346,8 @@ async def cb_voice_spend(cb: CallbackQuery) -> None:
     days = int(cb.data.split(":")[1])
     data = await voice.spend(days)
     (tn, tk), (sn, sk) = data["tts"], data["stt"]
-    total = tk + sk
+    en, ek = data.get("tts_el", (0, 0.0))
+    total = tk + sk + ek
     chats = {c["chat_id"]: c["title"] for c in await db.list_chats(active_only=False)}
     usd = config.KZT_PER_USD
     lines = [f"• {esc(short(chats.get(cid) or str(cid), 28))}: <b>{k:.0f} ₸</b> · {n} запр." for cid, k, n in data["chats"]]
@@ -354,7 +355,8 @@ async def cb_voice_spend(cb: CallbackQuery) -> None:
     text = (f"🎙 <b>Голос, {period}</b>\n"
             f"Голос: <code>{esc(config.VOICE_NAME)}</code> · "
             + ("ключ есть ✅" if voice.available() else "ключа нет: YANDEX_API_KEY в .env") + "\n\n"
-            f"🗣 Озвучка ответов: <b>{tk:.0f} ₸</b> (${tk / usd:.3f}) · {tn} шт.\n"
+            f"🗣 Озвучка ElevenLabs: <b>{ek:.0f} ₸</b> (${ek / usd:.3f}) · {en} шт.\n"
+            f"🗣 Озвучка Яндекс: <b>{tk:.0f} ₸</b> (${tk / usd:.3f}) · {tn} шт.\n"
             f"👂 Распознавание голосовых: <b>{sk:.0f} ₸</b> (${sk / usd:.3f}) · {sn} шт.\n"
             f"Всего: <b>{total:.0f} ₸</b> (${total / usd:.3f})\n\n"
             + ("<b>По чатам:</b>\n" + "\n".join(lines) if lines else "Голосовых пока не было.")
@@ -381,14 +383,22 @@ async def cb_ai_voice(cb: CallbackQuery, state: FSMContext) -> None:
     await state.clear()
     came_from(cb.from_user.id, ("⬅️ ИИ и голос", "aiv:menu"), "spend", "vspend", "cap")
     cur = await voice.settings()
+    eng = await voice.engine()
     ai_line = (f"✅ работает, модель <code>{esc(config.AI_MODEL)}</code>" if config.IS_MAIN else "✅ работает") \
         if ai.enabled() else "❌ нет ключа AI_API_KEY в .env"
-    voice_line = (f"✅ ключ есть, голос <code>{esc(cur['voice'])}</code> · {esc(cur['role'] or 'обычный')} · "
-                  f"скорость {esc(cur['speed'])}" if voice.available() else "❌ нет YANDEX_API_KEY в .env")
+    if eng == "eleven":
+        vid, model = await voice.eleven_current()
+        name = next((v["name"] for v in await voice.eleven_voices() if v["id"] == vid), "голос не выбран")
+        voice_line = f"✅ ElevenLabs, {esc(name)} · {'v4 Turbo' if model.endswith('turbo') else 'v4'}, запасной: Яндекс"
+    else:
+        voice_line = (f"✅ Яндекс, голос <code>{esc(cur['voice'])}</code> · {esc(cur['role'] or 'обычный')} · "
+                      f"скорость {esc(cur['speed'])}" if voice.available() else "❌ нет ключей в .env")
     await show(cb, "🧠 <b>ИИ и голос</b>\n\n"
                    f"🤖 Нейросеть: {ai_line}\n🎙 Голос: {voice_line}\n\n"
                    "Голос включается в каждом чате отдельно: 💬 Чаты → чат → 🎙 Голос.",
-               kb([[("🧪 Проверить ИИ", "chk:ai"), ("🎛 Выбрать голос", "chk:pick")],
+               kb([[(f"🎙 Озвучка: {'ElevenLabs' if eng == 'eleven' else 'Яндекс'}", "ev:eng"),
+                    ("🎛 Голоса ElevenLabs", "ev:list")],
+                   [("🧪 Проверить ИИ", "chk:ai"), ("🎛 Голоса Яндекса", "chk:pick")],
                    [("🗣 Произношение и ударения", "say:list")],
                    [("🗣 Озвучить фразу", "chk:tts"), ("👂 Распознать голосовое", "chk:stt")],
                    [("🤖 Расход ИИ", "spend"), ("🎙 Расход голоса", "vspend:1")],
@@ -587,6 +597,115 @@ async def on_say_pair(message: Message, state: FSMContext) -> None:
         if audio:
             await message.answer_voice(BufferedInputFile(audio, "say.ogg"), caption="🗣 Так теперь звучит")
     await _say_list(message)
+
+
+# ---------- 🎙 ElevenLabs: движок, голоса, модель ----------
+
+class ElevenAdd(StatesGroup):
+    voice = State()
+
+
+ELEVEN_SAMPLE = "Салам! Ну что, опять без меня всё обсудили? [laughs] Ладно, рассказывайте, что у вас нового."
+
+
+async def _eleven_list(target) -> None:
+    from bot.services import voice
+    voices = await voice.eleven_voices()
+    vid, model = await voice.eleven_current()
+    lines = [("✅ " if v["id"] == vid else "▫️ ") + esc(v["name"]) for v in voices]
+    key = "ключ есть ✅" if config.ELEVENLABS_API_KEY else "❌ нет ELEVENLABS_API_KEY в .env"
+    rows = [[(f"▶️ {v['name'][:20]}", f"ev:p:{i}"), ("✅ Основной" if v["id"] != vid else "· основной ·", f"ev:s:{i}"),
+             ("🗑", f"ev:d:{i}")] for i, v in enumerate(voices)]
+    rows += [[("➕ Добавить голос", "ev:add", "success")],
+             [(("✓ " if model == "eleven_v4" else "") + "v4 (живее)", "ev:m:eleven_v4"),
+              (("✓ " if model == "eleven_v4_turbo" else "") + "v4 Turbo (вдвое дешевле)", "ev:m:eleven_v4_turbo")],
+             [("⬅️ ИИ и голос", "aiv:menu"), BACK_MENU]]
+    await show(target, f"🎛 <b>Голоса ElevenLabs</b> · {key}\n\n" + ("\n".join(lines) or "Голосов пока нет") +
+               "\n\n▶️ пример фразой Бакси, ✅ сделать основным. Добавить: в ElevenLabs открой голос → Voice ID.",
+               kb(rows))
+
+
+@router.callback_query(lambda c: c.data == "ev:list")
+async def cb_eleven_list(cb: CallbackQuery, state: FSMContext) -> None:
+    await state.clear()
+    await _eleven_list(cb)
+
+
+@router.callback_query(lambda c: c.data == "ev:eng")
+async def cb_eleven_engine(cb: CallbackQuery, state: FSMContext) -> None:
+    from bot.services import voice
+    now = await voice.engine()
+    if now != "eleven" and not config.ELEVENLABS_API_KEY:
+        return await cb.answer("Сначала добавь ELEVENLABS_API_KEY в .env и перезапусти бота", show_alert=True)
+    if now == "eleven" and not config.YANDEX_API_KEY:
+        return await cb.answer("Яндекса нет: нет YANDEX_API_KEY в .env", show_alert=True)
+    await db.kv_set("voice_engine", "yandex" if now == "eleven" else "eleven")
+    await cb.answer("🎙 Озвучка: " + ("Яндекс" if now == "eleven" else "ElevenLabs"))
+    await cb_ai_voice(cb, state)
+
+
+@router.callback_query(lambda c: c.data.startswith("ev:m:"))
+async def cb_eleven_model(cb: CallbackQuery) -> None:
+    await db.kv_set("eleven_model", cb.data[5:])
+    await _eleven_list(cb)
+
+
+@router.callback_query(lambda c: c.data.startswith(("ev:p:", "ev:s:", "ev:d:")))
+async def cb_eleven_voice(cb: CallbackQuery) -> None:
+    import json
+
+    from aiogram.types import BufferedInputFile
+
+    from bot.services import voice
+    voices = await voice.eleven_voices()
+    op, i = cb.data[3], int(cb.data[5:])
+    if not 0 <= i < len(voices):
+        return await cb.answer()
+    v = voices[i]
+    if op == "s":
+        await db.kv_set("eleven_voice", v["id"])
+        await cb.answer(f"✅ Основной голос: {v['name']}")
+    elif op == "d":
+        voices.pop(i)
+        await db.kv_set("eleven_voices", json.dumps(voices, ensure_ascii=False))
+        await cb.answer("убрал")
+    else:
+        await cb.answer("озвучиваю…")
+        audio = await voice.synth(ELEVEN_SAMPLE, voice=v["id"], use="eleven")
+        if not audio:
+            return await cb.message.answer("ElevenLabs не ответил ❌ Проверь ключ, Voice ID и кредиты. "
+                                           "Логи: journalctl -u linkhub -n 50 | grep -i eleven")
+        return await cb.message.answer_voice(BufferedInputFile(audio, "eleven.ogg"), caption=f"🎙 {v['name']}",
+                                             reply_markup=kb([[("✅ Сделать основным", f"ev:s:{i}", "success"),
+                                                               ("⬅️ Голоса", "ev:list")]]))
+    await _eleven_list(cb)
+
+
+@router.callback_query(lambda c: c.data == "ev:add")
+async def cb_eleven_add(cb: CallbackQuery, state: FSMContext) -> None:
+    await state.set_state(ElevenAdd.voice)
+    await show(cb, "➕ Пришли строкой: <code>Имя = Voice ID</code>\nНапример: <code>Леонид = 21m00Tcm4TlvDq8ikWAM</code>\n"
+                   "Voice ID в ElevenLabs: открой голос → три точки или карточка голоса → Copy Voice ID.",
+               kb([[("Отмена", "ev:list")]]))
+
+
+@router.message(ElevenAdd.voice, F.text)
+async def on_eleven_add(message: Message, state: FSMContext) -> None:
+    import json
+
+    from bot.services import voice
+    if "=" not in message.text:
+        return await message.answer("Нужно так: <code>Имя = Voice ID</code>", parse_mode="HTML")
+    name, vid = (x.strip() for x in message.text.split("=", 1))
+    if not name or not vid or " " in vid:
+        return await message.answer("Не разобрал Voice ID, пришли ещё раз")
+    voices = [v for v in await voice.eleven_voices() if v["id"] != vid] + [{"id": vid, "name": name[:30]}]
+    await db.kv_set("eleven_voices", json.dumps(voices, ensure_ascii=False))
+    if len(voices) == 1:
+        await db.kv_set("eleven_voice", vid)
+    await state.clear()
+    await message.answer(f"✅ Добавил голос {esc(name)}. Жми ▶️, чтобы послушать", parse_mode="HTML")
+    await _eleven_list(message)
 
 
 class LimitEdit(StatesGroup):

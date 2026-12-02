@@ -180,7 +180,7 @@ async def _ask(chat, make_task, incoming: str | None = None) -> str | None:
             return None
         text = prompts.clean_reply(answer, chat["bot_name"])
         text = prompts.strip_names(prompts.drop_hello(text, incoming), names, said)
-        if few_commas(chat["chat_id"]) and prompts.VOICE_HINT not in task:   # в голосе запятые это паузы
+        if few_commas(chat["chat_id"]) and "озвучат" not in task:   # в голосе запятые это паузы
             text = prompts.drop_commas(text)
         repeat = not greeting and prompts.is_repeat(text, said + _fresh_texts(chat["chat_id"]))
         echo = prompts.echo_words(incoming, text)
@@ -239,7 +239,9 @@ async def ai_answer(bot: Bot, chat, message: Message, author: str, text: str, ju
     from bot.services import voice
     as_voice = voice.plan_voice(chat, bool(message.voice))   # голосом: нейросеть сразу пишет текст для речи
     split = not as_voice and random.random() < LIVE_SHARE and not prompts.is_greeting(text or "")
-    tail = ("\n" + prompts.SPLIT_HINT) if split else ("\n" + prompts.VOICE_HINT) if as_voice else ""
+    voice_hint = (prompts.VOICE_HINT_ELEVEN if await voice.engine() == "eleven" else prompts.VOICE_HINT) if as_voice \
+        else ""
+    tail = ("\n" + prompts.SPLIT_HINT) if split else ("\n" + voice_hint) if as_voice else ""
     if jump:
         make = lambda history: prompts.jump_task(history, author, text or "[без текста]") + tail  # noqa: E731
     else:
