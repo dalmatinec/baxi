@@ -259,12 +259,15 @@ async def section(target, chat_id: int, sec: str) -> None:
         rows.append([_opt(f"🧠 {n} вопросов", f"mc:v:{cid}:qc:{n}", c["quiz_count"] == n) for n in presets.QUIZ_COUNTS])
         from bot.services import voice
         if c["voice"] and voice.available():
-            ve = c["voice_every"]
-            text += ("\n🎙 Голос: " + (f"сам отвечает голосом раз в <b>{ve}</b> ответов, на голосовые всегда голосом"
-                                       if ve else "<b>выключен</b>, голосовые людей всё равно понимает"))
-            rows.append([_opt(str(n), f"mc:v:{cid}:ve:{n}", ve == n) for n in presets.VOICE_STEPS])
-            rows.append([_opt("✏️ Своё число", f"mc:e:{cid}:voice_every", bool(ve) and ve not in presets.VOICE_STEPS),
-                         _opt("🔇 Выкл", f"mc:v:{cid}:ve:0", ve == 0)])
+            lo, hi = voice.every_range(c)
+            when = f"каждый <b>{lo}-й</b> ответ" if lo == hi else f"в случайный момент между <b>{lo}-м и {hi}-м</b> ответом"
+            text += ("\n🎙 Голос: " + (f"сам отвечает голосом {when}, на голосовые и по просьбе всегда голосом"
+                                       if lo else "<b>выключен</b>, голосовые людей всё равно понимает"))
+            opts = [_opt(f"{a}–{b}", f"mc:v:{cid}:ve:{a}-{b}", (lo, hi) == (a, b)) for a, b in presets.VOICE_RANGES]
+            rows += [opts[i:i + 2] for i in range(0, len(opts), 2)]
+            rows.append([_opt("✏️ Свой диапазон", f"mc:e:{cid}:voice_every",
+                              bool(lo) and (lo, hi) not in presets.VOICE_RANGES),
+                         _opt("🔇 Выкл", f"mc:v:{cid}:ve:0", lo == 0)])
             rows.append([(f"{'✅' if c['voice_hint'] else '❌'} 📝 Предлагать «Текстом» под голосовыми",
                           f"mc:t:{cid}:voice_hint")])
             rows.append([(f"{'✅' if c['voice_auto'] else '❌'} 📝 Расшифровывать все голосовые",
@@ -444,8 +447,11 @@ async def cb_value(cb: CallbackQuery, bot: Bot) -> None:
             await db.update_chat(cid, **({"results": 0} if h == 0 else {"results": 1, "results_hour": h}))
         elif key == "mat" and int(val) in presets.MAT:
             await db.update_chat(cid, mat=int(val))
-        elif key == "ve" and (int(val) == 0 or int(val) in presets.VOICE_STEPS):
-            await db.update_chat(cid, voice_every=int(val))
+        elif key == "ve":
+            lo, _, hi = val.partition("-")
+            pair = (int(lo), int(hi or lo))
+            if pair[0] == 0 or pair in presets.VOICE_RANGES:
+                await db.update_chat(cid, voice_every=pair[0], voice_every_max=pair[1])
         elif key == "qc" and int(val) in presets.QUIZ_COUNTS:
             await db.update_chat(cid, quiz_count=int(val))
         elif key == "cw" and val in presets.CALL_WHO:
@@ -494,9 +500,14 @@ async def on_value(message: Message, bot: Bot, state: FSMContext) -> None:
     title, limit, _ = FIELDS[field]
     value = message.html_text.strip() if field == "call_text" else message.text.strip()
     if field == "voice_every":
-        if not value.isdigit() or not (int(value) == 0 or 2 <= int(value) <= 500):
-            return await message.answer("Нужно число от 2 до 500 или 0, чтобы выключить. Пришли ещё раз.")
-        value = int(value)
+        pair = presets.parse_voice_range(value)
+        if pair is None:
+            return await message.answer("Пришли два числа через дефис, например 10-20, или одно число. "
+                                        "Числа от 2 до 500, 0: выключить.")
+        await db.update_chat(cid, voice_every=pair[0], voice_every_max=pair[1])
+        await state.clear()
+        await message.answer(f"✅ {title}: сохранил.")
+        return await section(message, cid, "fx")
     if field in CAN_BE_EMPTY and message.text.strip() == "-":
         value = ""
     if isinstance(value, str) and len(value) > limit:

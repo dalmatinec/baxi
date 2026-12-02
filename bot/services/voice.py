@@ -15,6 +15,7 @@ import base64
 import json
 import logging
 import math
+import random
 import re
 import time
 
@@ -190,7 +191,8 @@ async def save_settings(voice: str, role: str, speed: str) -> None:
     _settings = None
 
 
-_counter: dict[int, int] = {}   # чат → сколько ответов текстом с последнего голосового
+_counter: dict[int, int] = {}    # чат → сколько ответов текстом с последнего голосового
+_next: dict[int, int] = {}       # чат → на каком ответе по счёту следующий голос (случайно из диапазона)
 
 
 ASK_VOICE = re.compile(r"(голосов(ое|ым|уху|ушку)|голосом|\bгс\b|\bгсом\b|\bвойс|\bвойсом|скажи вслух|"
@@ -202,17 +204,39 @@ def asks_voice(text: str) -> bool:
     return bool(ASK_VOICE.search(text or ""))
 
 
+def every_range(chat) -> tuple[int, int]:
+    """Как часто сам отвечает голосом: (от, до) ответов, (0, 0): выключено. Одно число: ровно каждый N-й."""
+    keys = chat.keys() if chat else ()
+    lo = chat["voice_every"] if "voice_every" in keys else 10
+    hi = chat["voice_every_max"] if "voice_every_max" in keys else 20
+    if not lo:
+        return 0, 0
+    return lo, max(lo, hi or lo)
+
+
+def _due(chat) -> bool:
+    """Ещё один ответ в чате: пора ли голосом. Порог случайный между «от» и «до», после голоса новый."""
+    lo, hi = every_range(chat)
+    cid = chat["chat_id"]
+    if cid not in _next or not lo <= _next[cid] <= hi:
+        _next[cid] = random.randint(lo, hi)
+    _counter[cid] = _counter.get(cid, 0) + 1
+    return _counter[cid] >= _next[cid]
+
+
+def _spoke(cid: int) -> None:
+    _counter[cid] = 0
+    _next.pop(cid, None)
+
+
 def plan_voice(chat, incoming_voice: bool) -> bool:
     """Решаем ДО запроса к нейросети, будет ли ответ голосом: тогда нейросеть сразу пишет текст для речи
     (ударения, без сокращений и эмодзи). Включено владельцем, админ чата не выключил; на голосовое человека
-    всегда голосом, сам раз в N ответов."""
-    every = chat["voice_every"] if chat and "voice_every" in chat.keys() else 10
-    if not enabled(chat) or not every:
+    и когда просят, всегда голосом, сам в случайный момент между N-м и M-м ответом."""
+    if not enabled(chat) or not every_range(chat)[0]:
         return False
-    cid = chat["chat_id"]
-    _counter[cid] = _counter.get(cid, 0) + 1
-    if incoming_voice or _counter[cid] >= every:
-        _counter[cid] = 0
+    if _due(chat) or incoming_voice:
+        _spoke(chat["chat_id"])
         return True
     return False
 
@@ -230,16 +254,11 @@ def unmark(text: str) -> str:
 
 
 def want_voice(chat, incoming_voice: bool, text: str) -> bool:
-    """Совместимость: решение после ответа (раз в N ответов, ответ короткий)."""
-    every = chat["voice_every"] if chat and "voice_every" in chat.keys() else 10
-    if not enabled(chat) or not every:
+    """Совместимость: решение после ответа (в случайный момент из диапазона, ответ короткий)."""
+    if not enabled(chat) or not every_range(chat)[0] or not fits(text):
         return False
-    if not fits(text):
-        return False
-    cid = chat["chat_id"]
-    _counter[cid] = _counter.get(cid, 0) + 1
-    if incoming_voice or _counter[cid] >= every:
-        _counter[cid] = 0
+    if _due(chat) or incoming_voice:
+        _spoke(chat["chat_id"])
         return True
     return False
 
