@@ -372,8 +372,8 @@ async def _say_screen(target, state: FSMContext) -> None:
     await state.set_state(SayAs.msg)
     await show(target, f"<b>{esc(chat['title'] if chat else str(cid))}</b>\n\n{how}{tag}\n\n"
                        "Можно несколько сообщений подряд. Ответить на конкретное сообщение нельзя, просто в чат.",
-               kb([[(f"👤 Упомянуть{' · ' + str(len(picked)) if picked else ''}", f"ch:sm:{cid}"),
-                    ("✅ Готово", f"ch:o:{cid}")]]))
+               kb([[] if voice_mode else [(f"👤 Упомянуть{' · ' + str(len(picked)) if picked else ''}", f"ch:sm:{cid}")],
+                   [("✅ Готово", f"ch:o:{cid}")]]))
 
 
 @router.callback_query(F.data.startswith(("ch:say:", "ch:sayv:")))
@@ -512,8 +512,8 @@ async def _mentions_html(cid: int, ids: list[int]) -> str:
 async def on_say(message: Message, bot: Bot, state: FSMContext) -> None:
     data = await state.get_data()
     cid, voice_mode = data["chat_id"], data.get("voice")
-    ids = list(data.get("mentions") or [])
-    raw = list(data.get("raw") or [])
+    ids = [] if voice_mode else list(data.get("mentions") or [])   # голосом без упоминаний
+    raw = [] if voice_mode else list(data.get("raw") or [])
     tags = ", ".join(x for x in [await _mentions_html(cid, ids) if ids else "", *("@" + u for u in raw)] if x)
     chat = await db.get_chat(cid)
     try:
@@ -524,8 +524,7 @@ async def on_say(message: Message, bot: Bot, state: FSMContext) -> None:
             audio = await voice.synth(message.text, chat_id=cid)
             if not audio:
                 return await message.answer("Голос не ответил, попробуй ещё раз")
-            sent = await bot.send_voice(cid, BufferedInputFile(audio, "baxi.ogg"), caption=tags or None,
-                                        parse_mode="HTML")
+            sent = await bot.send_voice(cid, BufferedInputFile(audio, "baxi.ogg"))
             said = message.text
         elif tags and message.text:   # текст: упоминание в начале, премиум-эмодзи и форматирование сохраняются
             sent = await bot.send_message(cid, f"{tags} {message.html_text}"[:4096], parse_mode="HTML")
@@ -546,6 +545,7 @@ async def on_say(message: Message, bot: Bot, state: FSMContext) -> None:
         if ids or raw:
             await state.update_data(mentions=[], raw=[])
         await message.answer("✅ Отправил" + (", упоминание сбросил" if ids or raw else "") + ". Можно ещё или ✅ Готово",
-                             reply_markup=kb([[("👤 Упомянуть", f"ch:sm:{cid}"), ("✅ Готово", f"ch:o:{cid}")]]))
+                             reply_markup=kb([[("✅ Готово", f"ch:o:{cid}")] if voice_mode else
+                                              [("👤 Упомянуть", f"ch:sm:{cid}"), ("✅ Готово", f"ch:o:{cid}")]]))
     except Exception as exc:
         await message.answer(f"Не отправилось: {esc(str(exc)[:200])}")
