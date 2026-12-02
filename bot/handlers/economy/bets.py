@@ -27,6 +27,18 @@ WORDS = {"slot": r"/slot|слоты?", "cube": r"/cube|кубик", "darts": r"/
 RX = re.compile(r"^\s*(" + "|".join(f"(?P<{k}>{v})" for k, v in WORDS.items()) + r")(@\w+)?(?:\s+(?P<amount>.{1,15}))?\s*$",
                 re.I)
 WAIT = {"slot": 2.2, "cube": 3.5, "darts": 3.0, "bowl": 3.8, "ball": 3.8, "goal": 3.8}   # сколько крутится анимация
+# Telegram знает результат сразу, а у людей анимация доигрывает позже (телефон грузит, сеть): итог ещё через
+# столько секунд после анимации, случайно от и до. Меняется: /admin → Деньги → 💵 Деньги и Жизнь → ⏳ Итог ставки
+EXTRA_STEPS = ("0-0", "1-2", "2-3", "3-4")
+
+
+async def result_wait(game: str) -> float:
+    import random
+
+    from bot import db
+    mode = await db.kv_get("bet_delay", "2-3") or "2-3"
+    lo, _, hi = (mode if mode in EXTRA_STEPS else "2-3").partition("-")
+    return WAIT[game] + random.uniform(float(lo), float(hi))
 
 
 async def bets_filter(message: Message, chat_row=None) -> dict | bool:
@@ -90,7 +102,7 @@ async def on_bet(message: Message, bot: Bot, bet: tuple[str, str], chat_row) -> 
         await store.add_coins(user.id, amount)
         log.info("Кубик не кинулся в %s: %s", chat_id, exc)
         return
-    await asyncio.sleep(WAIT[game])
+    await asyncio.sleep(await result_wait(game))
     await _result(bot, chat_id, user.id, name, game, amount, dice.dice.value, dice)
 
 
@@ -153,6 +165,6 @@ async def throw_filter(message: Message) -> dict | bool:
 @router.message(F.chat.type.in_(GROUPS), F.dice, throw_filter)
 async def on_throw(message: Message, bot: Bot, throw: tuple[str, int]) -> None:
     game, amount = throw
-    await asyncio.sleep(WAIT[game])
+    await asyncio.sleep(await result_wait(game))
     await _result(bot, message.chat.id, message.from_user.id, name_of(message.from_user), game, amount,
                   message.dice.value, message)
