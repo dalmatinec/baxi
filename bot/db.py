@@ -317,6 +317,12 @@ CREATE TABLE IF NOT EXISTS kv (
     value       TEXT    NOT NULL DEFAULT ''
 );
 
+CREATE TABLE IF NOT EXISTS horoscopes (
+    user_id     INTEGER PRIMARY KEY,             -- один гороскоп в сутки на человека, во всех чатах
+    day         TEXT    NOT NULL,                -- 'YYYY-MM-DD' по времени бота
+    html        TEXT    NOT NULL DEFAULT ''
+);
+
 CREATE TABLE IF NOT EXISTS quiz_scores (
     chat_id     INTEGER NOT NULL,
     user_id     INTEGER NOT NULL,
@@ -1150,6 +1156,28 @@ async def birthdays_today(chat_id: int, mmdd: str, year: int) -> list[aiosqlite.
 
 async def mark_bday(chat_id: int, user_id: int, year: int) -> None:
     await conn().execute("UPDATE users SET bday_year = ? WHERE chat_id = ? AND user_id = ?", (year, chat_id, user_id))
+    await conn().commit()
+
+
+async def birthday_any(chat_id: int, user_id: int) -> str:
+    """День рождения 'MM-DD': из этого чата, иначе из любого другого, где человек его писал."""
+    async with conn().execute(
+            "SELECT birthday FROM users WHERE user_id = ? AND birthday != '' ORDER BY chat_id = ? DESC LIMIT 1",
+            (user_id, chat_id)) as cur:
+        row = await cur.fetchone()
+    return row["birthday"] if row else ""
+
+
+async def horoscope_get(user_id: int, day: str) -> str | None:
+    async with conn().execute("SELECT html FROM horoscopes WHERE user_id = ? AND day = ?", (user_id, day)) as cur:
+        row = await cur.fetchone()
+    return row["html"] if row else None
+
+
+async def horoscope_put(user_id: int, day: str, html: str) -> None:
+    await conn().execute("INSERT INTO horoscopes (user_id, day, html) VALUES (?, ?, ?) "
+                         "ON CONFLICT(user_id) DO UPDATE SET day = excluded.day, html = excluded.html",
+                         (user_id, day, html))
     await conn().commit()
 
 
