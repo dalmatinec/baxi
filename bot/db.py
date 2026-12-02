@@ -626,6 +626,16 @@ async def users_by_ids(chat_id: int, ids: list[int]) -> list[aiosqlite.Row]:
         return list(await cur.fetchall())
 
 
+async def search_people(query: str, limit: int = 40) -> list[aiosqlite.Row]:
+    """Все, кого бот видел в любом чате (писали или зашли), по части имени или юзернейму. Один человек один раз."""
+    q = query.lower()   # lower() в SQLite не знает кириллицу, поэтому сравниваем в Python
+    async with conn().execute(
+            "SELECT user_id, MAX(name) AS name, MAX(username) AS username, MAX(last_seen) AS last_seen FROM users "
+            "GROUP BY user_id ORDER BY last_seen DESC") as cur:
+        rows = await cur.fetchall()
+    return [r for r in rows if q in (r["name"] or "").lower() or q in (r["username"] or "").lower()][:limit]
+
+
 async def active_users(chat_id: int, days: int = 7, limit: int = 300) -> list[aiosqlite.Row]:
     """Те, кто писал за последние дни. Только из них берутся рандомы в играх."""
     since = time.time() - days * 86400

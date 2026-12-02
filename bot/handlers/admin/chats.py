@@ -1,6 +1,8 @@
 """Админка → Чаты: список, заявки, доступ и аренда, реклама в чате. Сами настройки бота (характер, частота,
 фишки, правила, триггеры) открываются кнопкой «⚙️ Настроить бота» в том же меню, что у админов чатов."""
 
+import re
+
 from aiogram import Bot, F, Router
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
@@ -360,7 +362,8 @@ async def _say_screen(target, state: FSMContext) -> None:
     data = await state.get_data()
     cid, voice_mode = data["chat_id"], data.get("voice")
     chat = await db.get_chat(cid)
-    picked = await db.users_by_ids(cid, data.get("mentions") or [])
+    picked = [*await db.users_by_ids(cid, data.get("mentions") or []),
+              *({"name": "@" + u, "user_id": "@" + u} for u in data.get("raw") or [])]
     how = ("🎙 Пиши текст, Бакси скажет его голосом в чат. Или пришли своё голосовое, перешлю как есть."
            if voice_mode else
            "🗣 Пиши, что сказать: текст с премиум-эмодзи, фото, гифку, стикер или голосовое. Уйдёт в чат от имени бота.")
@@ -385,26 +388,42 @@ async def cb_say(cb: CallbackQuery, state: FSMContext) -> None:
         if not voice.available():
             return await cb.answer("Голос не настроен: нет ключа ElevenLabs или Яндекса в .env", show_alert=True)
     await state.set_state(SayAs.msg)
-    await state.update_data(chat_id=cid, voice=voice_mode, mentions=[])
+    await state.update_data(chat_id=cid, voice=voice_mode, mentions=[], raw=[])
     await cb.answer()
     await _say_screen(cb, state)
 
 
-async def _who_screen(target, state: FSMContext, found: list | None = None, query: str = "") -> None:
+USERNAME = re.compile(r"^@?([A-Za-z][A-Za-z0-9_]{3,31})$")
+
+
+async def _who_screen(target, state: FSMContext, found: list | None = None, query: str = "",
+                      raw_offer: str = "") -> None:
     data = await state.get_data()
     cid = data["chat_id"]
     picked = set(data.get("mentions") or [])
+    raw = list(data.get("raw") or [])
     people = found if found is not None else await db.active_users(cid, days=30, limit=16)
-    chosen = [u for u in await db.users_by_ids(cid, list(picked)) if u["user_id"] not in {p["user_id"] for p in people}]
+    known = {p["user_id"] for p in people}
+    chosen = [u for u in await db.users_by_ids(cid, list(picked)) if u["user_id"] not in known]
     btns = [(("✅ " if u["user_id"] in picked else "") + short(u["name"] or str(u["user_id"]), 18),
              f"ch:sp:{u['user_id']}") for u in [*chosen, *people]]
+    btns += [("✅ @" + short(u, 17), f"ch:su:{u}") for u in raw if u != raw_offer]
+    if raw_offer:
+        btns.append((("✅ " if raw_offer in raw else "") + "@" + short(raw_offer, 17), f"ch:su:{raw_offer}"))
     rows = [btns[i:i + 2] for i in range(0, len(btns), 2)]
     rows.append([("🧹 Убрать всех", "ch:sp:0"), ("✅ Готово", "ch:sb")])
-    head = (f"🔎 Нашёл по запросу {esc(query)}: {len(people)}" if found is not None
-            else "👤 Кого упомянуть? Тут те, кто писал за месяц, свежие сверху")
+    if found is None:
+        head = "👤 Кого упомянуть? Тут те, кто писал за месяц, свежие сверху"
+    elif people or raw_offer:
+        head = f"🔎 По запросу {esc(query)}: в этом чате нашёл {len(people)}"
+        if raw_offer:
+            head += f"\nМожно упомянуть просто @{esc(raw_offer)}: Telegram сам сделает ссылку, если такой юзер есть"
+    else:
+        head = (f"🔎 По запросу {esc(query)} в этом чате никого не нашёл. Я знаю только тех, кто писал или заходил "
+                "при мне. Пришли его @юзер, упомяну как есть")
     await state.set_state(SayAs.who)
-    await show(target, f"{head}\n\nЖми, чтобы отметить. Нет в списке: пришли сюда часть имени или @юзер, найду. "
-                       f"Отмечено: <b>{len(picked)}</b>", kb(rows))
+    await show(target, f"{head}\n\nЖми, чтобы отметить. Нет в списке: пришли сюда часть имени или @юзер. "
+                       f"Отмечено: <b>{len(picked) + len(raw)}</b>", kb(rows))
 
 
 @router.callback_query(F.data.startswith("ch:sm:"))
@@ -422,13 +441,33 @@ async def cb_say_pick(cb: CallbackQuery, state: FSMContext) -> None:
     picked = list(data.get("mentions") or [])
     if uid == 0:
         picked = []
+        await state.update_data(raw=[])
     elif uid in picked:
         picked.remove(uid)
-    elif len(picked) >= 10:
+    elif len(picked) + len(data.get("raw") or []) >= 10:
         return await cb.answer("Больше 10 за раз не упомяну", show_alert=True)
     else:
         picked.append(uid)
     await state.update_data(mentions=picked)
+    await cb.answer()
+    await _who_screen(cb, state)
+
+
+@router.callback_query(F.data.startswith("ch:su:"))
+async def cb_say_raw(cb: CallbackQuery, state: FSMContext) -> None:
+    """Упомянуть по @юзеру как есть: Telegram сам превратит в ссылку, если человек с таким юзером есть."""
+    name = cb.data[6:]
+    data = await state.get_data()
+    if "chat_id" not in data:
+        return await cb.answer("Начни заново: Чаты → чат → Написать от бота", show_alert=True)
+    raw = list(data.get("raw") or [])
+    if name in raw:
+        raw.remove(name)
+    elif len(raw) + len(data.get("mentions") or []) >= 10:
+        return await cb.answer("Больше 10 за раз не упомяну", show_alert=True)
+    else:
+        raw.append(name)
+    await state.update_data(raw=raw)
     await cb.answer()
     await _who_screen(cb, state)
 
@@ -442,13 +481,25 @@ async def cb_say_back(cb: CallbackQuery, state: FSMContext) -> None:
 
 
 @router.message(SayAs.who, F.text)
-async def on_say_search(message: Message, state: FSMContext) -> None:
+async def on_say_search(message: Message, bot: Bot, state: FSMContext) -> None:
+    """Ищем по имени или юзеру среди всех, кого бот видел в любом чате, и оставляем тех, кто сейчас в этом чате."""
     data = await state.get_data()
+    cid = data["chat_id"]
     q = message.text.strip().lstrip("@").lower()
-    found = [u for u in await db.active_users(data["chat_id"], days=3650, limit=3000)
-             if q and (q in (u["name"] or "").lower() or q == (u["username"] or "").lower()
-                       or q in (u["username"] or "").lower())][:16]
-    await _who_screen(message, state, found, message.text.strip())
+    found = []
+    for u in await db.search_people(q) if len(q) >= 2 else []:
+        try:
+            member = await bot.get_chat_member(cid, u["user_id"])
+            if member.status in ("left", "kicked"):
+                continue
+        except Exception:
+            continue
+        found.append(u)
+        if len(found) >= 16:
+            break
+    m = USERNAME.match(message.text.strip())
+    offer = m.group(1) if m and not any((u["username"] or "").lower() == m.group(1).lower() for u in found) else ""
+    await _who_screen(message, state, found, message.text.strip(), raw_offer=offer)
 
 
 async def _mentions_html(cid: int, ids: list[int]) -> str:
@@ -462,7 +513,8 @@ async def on_say(message: Message, bot: Bot, state: FSMContext) -> None:
     data = await state.get_data()
     cid, voice_mode = data["chat_id"], data.get("voice")
     ids = list(data.get("mentions") or [])
-    tags = await _mentions_html(cid, ids) if ids else ""
+    raw = list(data.get("raw") or [])
+    tags = ", ".join(x for x in [await _mentions_html(cid, ids) if ids else "", *("@" + u for u in raw)] if x)
     chat = await db.get_chat(cid)
     try:
         if voice_mode and message.text:
@@ -491,9 +543,9 @@ async def on_say(message: Message, bot: Bot, state: FSMContext) -> None:
             said = message.text or message.caption or "[медиа от бота]"
         if chat:   # чтобы бот помнил, что «сам» это сказал
             await db.add_history(cid, getattr(sent, "message_id", 0), bot.id, chat["bot_name"], said[:1000], is_bot=True)
-        if ids:
-            await state.update_data(mentions=[])
-        await message.answer("✅ Отправил" + (", упоминание сбросил" if ids else "") + ". Можно ещё или ✅ Готово",
+        if ids or raw:
+            await state.update_data(mentions=[], raw=[])
+        await message.answer("✅ Отправил" + (", упоминание сбросил" if ids or raw else "") + ". Можно ещё или ✅ Готово",
                              reply_markup=kb([[("👤 Упомянуть", f"ch:sm:{cid}"), ("✅ Готово", f"ch:o:{cid}")]]))
     except Exception as exc:
         await message.answer(f"Не отправилось: {esc(str(exc)[:200])}")
