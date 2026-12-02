@@ -33,6 +33,8 @@ async def _menu(target) -> None:
             for i in range(0, len(items), 2)]
     rows.append([(f"🖼 Стикеры · {n.get('sticker', 0)}", "ph:v:sticker:0"), (f"🎞 Гифки · {n.get('gif', 0)}", "ph:v:gif:0")])
     rows.append([("➕ Добавить стикеры и гифки", "ph:add:media")])
+    from bot.handlers.admin.library import load as lib_load
+    rows.append([(f"📁 Заготовки · {len(await lib_load())}", "lib:menu")])
     back = back_for(target.from_user.id, "ph", BACK_MENU)
     await show(target, text, kb(rows + [[back] if back == BACK_MENU else [back, BACK_MENU]]))
 
@@ -126,6 +128,22 @@ async def cb_delete_text(cb: CallbackQuery) -> None:
     await _cat(cb, cat, int(page))
 
 
+# отмеченные для удаления разом: (владелец, вид) → id
+_marked: dict[tuple[int, str], set[int]] = {}
+
+
+def _media_kb(user_id: int, kind: str, pid: int, idx: int, total: int):
+    marked = _marked.get((user_id, kind), set())
+    word = "все стикеры" if kind == "sticker" else "все гифки"
+    return kb([
+        [("🗑 Удалить", f"ph:x:{kind}:{pid}:{idx}"),
+         (f"▶️ Дальше ({idx + 1}/{total})", f"ph:v:{kind}:{(idx + 1) % total}")],
+        [("✅ Отмечен" if pid in marked else "☑️ Отметить", f"ph:m:{kind}:{pid}:{idx}:{total}")]
+        + ([(f"🗑 Отмеченные · {len(marked)}", f"ph:mx:{kind}")] if marked else []),
+        [(f"🧹 Удалить {word}", f"ph:all:{kind}", "danger"), ("⬅️ Назад", "ph:menu")],
+    ])
+
+
 @router.callback_query(F.data.startswith("ph:v:"))
 async def cb_view_media(cb: CallbackQuery) -> None:
     """Стикеры и гифки показываем по одному: смотришь и решаешь, удалить или дальше."""
@@ -143,11 +161,7 @@ async def _view(cb: CallbackQuery, kind: str, idx: int) -> None:
         return await cb.message.answer(f"{KIND_NAMES[kind]}: пока пусто.",
                                        reply_markup=kb([[("➕ Добавить", "ph:add:media")], [("⬅️ Назад", "ph:menu")]]))
     item = rows[0]
-    markup = kb([
-        [("🗑 Удалить", f"ph:x:{kind}:{item['id']}:{idx}"),
-         (f"▶️ Дальше ({idx + 1}/{total})", f"ph:v:{kind}:{(idx + 1) % total}")],
-        [("⬅️ Назад", "ph:menu")],
-    ])
+    markup = _media_kb(cb.from_user.id, kind, item["id"], idx, total)
     if kind == "sticker":
         await cb.message.answer_sticker(item["content"], reply_markup=markup)
     else:
@@ -163,3 +177,63 @@ async def cb_delete_media(cb: CallbackQuery) -> None:
     except Exception:
         pass
     await _view(cb, kind, int(idx))
+
+
+@router.callback_query(F.data.startswith("ph:m:"))
+async def cb_mark(cb: CallbackQuery) -> None:
+    """Отметить или снять отметку: потом удалить все отмеченные разом."""
+    _, _, kind, pid, idx, total = cb.data.split(":")
+    marked = _marked.setdefault((cb.from_user.id, kind), set())
+    marked.symmetric_difference_update({int(pid)})
+    await cb.answer("Отмечен" if int(pid) in marked else "Отметку снял")
+    try:
+        await cb.message.edit_reply_markup(reply_markup=_media_kb(cb.from_user.id, kind, int(pid), int(idx),
+                                                                  int(total)))
+    except Exception:
+        pass
+
+
+@router.callback_query(F.data.startswith("ph:mx:"))
+async def cb_mark_delete(cb: CallbackQuery) -> None:
+    kind = cb.data.split(":")[2]
+    ids = sorted(_marked.get((cb.from_user.id, kind), set()))
+    if not ids:
+        return await cb.answer("Ничего не отмечено", show_alert=True)
+    await cb.answer()
+    await cb.message.answer(f"🗑 Удалить отмеченные: <b>{len(ids)}</b>? Вернуть не получится.", parse_mode="HTML",
+                            reply_markup=kb([[("🗑 Да, удалить", f"ph:mxy:{kind}", "danger"),
+                                              ("Отмена", f"ph:v:{kind}:0")]]))
+
+
+@router.callback_query(F.data.startswith("ph:mxy:"))
+async def cb_mark_delete_yes(cb: CallbackQuery) -> None:
+    kind = cb.data.split(":")[2]
+    ids = sorted(_marked.pop((cb.from_user.id, kind), set()))
+    await db.delete_phrases(ids)
+    await cb.answer(f"Удалил: {len(ids)}", show_alert=True)
+    await _menu(cb)
+
+
+@router.callback_query(F.data.startswith("ph:all:"))
+async def cb_all(cb: CallbackQuery) -> None:
+    kind = cb.data.split(":")[2]
+    n = (await db.count_phrases()).get(kind, 0)
+    if not n:
+        return await cb.answer("Тут и так пусто", show_alert=True)
+    await cb.answer()
+    word = "стикеры" if kind == "sticker" else "гифки"
+    await cb.message.answer(f"🧹 Удалить все {word}: <b>{n}</b> шт.? Вернуть не получится. Потом можно добавить новые.",
+                            parse_mode="HTML",
+                            reply_markup=kb([[("🧹 Да, удалить все", f"ph:ally:{kind}", "danger"),
+                                              ("Отмена", f"ph:v:{kind}:0")]]))
+
+
+@router.callback_query(F.data.startswith("ph:ally:"))
+async def cb_all_yes(cb: CallbackQuery) -> None:
+    kind = cb.data.split(":")[2]
+    if kind not in KIND_NAMES:
+        return await cb.answer()
+    n = await db.delete_phrases_kind(kind)
+    _marked.pop((cb.from_user.id, kind), None)
+    await cb.answer(f"Удалил: {n}", show_alert=True)
+    await _menu(cb)

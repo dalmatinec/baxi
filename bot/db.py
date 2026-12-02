@@ -841,6 +841,19 @@ async def delete_phrase(phrase_id: int) -> None:
     await conn().commit()
 
 
+async def delete_phrases(ids: list[int]) -> None:
+    if ids:
+        await conn().execute(f"DELETE FROM phrases WHERE id IN ({','.join('?' * len(ids))})", ids)
+        await conn().commit()
+
+
+async def delete_phrases_kind(kind: str) -> int:
+    """Удалить разом все фразы одного вида (например, все стикеры). Сколько удалили."""
+    cur = await conn().execute("DELETE FROM phrases WHERE kind = ?", (kind,))
+    await conn().commit()
+    return cur.rowcount
+
+
 # ---------- реклама ----------
 
 async def create_ad(title: str, media_kind: str, file_id: str, text_html: str,
