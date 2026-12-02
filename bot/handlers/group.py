@@ -48,6 +48,12 @@ async def on_message(message: Message, bot: Bot, chat_row=None, user_row=None) -
     aliases = brain.parse_aliases(chat_row["bot_name"], chat_row["aliases"])
     addressed = brain.is_addressed(text, me.username or "", aliases, reply_to_bot)
 
+    # защита создателя: оскорбили его, бот отвечает жёстко всегда, даже в тихие часы и в «помолчи»
+    if config.CREATOR_IDS and not maint.is_on():
+        from bot.services import creator
+        if await creator.guard(bot, chat_row, message, user_row, text):
+            return
+
     # «спасибо» или «ахах» в ответ на сообщение бота: как человек, ставим реакцию вместо текста
     if reply_to_bot and reactions.short_thanks_or_laugh(text) and not maint.is_on():
         if await reactions.react(bot, chat_row, message):
@@ -125,17 +131,7 @@ async def on_message(message: Message, bot: Bot, chat_row=None, user_row=None) -
         log.exception("Не получилось ответить в чате %s", chat_id)
 
 
-
 async def _mentions_creator(message: Message) -> bool:
-    """Создателя отметили: кликабельным упоминанием по ID или его @юзернеймом (юзернейм уникален, имя нет)."""
-    for ent in message.entities or message.caption_entities or []:
-        if ent.type == "text_mention" and ent.user and ent.user.id in config.CREATOR_IDS:
-            return True
-    text = (message.text or message.caption or "").lower()
-    if "@" not in text:
-        return False
-    for uid in config.CREATOR_IDS:
-        username = await db.username_of(uid)
-        if username and f"@{username.lower()}" in text:
-            return True
-    return False
+    """Про создателя: имя, любой его юзернейм, упоминание, слова создатель и разработчик, ответ на его сообщение."""
+    from bot.services import creator
+    return creator.touches(message, message.text or message.caption or "")

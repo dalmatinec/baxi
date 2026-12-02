@@ -393,6 +393,11 @@ async def tick(bot: Bot) -> None:
     except Exception:
         log.exception("Экономика: ошибка в расписании")
     try:
+        from bot.services import creator
+        await creator.refresh(bot)   # юзернеймы создателя раз в 6 часов
+    except Exception:
+        log.exception("Создатель: юзернеймы не обновились")
+    try:
         from bot.services import tips
         await tips.tick(bot)    # подсказки Бакси в живых чатах
     except Exception:

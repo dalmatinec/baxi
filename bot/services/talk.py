@@ -46,14 +46,8 @@ async def rules(chat) -> list[str]:
     out.append(prompts.emoji_rule(emoji.alts()))
     out.append(prompts.features_block(bool(chat["shop"])))   # бот знает свои команды и правила монет
     if config.CREATOR_IDS:
-        contact = config.CREATOR_CONTACT
-        if not contact:
-            for uid in sorted(config.CREATOR_IDS):
-                username = await db.username_of(uid)
-                if username:
-                    contact = "@" + username
-                    break
-        out.append(prompts.creator_block(config.CREATOR_NAME, contact))
+        from bot.services import creator
+        out.append(prompts.creator_block(config.CREATOR_NAME, await creator.contact(), creator.usernames()))
     return [x for x in out if x]
 
 

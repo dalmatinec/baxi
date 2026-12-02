@@ -63,6 +63,8 @@ async def main() -> None:
              "включён" if ai.enabled() else "выключен (нет AI_API_KEY)")
     await set_commands(bot)
     await emoji.load()
+    from bot.services import creator
+    await creator.refresh(bot, force=True)   # все юзернеймы создателя, в том числе NFT
 
     scheduler = asyncio.create_task(ads.run_scheduler(bot))
     planner = asyncio.create_task(daily.run_scheduler(bot))
