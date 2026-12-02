@@ -35,16 +35,16 @@ def _plain(html: str) -> str:
 
 async def _list(target) -> None:
     items = await tips.load()
-    n = await tips.per_day()
+    n = await tips.every_hours()
     lines = [f"{i + 1}. {esc(short(_plain(t['html']), 60))}" + (" 🔘" if t.get("buttons") else "")
              + (" 🖼" if t.get("media_kind") else "") + (" 🎙" if t.get("voice") else "") for i, t in enumerate(items)]
     text = ("💡 <b>Подсказки Бакси</b>\n\nБакси сам пишет их в живых чатах (где включены деньги и Жизнь) "
-            "с 12 до 22 часов, по кругу. 🔘 с кнопкой, 🖼 с медиа, 🎙 только где включён голос. "
+            "с 12 до 22 часов, по кругу, раз в выбранное число часов. 🔘 с кнопкой, 🖼 с медиа, 🎙 только где включён голос. "
             "Нажми на номер, чтобы поменять.\n\n"
-            f"Сейчас: <b>{n if n else 'выключены'}</b>{' раза в день на чат' if n else ''}\n\n"
+            f"Сейчас: <b>{f'раз в {n} ч в каждом чате' if n else 'выключены'}</b>\n\n"
             + ("\n".join(lines) or "Пусто"))
     nums = [(f"✏️ {i + 1}", f"tip:o:{i}") for i in range(len(items))]
-    rows = [[(("✓ " if n == v else "") + (str(v) if v else "выкл"), f"tip:n:{v}") for v in (0, 1, 2, 3, 4)]]
+    rows = [[(("✓ " if n == v else "") + (f"{v} ч" if v else "выкл"), f"tip:n:{v}") for v in (0, 1, 2, 3, 4, 6)]]
     rows += [nums[i:i + 4] for i in range(0, len(nums), 4)]
     rows += [[("➕ Добавить", "tip:add", "success"), ("↩️ Как было", "tip:reset")], [("⬅️ Реклама", "sec:ads"), BACK_MENU]]
     await show(target, text, kb(rows))
@@ -87,7 +87,7 @@ async def cb_open(cb: CallbackQuery, state: FSMContext) -> None:
 
 @router.callback_query(F.data.startswith("tip:n:"))
 async def cb_freq(cb: CallbackQuery) -> None:
-    await db.kv_set("tips_per_day", cb.data[6:])
+    await db.kv_set("tips_every_h", cb.data[6:])
     await _list(cb)
 
 

@@ -3,12 +3,11 @@
 
 Хранятся в kv «tips» списком {"html", "buttons"}: кнопки в формате рекламы, в ссылке можно писать {bot},
 бот подставит свой юзернейм (https://t.me/{bot}?start=look откроет оформление профиля).
-Когда: от 12 до 22 часов, в случайные минуты (у каждого чата свои), только если в чате писали последние полчаса,
-не в тихие часы и только где включены деньги и Жизнь. По кругу, без повторов подряд."""
+Когда: раз в N часов (по умолчанию 2, меняется в админке) с 12 до 22, только если в чате писали последние полчаса,
+не в тихие часы и не во время «помолчи», только где включены деньги и Жизнь. По кругу, без повторов подряд."""
 
 import json
 import logging
-import random
 import time
 from datetime import datetime
 
@@ -31,7 +30,6 @@ DEFAULT = [
      "buttons": [], "voice": True},
 ]
 FROM_HOUR, TO_HOUR = 12, 22
-WINDOW = 120 * 60        # если в минуту подсказки чат молчал, ждём оживления ещё 2 часа
 ACTIVE = 30 * 60         # «живой» чат: писали за последние полчаса
 
 
@@ -49,16 +47,9 @@ async def save(items: list[dict]) -> None:
     await db.kv_set("tips", json.dumps(items, ensure_ascii=False))
 
 
-async def per_day() -> int:
-    return int(await db.kv_get("tips_per_day", "2") or 2)
-
-
-def slots(chat_id: int, day: str, n: int) -> list[float]:
-    """Во сколько сегодня подсказки в этом чате: n случайных моментов между 12 и 22 часами, у каждого чата свои."""
-    rnd = random.Random(f"tips:{chat_id}:{day}")
-    base = datetime.now(config.TZ).replace(hour=FROM_HOUR, minute=0, second=0, microsecond=0).timestamp()
-    span = (TO_HOUR - FROM_HOUR) * 3600
-    return sorted(base + rnd.uniform(0, span) for _ in range(n))
+async def every_hours() -> int:
+    """Раз в сколько часов подсказка в одном чате, 0: выключены."""
+    return int(await db.kv_get("tips_every_h", "2") or 2)
 
 
 def _with_bot(buttons: list, username: str) -> list:
@@ -81,18 +72,18 @@ async def send(bot: Bot, chat, tip: dict) -> None:
 
 
 async def tick(bot: Bot) -> None:
-    n = await per_day()
-    if n <= 0:
+    """Раз в N часов (по умолчанию 2) в каждом живом чате следующая подсказка по кругу."""
+    hours = await every_hours()
+    if hours <= 0:
         return
     now = time.time()
     hour = datetime.now(config.TZ).hour
-    if not FROM_HOUR <= hour < TO_HOUR + 2:
+    if not FROM_HOUR <= hour < TO_HOUR:
         return
     from bot.services import talk, voice
     items = await load()
     if not items:
         return
-    day = db.today()
     for chat in await db.list_chats():
         if not chat["approved"] or not chat["shop"]:
             continue
@@ -100,21 +91,16 @@ async def tick(bot: Bot) -> None:
             continue
         if presets.in_quiet(hour, chat["quiet_from"], chat["quiet_to"]) or chat["quiet_until"] > now:
             continue
-        key = f"tips_sent_{chat['chat_id']}"
-        sent_day, sent = (await db.kv_get(key, ":0")).split(":")
-        sent = int(sent) if sent_day == day else 0
-        due = [s for s in slots(chat["chat_id"], day, n) if s <= now <= s + WINDOW]
-        passed = len([s for s in slots(chat["chat_id"], day, n) if s <= now])
-        if sent >= n or not due or sent >= passed:
+        key = f"tips_last_{chat['chat_id']}"
+        if now - float(await db.kv_get(key, "0") or 0) < hours * 3600:
             continue
         pool = [t for t in items if not t.get("voice") or voice.enabled(chat)]
         if not pool:
             continue
         idx = int(await db.kv_get(f"tips_idx_{chat['chat_id']}", "0") or 0)
-        tip = pool[idx % len(pool)]
-        await db.kv_set(key, f"{day}:{sent + 1}")
+        await db.kv_set(key, str(now))
         await db.kv_set(f"tips_idx_{chat['chat_id']}", str(idx + 1))
         try:
-            await send(bot, chat, tip)
+            await send(bot, chat, pool[idx % len(pool)])
         except Exception as exc:
             log.info("Подсказка в %s не ушла: %s", chat["chat_id"], exc)
