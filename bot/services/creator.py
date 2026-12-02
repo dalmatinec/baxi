@@ -9,7 +9,7 @@
 Настройки в /admin → 🛡 Моя защита (вкл/выкл, имя, срок, частота, кто под прицелом).
 Да → бот жёстко и без юмора отвечает, мат можно в любом чате, даже в тихие часы и в «помолчи». Обидчик 30 минут
 после последнего выпада под прицелом: бот отвечает на каждое его сообщение (не чаще раза в 15 секунд), новый выпад
-продлевает срок. Без оскорблений по национальности и религии, сексуальных гадостей про родных и угроз."""
+продлевает срок. Перед ответом пауза «печатает…» 1-3 секунды (меняется в админке). Без оскорблений по национальности и религии, сексуальных гадостей про родных и угроз."""
 
 import json
 import logging
@@ -25,7 +25,8 @@ log = logging.getLogger(__name__)
 
 REFRESH = 6 * 3600
 # настройки владельца (/admin → 🛡 Моя защита), хранятся в kv «guard»
-DEFAULTS = {"on": 1, "praise": 1, "hold_min": 30, "gap": 15, "name": ""}
+DEFAULTS = {"on": 1, "praise": 1, "hold_min": 30, "gap": 15, "name": "", "delay": "1-3"}
+DELAY_STEPS = ("0-0", "1-3", "2-5", "3-6")   # пауза «печатает…» перед ответом обидчику, секунды от и до
 HOLD_STEPS = (15, 30, 60, 120)   # минут держим обидчика после последнего выпада
 GAP_STEPS = (0, 15, 30, 60)      # не чаще одного ответа обидчику за столько секунд (0: на каждое)
 _cfg: dict = dict(DEFAULTS)
@@ -193,6 +194,30 @@ def defend_task(history: str, author: str, text: str) -> str:
             "личные данные. Коротко, 1-2 предложения, обращайся к нему на ты.")
 
 
+def delay_range() -> tuple[float, float]:
+    lo, _, hi = str(_cfg.get("delay") or "1-3").partition("-")
+    try:
+        a, b = float(lo), float(hi or lo)
+    except ValueError:
+        return 1.0, 3.0
+    return min(a, b), max(a, b)
+
+
+async def pause(bot: Bot, chat_id: int) -> None:
+    """Ответ готов, но не мгновенно: «печатает…» случайно от и до секунд (настройка в админке)."""
+    import asyncio
+    import random
+    lo, hi = delay_range()
+    if hi <= 0:
+        return
+    try:
+        from aiogram.enums import ChatAction
+        await bot.send_chat_action(chat_id, ChatAction.TYPING)
+    except Exception:
+        pass
+    await asyncio.sleep(random.uniform(lo, hi))
+
+
 async def strike(chat, author: str, text: str) -> str:
     """Ответ обидчику от лица бота в этом чате ('' если нейросеть не ответила)."""
     from bot.services import talk
@@ -230,7 +255,8 @@ async def guard(bot: Bot, chat, message: Message, user_row, text: str) -> bool:
             return angry or insult
         _last_hit[key] = time.time()
         log.info("Чат %s: защищаю создателя от %s", message.chat.id, user_id)
-        await talk.send_parts(bot, chat, [reply], message, author, got)
+        await pause(bot, message.chat.id)
+        await talk.send_parts(bot, chat, [reply], message, author, got - 60)   # пауза уже была, ещё одной не надо
     except Exception:
         log.exception("Защита создателя в чате %s", message.chat.id)
     return True

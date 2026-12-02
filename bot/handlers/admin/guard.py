@@ -32,6 +32,8 @@ async def _menu(target) -> None:
     contact = await creator.contact()
     hunted = creator.offenders()
     often = "на каждое" if not c["gap"] else f"не чаще раза в {c['gap']} сек"
+    lo, hi = creator.delay_range()
+    wait = "сразу" if hi <= 0 else f"через {lo:g}-{hi:g} сек"
     text = ("🛡 <b>Моя защита</b>\n\n"
             f"Защита: <b>{'включена' if c['on'] else 'выключена'}</b>\n"
             f"Имя: <b>{esc(creator.name()) or 'не задано'}</b>\n"
@@ -41,17 +43,20 @@ async def _menu(target) -> None:
             "получит жёсткий ответ без юмора, с матом в любом чате, даже в тихие часы.\n"
             f"Держу обидчика <b>{c['hold_min']} мин</b> после последнего выпада, отвечаю ему "
             f"<b>{often}</b>.\n"
+            f"Пауза перед ответом: <b>{wait}</b>, в это время видно печатает\n"
             f"Похвала: <b>{'всегда, когда речь о тебе' if c['praise'] else 'изредка'}</b>\n\n"
             f"🎯 Под прицелом сейчас: <b>{len(hunted)}</b>")
     hold = [(("✅ " if c["hold_min"] == v else "🎯 ") + "Держать " + (f"{v} мин" if v < 60 else f"{v // 60} ч"),
              f"cg:h:{v}") for v in creator.HOLD_STEPS]
     gap = [(("✅ " if c["gap"] == v else "💬 ") + ("На каждое" if not v else f"Раз в {v} сек"), f"cg:g:{v}")
            for v in creator.GAP_STEPS]
+    delay = [(("✅ " if c["delay"] == v else "⏳ ") + ("Пауза: нет" if v == "0-0" else f"Пауза {v} сек"),
+              f"cg:d:{v}") for v in creator.DELAY_STEPS]
     rows = [
         [(f"{'✅' if c['on'] else '❌'} Защита", "cg:t:on", "success" if c["on"] else "danger"),
          (f"{'✅' if c['praise'] else '❌'} Похвала", "cg:t:praise")],
         [("✏️ Имя", "cg:name"), ("🔄 Обновить юзеры", "cg:users")],
-        hold[:2], hold[2:], gap[:2], gap[2:],
+        hold[:2], hold[2:], gap[:2], gap[2:], delay[:2], delay[2:],
         [(f"🎯 Под прицелом · {len(hunted)}", "cg:list"), ("🧪 Проверить фразу", "cg:test")],
         [BACK_MENU],
     ]
@@ -75,9 +80,14 @@ async def cb_toggle(cb: CallbackQuery) -> None:
     await _menu(cb)
 
 
-@router.callback_query(F.data.startswith("cg:h:") | F.data.startswith("cg:g:"))
+@router.callback_query(F.data.startswith("cg:h:") | F.data.startswith("cg:g:") | F.data.startswith("cg:d:"))
 async def cb_steps(cb: CallbackQuery) -> None:
     _, kind, val = cb.data.split(":")
+    if kind == "d":
+        if val in creator.DELAY_STEPS:
+            await creator.set_cfg(delay=val)
+        await cb.answer()
+        return await _menu(cb)
     v = int(val)
     if kind == "h" and v in creator.HOLD_STEPS:
         await creator.set_cfg(hold_min=v)
