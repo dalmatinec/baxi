@@ -463,6 +463,11 @@ def wedding_task(a: str, b: str) -> str:
             " Ответь только тостом.")
 
 
+def jackpot_task(who: str, amount: str) -> str:
+    return (f"{who} только что выбил 777 в слотах и выиграл {amount}. Отреагируй одной короткой живой фразой в своём "
+            "характере, можно с доброй подколкой. " + SAFE_HUMOR + " " + NO_AI_TELLS + " Ответь только фразой.")
+
+
 def divorce_task(a: str, b: str, days: int, gone: str) -> str:
     left = f" Дети и животные ({gone}) уехали к бабушке." if gone else ""
     return (f"{a} и {b} развелись после {days} дн. брака.{left} Пошути об этом одной фразой в своём характере, "

@@ -33,7 +33,7 @@ COMMANDS = [
     ("ranks", re.compile(r"^\s*(топ рангов|топ уровней|ранги|/ranks|/levels)" + _TAIL, re.I)),
     ("global", re.compile(r"^\s*(общий топ|топ везде|/global)" + _TAIL, re.I)),
     ("marr", re.compile(r"^\s*(браки|топ браков|/marriages)" + _TAIL, re.I)),
-    ("dice", re.compile(r"^\s*(кости|кубик|/dice)(@\w+)?\s+(\d{1,7})\s*$", re.I)),
+    ("dice", re.compile(r"^\s*(кости|/dice)(@\w+)?\s+(\d{1,7})\s*$", re.I)),
     ("dicehelp", re.compile(r"^\s*(/dice|/give)" + _TAIL, re.I)),
     ("gift", re.compile(r"^\s*(передать|перевести|подарить|/give)(@\w+)?\s+(\d{1,9})\s*$", re.I)),
 ]

@@ -354,6 +354,7 @@ NEW_COLUMNS = {
         "rent_warned": "INTEGER NOT NULL DEFAULT 0",
         "members": "INTEGER NOT NULL DEFAULT 0",          # участников, обновляется раз в сутки
         "shop": "INTEGER NOT NULL DEFAULT 1",             # деньги, Жизнь, кости и магазин
+        "bets": "INTEGER NOT NULL DEFAULT 1",             # ставки /slot /cube /darts /bowl /ball /goal
         "added_name": "TEXT NOT NULL DEFAULT ''",         # кто добавил бота: имя
         "added_username": "TEXT NOT NULL DEFAULT ''",     # и юзернейм, чтобы владелец мог связаться
         "quiz": "INTEGER NOT NULL DEFAULT 1",             # викторины включены
@@ -400,7 +401,7 @@ NEW_COLUMNS = {
 
 CHAT_FIELDS = {"bot_name", "aliases", "persona", "topic", "chance", "ai_share",
                "cooldown", "greet", "games", "ads", "title", "active", "last_jump",
-               "pairpoll", "results", "rep", "bday", "results_hour", "last_results", "last_pairpoll", "card_style", "act_locked", "share_notes", "tag_user", "voice", "voice_every", "voice_hint", "voice_auto", "reactions", "plan_days",
+               "pairpoll", "results", "rep", "bday", "results_hour", "last_results", "last_pairpoll", "card_style", "act_locked", "share_notes", "tag_user", "voice", "voice_every", "voice_hint", "voice_auto", "bets", "reactions", "plan_days",
                "results_manual", "approved", "pending_since", "added_by", "rent_until", "rent_warned", "members",
                "shop", "added_name", "added_username", "quiz", "quiz_count", "quiet_from", "quiet_to",
                "quiet_until", "humor", "mat", "banned", "protect_admins", "call_text", "call_who", "call_style",
