@@ -68,6 +68,24 @@ CREATE TABLE IF NOT EXISTS eco_animals (
     created     REAL    NOT NULL
 );
 CREATE INDEX IF NOT EXISTS eco_animals_owner ON eco_animals (owner_id);
+-- браки свои в каждом чате: по строке на каждого из двоих (так легко искать с любой стороны)
+CREATE TABLE IF NOT EXISTS eco_marriages (
+    chat_id     INTEGER NOT NULL,
+    user_id     INTEGER NOT NULL,
+    spouse      INTEGER NOT NULL,
+    since       REAL    NOT NULL,
+    PRIMARY KEY (chat_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS eco_marriages_user ON eco_marriages (user_id);
+-- ждут ребёнка: через 9 часов родится (или раньше, если ускорили за 💵)
+CREATE TABLE IF NOT EXISTS eco_births (
+    chat_id     INTEGER NOT NULL,
+    p1          INTEGER NOT NULL,
+    p2          INTEGER NOT NULL,
+    due         REAL    NOT NULL,
+    thread      INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (chat_id, p1, p2)
+);
 """
 
 # новые поля кошелька: пол, брак, дом (покупатель владеет домом), оформление профиля
@@ -81,6 +99,11 @@ WALLET_COLUMNS = {
     "about": "TEXT NOT NULL DEFAULT ''",
     "title": "TEXT NOT NULL DEFAULT ''",
     "badge": "TEXT NOT NULL DEFAULT ''",
+    "job": "TEXT NOT NULL DEFAULT ''",             # профессия (catalog.JOBS)
+    "job_set": "REAL NOT NULL DEFAULT 0",          # когда выбрал (сменить можно раз в сутки)
+    "job_shifts": "INTEGER NOT NULL DEFAULT 0",    # стаж: смен в этой профессии
+    "last_work": "REAL NOT NULL DEFAULT 0",        # последняя смена (раз в 4 часа)
+    "last_bet": "REAL NOT NULL DEFAULT 0",         # последняя ставка (пауза 10 секунд)
 }
 
 _IN_CHAT = "user_id IN (SELECT user_id FROM users WHERE chat_id = ?)"
@@ -93,6 +116,9 @@ async def init() -> None:
     for col, ddl in WALLET_COLUMNS.items():
         if col not in have:
             await conn().execute(f"ALTER TABLE eco_users ADD COLUMN {col} {ddl}")
+    async with conn().execute("PRAGMA table_info(eco_kids)") as cur:
+        if "chat_id" not in {r[1] for r in await cur.fetchall()}:
+            await conn().execute("ALTER TABLE eco_kids ADD COLUMN chat_id INTEGER NOT NULL DEFAULT 0")
     await conn().commit()
 
 
@@ -327,3 +353,106 @@ async def life_totals() -> dict:
     async with conn().execute("SELECT COUNT(*) FROM eco_users WHERE house != ''") as cur:
         houses = (await cur.fetchone())[0]
     return {"married": married, "kids": kids, "animals": animals, "houses": houses}
+
+
+# ---------- браки по чатам ----------
+
+def _pair(a: int, b: int) -> tuple[int, int]:
+    return (a, b) if a < b else (b, a)
+
+
+async def marriage(chat_id: int, user_id: int) -> aiosqlite.Row | None:
+    async with conn().execute("SELECT * FROM eco_marriages WHERE chat_id = ? AND user_id = ?",
+                              (chat_id, user_id)) as cur:
+        return await cur.fetchone()
+
+
+async def marry(chat_id: int, a: int, b: int) -> None:
+    now = time.time()
+    await conn().executemany("INSERT OR REPLACE INTO eco_marriages (chat_id, user_id, spouse, since) VALUES (?, ?, ?, ?)",
+                             [(chat_id, a, b, now), (chat_id, b, a, now)])
+    await conn().commit()
+
+
+async def unmarry(chat_id: int, a: int, b: int) -> None:
+    await conn().execute("DELETE FROM eco_marriages WHERE chat_id = ? AND user_id IN (?, ?)", (chat_id, a, b))
+    p1, p2 = _pair(a, b)
+    await conn().execute("DELETE FROM eco_births WHERE chat_id = ? AND p1 = ? AND p2 = ?", (chat_id, p1, p2))
+    await conn().execute("DELETE FROM eco_kids WHERE chat_id = ? AND ((parent1 = ? AND parent2 = ?) OR "
+                         "(parent1 = ? AND parent2 = ?))", (chat_id, a, b, b, a))
+    await conn().commit()
+
+
+async def marriages_of(user_id: int) -> list[aiosqlite.Row]:
+    """Все браки человека по чатам (для профиля в личке)."""
+    async with conn().execute(
+            "SELECT m.chat_id, m.spouse, m.since, COALESCE(c.title, '') AS title, COALESCE(u.name, '') AS spouse_name "
+            "FROM eco_marriages m LEFT JOIN chats c ON c.chat_id = m.chat_id "
+            "LEFT JOIN eco_users u ON u.user_id = m.spouse WHERE m.user_id = ? ORDER BY m.since", (user_id,)) as cur:
+        return list(await cur.fetchall())
+
+
+async def marriages_top(chat_id: int | None, limit: int = 10) -> list[aiosqlite.Row]:
+    """Самые долгие браки: в чате или во всех чатах (каждый брак один раз)."""
+    where, args = ("m.chat_id = ? AND", (chat_id,)) if chat_id else ("", ())
+    async with conn().execute(
+            f"SELECT m.chat_id, m.user_id AS a, m.spouse AS b, m.since, COALESCE(ua.name, '') AS a_name, "
+            f"COALESCE(ub.name, '') AS b_name, COALESCE(c.title, '') AS title, "
+            f"(SELECT COUNT(*) FROM eco_kids k WHERE k.chat_id = m.chat_id AND ((k.parent1 = m.user_id AND "
+            f"k.parent2 = m.spouse) OR (k.parent1 = m.spouse AND k.parent2 = m.user_id))) AS kids "
+            f"FROM eco_marriages m LEFT JOIN eco_users ua ON ua.user_id = m.user_id "
+            f"LEFT JOIN eco_users ub ON ub.user_id = m.spouse LEFT JOIN chats c ON c.chat_id = m.chat_id "
+            f"WHERE {where} m.user_id < m.spouse ORDER BY m.since LIMIT ?", (*args, limit)) as cur:
+        return list(await cur.fetchall())
+
+
+async def chat_kids(chat_id: int, a: int, b: int) -> list[aiosqlite.Row]:
+    async with conn().execute("SELECT * FROM eco_kids WHERE chat_id = ? AND ((parent1 = ? AND parent2 = ?) OR "
+                              "(parent1 = ? AND parent2 = ?)) ORDER BY born", (chat_id, a, b, b, a)) as cur:
+        return list(await cur.fetchall())
+
+
+async def add_chat_kid(chat_id: int, a: int, b: int, gender: str) -> int:
+    cur = await conn().execute("INSERT INTO eco_kids (parent1, parent2, name, gender, born, chat_id) "
+                               "VALUES (?, ?, '', ?, ?, ?)", (a, b, gender, time.time(), chat_id))
+    await conn().commit()
+    return cur.lastrowid
+
+
+async def unnamed_kid(chat_id: int, a: int, b: int) -> aiosqlite.Row | None:
+    async with conn().execute("SELECT * FROM eco_kids WHERE chat_id = ? AND name = '' AND ((parent1 = ? AND parent2 = ?) "
+                              "OR (parent1 = ? AND parent2 = ?)) ORDER BY born DESC LIMIT 1",
+                              (chat_id, a, b, b, a)) as cur:
+        return await cur.fetchone()
+
+
+# ---------- ждут ребёнка ----------
+
+async def birth(chat_id: int, a: int, b: int) -> aiosqlite.Row | None:
+    p1, p2 = _pair(a, b)
+    async with conn().execute("SELECT * FROM eco_births WHERE chat_id = ? AND p1 = ? AND p2 = ?",
+                              (chat_id, p1, p2)) as cur:
+        return await cur.fetchone()
+
+
+async def add_birth(chat_id: int, a: int, b: int, due: float, thread: int = 0) -> None:
+    p1, p2 = _pair(a, b)
+    await conn().execute("INSERT OR REPLACE INTO eco_births (chat_id, p1, p2, due, thread) VALUES (?, ?, ?, ?, ?)",
+                         (chat_id, p1, p2, due, thread))
+    await conn().commit()
+
+
+async def set_birth_due(chat_id: int, a: int, b: int, due: float) -> None:
+    p1, p2 = _pair(a, b)
+    await conn().execute("UPDATE eco_births SET due = ? WHERE chat_id = ? AND p1 = ? AND p2 = ?", (due, chat_id, p1, p2))
+    await conn().commit()
+
+
+async def due_births(now: float) -> list[aiosqlite.Row]:
+    async with conn().execute("SELECT * FROM eco_births WHERE due <= ?", (now,)) as cur:
+        return list(await cur.fetchall())
+
+
+async def delete_birth(chat_id: int, p1: int, p2: int) -> None:
+    await conn().execute("DELETE FROM eco_births WHERE chat_id = ? AND p1 = ? AND p2 = ?", (chat_id, p1, p2))
+    await conn().commit()

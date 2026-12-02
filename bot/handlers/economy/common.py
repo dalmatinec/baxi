@@ -29,31 +29,34 @@ def bar(part: float, total: float, width: int = 10) -> str:
     return "▰" * full + "▱" * (width - full)
 
 
-async def profile_lines(user: User) -> list[str]:
-    """Деньги, уровень, опыт, бонус и семья: для профиля в личке."""
-    w = await store.wallet(user.id, name_of(user))
-    lvl = w["level"]
-    lo, hi = catalog.xp_for(lvl), catalog.xp_for(lvl + 1)
-    from bot.economy import life
-    fam = await life.family(user.id)
-    bonus = (f"можно забрать 🎁 (+{catalog.money(service.next_bonus(w['streak'] if w['bonus_day'] else 0, lvl))})"
-             if service.bonus_ready(w) else f"забран ✅, серия {w['streak']} дн.")
-    return [f"💰 На руках: <b>{catalog.money(w['coins'])}</b>",
-            f"🌍 Общий уровень <b>{lvl}</b> · {catalog.title_for(lvl)} (#{await store.global_place(user.id)} среди всех)",
-            f"📈 {bar(w['xp'] - lo, hi - lo, 8)} {w['xp'] - lo}/{hi - lo}",
-            f"🎁 Бонус дня: {bonus}",
-            *[f"   {line}" if i else line for i, line in enumerate(_family_short(fam))],
-            f"🎖 Плюшки: {catalog.perks_text(catalog.perks_for(lvl))}",
-            *await chat_ranks_lines(user.id)]
-
-
 def _family_short(fam) -> list[str]:
+    """Семья в этом чате: брак, дом, дети, животные."""
     from bot.economy import life
-    first = (f"💍 {life.married_word(fam.me['gender'], esc(fam.spouse['name']))}" if fam.spouse else "💍 Не в браке")
+    first = (f"💍 {life.married_word(esc(fam.spouse['name']))} · {life.days_since(fam.since)} дн." if fam.spouse
+             else "💍 Не в браке")
     first += f" · {fam.house['emoji']} {fam.house['name']}" if fam.house else " · без дома"
     rest = [" · ".join(esc(life.kid_line(k)) for k in fam.kids)] if fam.kids else []
     rest += [" · ".join(esc(life.animal_line(a)) for a in fam.animals)] if fam.animals else []
     return [first, *rest]
+
+
+async def family_all_lines(user_id: int) -> list[str]:
+    """Для профиля в личке: браки во всех чатах, дом и животные."""
+    from bot.economy import life
+    w = await store.wallet(user_id)
+    house = catalog.HOUSES.get(w["house"])
+    lines = []
+    for m in await store.marriages_of(user_id):
+        kids = await store.chat_kids(m["chat_id"], user_id, m["spouse"])
+        lines.append(f"💍 {life.married_word(esc(m['spouse_name'] or 'кем-то'))} · {esc((m['title'] or 'чат')[:24])} · "
+                     f"{life.days_since(m['since'])} дн." + (f" · 👶 {len(kids)}" if kids else ""))
+    if not lines:
+        lines.append("💍 Не в браке")
+    lines.append(f"🏠 {house['emoji']} {house['name']}" if house else "🏠 Без дома")
+    animals = await store.animals_of(user_id)
+    if animals:
+        lines.append(" · ".join(esc(life.animal_line(a)) for a in animals))
+    return lines
 
 
 async def chat_ranks_lines(user_id: int) -> list[str]:
@@ -73,14 +76,15 @@ async def profile_values(user: User, chat_id: int = 0) -> dict:
     w = await store.wallet(user.id, name)
     lvl = w["level"]
     lo, hi = catalog.xp_for(lvl), catalog.xp_for(lvl + 1)
-    fam = await life.family(user.id, name)
+    fam = await life.family(user.id, chat_id, name)
     perks = await db.get_perks(user.id)
     vals = {"ник": mention(user.id, name), "деньги": catalog.money(w["coins"]), "уровень": lvl,
             "звание": catalog.title_for(lvl), "место": await store.global_place(user.id),
             "прогресс": f"{bar(w['xp'] - lo, hi - lo, 8)} {w['xp'] - lo}/{hi - lo}",
             "бонус": (f"можно забрать 🎁 (+{catalog.money(service.next_bonus(w['streak'] if w['bonus_day'] else 0, lvl))})"
                       if service.bonus_ready(w) else f"забран ✅, серия {w['streak']} дн."),
-            "семья": "\n".join(f"   {line}" if i else line for i, line in enumerate(_family_short(fam))),
+            "семья": ("\n".join(f"   {line}" if i else line for i, line in enumerate(_family_short(fam))) if chat_id
+                      else "\n".join(await family_all_lines(user.id))),
             "плюшки": catalog.perks_text(catalog.perks_for(lvl)),
             "ранги": "\n".join(await chat_ranks_lines(user.id)),
             "ник_навсегда": "✨ Свой ник: навсегда ✅" if perks and perks["look_forever"] else ""}
@@ -151,7 +155,25 @@ async def top_text(chat_id: int, kind: str) -> str:
     return "\n".join(lines)
 
 
+async def marriages_text(chat_id: int | None) -> str:
+    """Топ браков: самые долгие в чате или во всех чатах, с детьми."""
+    from bot.economy import life
+    rows = await store.marriages_top(chat_id)
+    title = "💍 <b>Самые крепкие браки чата</b>" if chat_id else "🌍 <b>Самые крепкие браки</b> во всех чатах"
+    if not rows:
+        return f"{title}\n\nПока никто не женат. Сделай предложение: /marry ответом на сообщение"
+    lines = [title, ""]
+    for i, r in enumerate(rows):
+        place = MEDALS[i] if i < 3 else f"{i + 1}."
+        where = f" · {esc((r['title'] or 'чат')[:20])}" if not chat_id else ""
+        kids = f" · 👶 {r['kids']}" if r["kids"] else ""
+        lines.append(f"{place} {mention(r['a'], r['a_name'])} 💞 {mention(r['b'], r['b_name'])}{where}\n"
+                     f"      ⏳ {life.days_since(r['since'])} дн.{kids}")
+    return "\n".join(lines)
+
+
 TOPS_KB_ROWS = [[("🏅 Ранги чата", "eco:ranks"), ("🌍 Общий топ", "eco:global")],
+                [("💍 Браки чата", "eco:marr"), ("💞 Браки везде", "eco:marrg")],
                 [("💵 Богачи", "eco:rich"), ("🎲 Кости", "eco:dice")],
                 [("💜 Репутация", "gm:rep_top"), ("🧠 Викторина", "gm:quiz_top")]]
 

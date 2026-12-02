@@ -105,6 +105,8 @@ async def tick(bot: Bot) -> None:
             except Exception:
                 pass
     await migrate_once(bot)
+    from bot.handlers.economy.life import deliver_births
+    await deliver_births(bot)   # кто родился за эту минуту: в чат с кнопкой «Дать имя»
 
 
 _migrated = False
@@ -117,6 +119,7 @@ async def migrate_once(bot: Bot) -> None:
         return
     _migrated = True
     from bot.economy import life
+    await life.migrate_marriages()   # старые браки (общие) переезжают в чаты
     for user_id, refund, pet_name in await life.migrate():
         try:
             await say(bot, user_id, await texts.render("life_refund", кличка=esc(pet_name),

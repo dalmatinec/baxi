@@ -32,6 +32,7 @@ COMMANDS = [
     ("rich", re.compile(r"^\s*(богачи|топ богачей|топ монет|/rich)" + _TAIL, re.I)),
     ("ranks", re.compile(r"^\s*(топ рангов|топ уровней|ранги|/ranks|/levels)" + _TAIL, re.I)),
     ("global", re.compile(r"^\s*(общий топ|топ везде|/global)" + _TAIL, re.I)),
+    ("marr", re.compile(r"^\s*(браки|топ браков|/marriages)" + _TAIL, re.I)),
     ("dice", re.compile(r"^\s*(кости|кубик|/dice)(@\w+)?\s+(\d{1,7})\s*$", re.I)),
     ("dicehelp", re.compile(r"^\s*(/dice|/give)" + _TAIL, re.I)),
     ("gift", re.compile(r"^\s*(передать|перевести|подарить|/give)(@\w+)?\s+(\d{1,9})\s*$", re.I)),
@@ -92,6 +93,9 @@ async def on_eco(message: Message, bot: Bot, eco: tuple[str, str], chat_row) -> 
             await say(bot, chat_id, await bonus_text(user), reply_to=message)
         elif name in ("rich", "ranks", "global"):
             await say(bot, chat_id, await top_text(chat_id, name), reply_to=message)
+        elif name == "marr":
+            from bot.handlers.economy.common import marriages_text
+            await say(bot, chat_id, await marriages_text(chat_id), reply_to=message)
         elif name == "dicehelp":
             await say(bot, chat_id, DICE_HELP, reply_to=message)
         elif name in ("dice", "gift"):
@@ -202,10 +206,14 @@ async def on_button(cb: CallbackQuery, bot: Bot) -> None:
         elif action == "fam":
             await cb.answer()
             from bot.handlers.economy.life import family_text
-            await say(bot, chat_id, await family_text(user.id, name_of(user)))
+            await say(bot, chat_id, await family_text(user.id, name_of(user), chat_id))
         elif action in ("rich", "ranks", "global"):
             await cb.answer()
             await say(bot, chat_id, await top_text(chat_id, action))
+        elif action in ("marr", "marrg"):
+            from bot.handlers.economy.common import marriages_text
+            await cb.answer()
+            await say(bot, chat_id, await marriages_text(chat_id if action == "marr" else None))
         elif action == "tops":
             await cb.answer()
             await say(bot, chat_id, "🏆 <b>Топы</b>: выбирай 👇", markup=kb(TOPS_KB_ROWS))

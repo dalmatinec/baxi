@@ -44,7 +44,7 @@ async def _global_award(user_id: int, name: str, now: float) -> tuple[int, int] 
         return None
     xp = w["xp"] + random.randint(*catalog.XP_PER_MSG)
     got = random.randint(*catalog.COINS_PER_MSG) + catalog.perks_for(w["level"])["coins"]   # плюшка ранга
-    if w["house"] == "mansion" or w["spouse"]:
+    if w["house"] == "mansion":
         from bot.economy import life
         got = round(got * await life.income_mult(user_id))   # особняк в семье: +10%
     level = catalog.level_for(xp)

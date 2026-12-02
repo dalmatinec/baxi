@@ -30,12 +30,13 @@ COMMANDS = [
     ("baby", re.compile(r"^\s*(/baby)" + _TAIL, re.I)),
     ("family", re.compile(r"^\s*(/family|моя семья|семья)" + _TAIL, re.I)),
     ("divorce", re.compile(r"^\s*(/divorce)" + _TAIL, re.I)),
+    ("name", re.compile(r"^\s*/name(@\w+)?\s+(.{1,30})$", re.I)),
     ("shop", re.compile(r"^\s*(/shop|магазин|/life)" + _TAIL, re.I)),
 ]
 
 # имя ждём ответом на это сообщение: (чат, сообщение) → (что, id, кто может назвать, до когда)
 PENDING: dict[tuple[int, int], tuple[str, int, tuple[int, ...], float]] = {}
-NOT_YOURS = "это не твоё меню, открой своё: /shop"
+NOT_YOURS = "Это не твоё меню, открой своё: /shop"
 DIVORCE_JOKES = [
     "{дней} дн. брака. Кольца можно сдать в ломбард, курс сегодня так себе",
     "{дней} дн. вместе. Чат держится, а вот семья нет",
@@ -50,6 +51,11 @@ def match(text: str) -> str | None:
         if rx.match(text or ""):
             return name
     return None
+
+
+def _arg(text: str) -> str:
+    m = re.match(r"^\s*/name(@\w+)?\s+(.{1,30})$", text or "", re.I)
+    return m.group(2).strip() if m else ""
 
 
 async def life_filter(message: Message, chat_row=None) -> dict | bool:
@@ -70,38 +76,16 @@ def _cb(owner: int, action: str, arg: str | int = "") -> str:
 
 # ---------- экраны (одни и те же в чате и в личке) ----------
 
-async def gender_screen(owner: int) -> tuple[str, list]:
-    return ("👤 <b>Добро пожаловать в Жизнь!</b>\nСначала скажи, кто ты. Это нужно для слов «женат» и «замужем»",
-            [[("👨 Мужчина", _cb(owner, "g", "m")), ("👩 Женщина", _cb(owner, "g", "f"))]])
-
-
 async def home_screen(owner: int, name: str, in_chat: bool) -> tuple[str, list]:
     w = await store.wallet(owner, name)
-    if not w["gender"]:
-        return await gender_screen(owner)
     title = f"🛒 <b>Магазин</b> · {esc(name)}: {catalog.money(w['coins'])}" if in_chat else \
         f"🏠 <b>Жизнь</b> · {catalog.money(w['coins'])}"
-    fam = await life.family(owner, name)
-    lines = [title, "", *family_lines(fam)]
+    from bot.handlers.economy.common import family_all_lines
+    lines = [title, "", *await family_all_lines(owner)]
     rows = [[("🏠 Дома", _cb(owner, "houses")), ("🐾 Животные", _cb(owner, "pets"))],
             [("👨‍👩‍👧 Семья", _cb(owner, "fam"))]]
     rows.append([("✖️ Закрыть", _cb(owner, "x"))] if in_chat else [("⬅️ Профиль", "pf:home")])
     return "\n".join(lines), rows
-
-
-def family_lines(fam: life.Family) -> list[str]:
-    lines = []
-    if fam.spouse:
-        days = max(1, int((time.time() - fam.me["married_at"]) / 86400) + 1)
-        lines.append(f"💍 {life.married_word(fam.me['gender'], esc(fam.spouse['name']))} · {days} дн.")
-    else:
-        lines.append("💍 Не в браке · /marry ответом на сообщение")
-    lines.append(f"🏠 {fam.house['emoji']} {fam.house['name']}" if fam.house else "🏠 Без дома")
-    if fam.kids:
-        lines.append(" · ".join(esc(life.kid_line(k)) for k in fam.kids))
-    if fam.animals:
-        lines.append(" · ".join(esc(life.animal_line(a)) for a in fam.animals))
-    return lines
 
 
 async def houses_screen(owner: int) -> tuple[str, list]:
@@ -129,9 +113,11 @@ async def houses_screen(owner: int) -> tuple[str, list]:
 
 
 async def pets_screen(owner: int) -> tuple[str, list]:
-    fam = await life.family(owner)
+    w = await store.wallet(owner)
+    house = catalog.HOUSES.get(w["house"])
+    animals = await store.animals_of(owner)
     lines = ["🐾 <b>Животные</b>", "<i>У каждого своё имя, кормить не надо. Какие можно, зависит от дома</i>", ""]
-    tier = fam.house["tier"] if fam.house else 0
+    tier = house["tier"] if house else 0
     buttons = []
     for key in catalog.LIFE_PET_ORDER:
         p = catalog.LIFE_PETS[key]
@@ -139,11 +125,11 @@ async def pets_screen(owner: int) -> tuple[str, list]:
         lines.append(f"{p['emoji']} {p['name']} · {catalog.money(p['price'])}" + ("" if ok else " 🔒"))
         if ok:
             buttons.append((f"{p['emoji']} {p['name']}", _cb(owner, "pb", key)))
-    if not fam.house:
+    if not house:
         lines += ["", "Сначала нужен дом: 🏠 Дома"]
     else:
-        lines += ["", f"Место в доме: {len(fam.animals)} из {fam.pets_max}"]
-    mine = [a for a in fam.animals if a["owner_id"] == owner]
+        lines += ["", f"Место в доме: {len(animals)} из {house['pets']}"]
+    mine = animals
     rows = [buttons[i:i + 2] for i in range(0, len(buttons), 2)]
     if mine:
         rows.append([(f"💸 Продать за {catalog.SELL_SHARE}%", _cb(owner, "ps"))])
@@ -151,17 +137,23 @@ async def pets_screen(owner: int) -> tuple[str, list]:
     return "\n".join(lines), rows
 
 
-async def family_text(user_id: int, name: str = "") -> str:
-    fam = await life.family(user_id, name)
-    who = esc(fam.me["name"] or name)
-    if fam.spouse:
-        days = max(1, int((time.time() - fam.me["married_at"]) / 86400) + 1)
-        marriage = f"{life.married_word(fam.me['gender'], esc(fam.spouse['name']))} · {days} дн."
-    else:
-        marriage = "не в браке"
-    house = f"{fam.house['emoji']} {fam.house['name']}" if fam.house else "без дома"
-    kids = "\n".join(esc(life.kid_line(k)) for k in fam.kids) or "детей пока нет"
-    animals = "\n".join(esc(life.animal_line(a)) for a in fam.animals) or "животных пока нет"
+async def family_text(user_id: int, name: str = "", chat_id: int = 0) -> str:
+    """Семья в этом чате (шаблон life_family). В личке (chat_id=0): браки во всех чатах."""
+    from bot.handlers.economy.common import family_all_lines
+    w = await store.wallet(user_id, name)
+    who = esc(w["name"] or name)
+    if not chat_id:
+        return f"👨‍👩‍👧 <b>Семья</b> · {who}\n\n" + "\n".join(await family_all_lines(user_id))
+    fam = await life.family(user_id, chat_id, name)
+    marriage = (f"{life.married_word(esc(fam.spouse['name']))} · {life.days_since(fam.since)} дн." if fam.spouse
+                else "Не в браке")
+    house = f"{fam.house['emoji']} {fam.house['name']}" if fam.house else "Без дома"
+    kids = "\n".join(esc(life.kid_line(k)) for k in fam.kids) or "Детей пока нет"
+    animals = "\n".join(esc(life.animal_line(a)) for a in fam.animals) or "Животных пока нет"
+    birth = await store.birth(chat_id, user_id, fam.spouse["user_id"]) if fam.spouse else None
+    if birth:
+        left = max(0, birth["due"] - time.time())
+        kids += f"\n🤰 Ждём пополнение: ещё {int(left // 3600)} ч {int(left % 3600 // 60)} мин"
     return await texts.render("life_family", кто=who, брак=marriage, дом=house, дети=kids, животные=animals)
 
 
@@ -180,25 +172,23 @@ async def on_life(message: Message, bot: Bot, lifecmd: str, chat_row) -> None:
             rt = message.reply_to_message
             target = rt.from_user if rt and rt.from_user and not rt.from_user.is_bot and not rt.forum_topic_created \
                 else user
-            await say(bot, chat_id, await family_text(target.id, name_of(target)), reply_to=message)
+            await say(bot, chat_id, await family_text(target.id, name_of(target), chat_id), reply_to=message)
         elif lifecmd == "marry":
             await _marry(bot, message)
         elif lifecmd == "baby":
             await _baby(bot, message)
+        elif lifecmd == "name":
+            await _name_cmd(bot, message)
         elif lifecmd == "divorce":
-            fam = await _family_of(user)
+            fam = await life.family(user.id, chat_id, name_of(user))
             if not fam.spouse:
-                return await say(bot, chat_id, "ты не в браке", reply_to=message)
+                return await say(bot, chat_id, "Ты не в браке в этом чате", reply_to=message)
             await say(bot, chat_id, f"💔 {mention(user.id, name_of(user))} подаёт на развод с {_gen(fam.spouse)}\n"
-                                    "При разводе стирается всё: брак, дети и животные. Дома остаются тем, кто их купил",
+                                    "При разводе в этом чате стирается брак и дети. Дома и животные остаются у хозяев",
                       reply_to=message, markup=kb([[("💔 Да, развод", _cb(user.id, "dv")),
-                                                    ("Передумал(а)", _cb(user.id, "x"))]]))
+                                                    ("Передумать", _cb(user.id, "x"))]]))
     except Exception:
         log.exception("Жизнь: команда %s в чате %s", lifecmd, chat_id)
-
-
-async def _family_of(user: User) -> life.Family:
-    return await life.family(user.id, name_of(user))
 
 
 async def _marry(bot: Bot, message: Message) -> None:
@@ -206,9 +196,9 @@ async def _marry(bot: Bot, message: Message) -> None:
     rt = message.reply_to_message
     target = rt.from_user if rt and rt.from_user and not rt.from_user.is_bot and not rt.forum_topic_created else None
     if not target:
-        return await say(bot, chat_id, "напиши /marry ответом на сообщение того, кому делаешь предложение",
+        return await say(bot, chat_id, "Напиши /marry ответом на сообщение того, кому делаешь предложение",
                          reply_to=message)
-    o = await life.propose_marry(user.id, name_of(user), target.id, name_of(target))
+    o = await life.propose_marry(chat_id, user.id, name_of(user), target.id, name_of(target))
     if isinstance(o, str):
         return await say(bot, chat_id, o, reply_to=message)
     text = await texts.render("life_propose", кто=mention(user.id, name_of(user)),
@@ -217,9 +207,24 @@ async def _marry(bot: Bot, message: Message) -> None:
               markup=kb([[("💍 Да", _cb(target.id, "my", o.id), "success"), ("💔 Нет", _cb(target.id, "mn", o.id))]]))
 
 
+async def _name_cmd(bot: Bot, message: Message) -> None:
+    """/name Айя: имя последнему ребёнку без имени в браке этого чата (если пропустили кнопку)."""
+    chat_id, user = message.chat.id, message.from_user
+    name = life.clean_name(_arg(message.text))
+    if not name:
+        return await say(bot, chat_id, "Имя до 20 символов, без ссылок, @ и мата: /name Айя", reply_to=message)
+    m = await store.marriage(chat_id, user.id)
+    k = await store.unnamed_kid(chat_id, user.id, m["spouse"]) if m else None
+    if not k:
+        return await say(bot, chat_id, "Ребёнка без имени нет", reply_to=message)
+    await store.name_kid(k["id"], name)
+    await say(bot, chat_id, await texts.render("life_baby_named", эмодзи="👦" if k["gender"] == "m" else "👧",
+                                               имя=esc(name), кто=mention(user.id, name_of(user))), reply_to=message)
+
+
 async def _baby(bot: Bot, message: Message) -> None:
     chat_id, user = message.chat.id, message.from_user
-    o = await life.propose_baby(user.id, name_of(user))
+    o = await life.propose_baby(chat_id, user.id, name_of(user))
     if isinstance(o, str):
         return await say(bot, chat_id, o, reply_to=message)
     text = await texts.render("life_baby_ask", кто=mention(user.id, name_of(user)), кому=mention(o.b, o.b_name))
@@ -252,7 +257,7 @@ async def on_name(message: Message, bot: Bot, pending: tuple) -> None:
     key, (kind, ref, _, _) = pending
     name = life.clean_name(message.text)
     if not name:
-        return await say(bot, message.chat.id, "имя до 20 символов, без ссылок и @. Попробуй ещё раз",
+        return await say(bot, message.chat.id, "Имя до 20 символов, без ссылок, @ и мата. Попробуй ещё раз",
                          reply_to=message)
     PENDING.pop(key, None)
     user = message.from_user
@@ -311,8 +316,10 @@ async def on_button(cb: CallbackQuery, bot: Bot) -> None:
         chat = await db.get_chat(cb.message.chat.id)
         if not hooks.enabled(chat):
             return await cb.answer("Жизнь в этом чате выключена", show_alert=True)
+    if action in ("sp", "nm"):   # ускорить и дать имя: любой из двоих родителей
+        return await _parents_button(cb, bot, action, arg)
     if user.id != owner:
-        return await cb.answer(NOT_YOURS if action not in ("my", "mn", "by", "bn") else "это решать не тебе",
+        return await cb.answer(NOT_YOURS if action not in ("my", "mn", "by", "bn") else "Это решать не тебе",
                                show_alert=True)
     try:
         await _button(cb, bot, user, action, arg, in_chat)
@@ -340,13 +347,8 @@ async def _button(cb: CallbackQuery, bot: Bot, user: User, action: str, arg: str
             await cb.message.edit_reply_markup(reply_markup=None)
     elif action == "home":
         await _edit(cb, *await home_screen(uid, name, in_chat))
-    elif action == "g":
-        why = await life.set_gender(uid, arg)
-        if why:
-            return await cb.answer(why, show_alert=True)
-        await _edit(cb, *await home_screen(uid, name, in_chat))
     elif action == "fam":
-        await _edit(cb, await family_text(uid, name), [[("⬅️ Назад", _cb(uid, "home"))]])
+        await _edit(cb, await family_text(uid, name, chat_id if in_chat else 0), [[("⬅️ Назад", _cb(uid, "home"))]])
     elif action == "houses":
         await _edit(cb, *await houses_screen(uid))
     elif action == "hb":
@@ -368,7 +370,7 @@ async def _button(cb: CallbackQuery, bot: Bot, user: User, action: str, arg: str
     elif action == "hs":
         w = await store.wallet(uid)
         if not w["house"]:
-            return await cb.answer("у тебя нет своего дома", show_alert=True)
+            return await cb.answer("У тебя нет своего дома", show_alert=True)
         h = catalog.HOUSES[w["house"]]
         await _edit(cb, f"Продать {h['emoji']} <b>{h['name']}</b> за "
                         f"<b>{catalog.money(catalog.sell_price(w['house_price']))}</b>?",
@@ -377,7 +379,7 @@ async def _button(cb: CallbackQuery, bot: Bot, user: User, action: str, arg: str
         res = await life.sell_house(uid)
         if isinstance(res, str):
             return await cb.answer(res, show_alert=True)
-        await cb.answer(f"продано, +{catalog.money(res)}", show_alert=True)
+        await cb.answer(f"Продано, +{catalog.money(res)}", show_alert=True)
         await _edit(cb, *await houses_screen(uid))
     elif action == "pets":
         await _edit(cb, *await pets_screen(uid))
@@ -398,8 +400,7 @@ async def _button(cb: CallbackQuery, bot: Bot, user: User, action: str, arg: str
                          thread=thread_of(cb.message) if in_chat else None)
         _wait_name(sent, "animal", res, (uid,))
     elif action == "ps":
-        fam = await life.family(uid)
-        mine = [a for a in fam.animals if a["owner_id"] == uid]
+        mine = await store.animals_of(uid)
         rows = [[(f"💸 {life.animal_line(a)} · {catalog.num(catalog.sell_price(a['price']))}", _cb(uid, "pz", a["id"]))]
                 for a in mine]
         await _edit(cb, "Кого продаём? Деньги вернутся сразу", rows + [[("⬅️ Назад", _cb(uid, "pets"))]])
@@ -407,12 +408,12 @@ async def _button(cb: CallbackQuery, bot: Bot, user: User, action: str, arg: str
         res = await life.sell_animal(uid, int(arg))
         if isinstance(res, str):
             return await cb.answer(res, show_alert=True)
-        await cb.answer(f"продано, +{catalog.money(res)}", show_alert=True)
+        await cb.answer(f"Продано, +{catalog.money(res)}", show_alert=True)
         await _edit(cb, *await pets_screen(uid))
     elif action in ("my", "mn"):
         o = life.offer(int(arg))
         if not o:
-            return await cb.answer("предложение уже неактуально", show_alert=True)
+            return await cb.answer("Предложение уже неактуально", show_alert=True)
         if action == "mn":
             life.OFFERS.pop(o.id, None)
             return await _edit(cb, f"💔 {mention(o.b, o.b_name)} отказывает {mention(o.a, o.a_name)}. Бывает")
@@ -429,26 +430,25 @@ async def _button(cb: CallbackQuery, bot: Bot, user: User, action: str, arg: str
     elif action in ("by", "bn"):
         o = life.offer(int(arg))
         if not o:
-            return await cb.answer("вопрос уже неактуален", show_alert=True)
+            return await cb.answer("Вопрос уже неактуален", show_alert=True)
         if action == "bn":
             life.OFFERS.pop(o.id, None)
             return await _edit(cb, f"🍼 {mention(o.b, o.b_name)} говорит: давай попозже")
-        res = await life.accept_baby(o, uid)
+        res = await life.accept_baby(o, uid, thread_of(cb.message) or 0)
         if isinstance(res, str):
             return await cb.answer(res, show_alert=True)
-        kid_id, gender = res
-        how = "Напишите имя ответом на это сообщение" if in_chat else "Напиши имя"
-        text = await texts.render("life_baby_born", кто=f"{mention(o.a, o.a_name)} и {mention(o.b, o.b_name)}",
-                                  пол="👦 мальчик" if gender == "m" else "👧 девочка")
-        await _edit(cb, text.replace("Напишите имя ответом на это сообщение", how))
-        _wait_name(cb.message, "kid", kid_id, (o.a, o.b))
+        price = life.speedup_price(await store.wallet(o.a))
+        await _edit(cb, await texts.render("life_baby_wait", кто=f"{mention(o.a, o.a_name)} и {mention(o.b, o.b_name)}",
+                                           часов=catalog.BABY_HOURS),
+                    [[(f"⚡ Ускорить · {catalog.num(price)} 💵", _cb(0, "sp"))]])
     elif action == "dv":
-        res = await life.divorce(uid)
+        res = await life.divorce(chat_id, uid)
         if isinstance(res, str):
             return await cb.answer(res, show_alert=True)
         gone = res["kids"] + res["animals"]
         left = (f"{', '.join(gone[:-1])} и {gone[-1]}" if len(gone) > 1 else gone[0]) if gone else ""
         left = f"{esc(left)} {'уехали' if len(gone) > 1 else 'уехал(а)'} к бабушке" if left else ""
+        left = left[:1].upper() + left[1:]
         text = await texts.render("life_divorce", первый=mention(uid, name),
                                   второй=mention(res["spouse_id"], res["spouse_name"]), кто_уехал=left)
         joke = ""
@@ -459,3 +459,40 @@ async def _button(cb: CallbackQuery, bot: Bot, user: User, action: str, arg: str
         await _edit(cb, f"{text}\n\n💬 {joke}")
     else:
         await cb.answer()
+
+
+async def _parents_button(cb: CallbackQuery, bot: Bot, action: str, arg: str) -> None:
+    """⚡ Ускорить рождение и ✍️ Дать имя: жмёт любой из двоих в браке этого чата."""
+    chat_id, uid = cb.message.chat.id, cb.from_user.id
+    if action == "sp":
+        res = await life.speed_up(chat_id, uid)
+        if isinstance(res, str):
+            return await cb.answer(res, show_alert=True)
+        await cb.answer(f"⚡ Ускорено за {catalog.money(res)}. Совсем скоро!", show_alert=True)
+        try:
+            await cb.message.edit_reply_markup(reply_markup=None)
+        except Exception:
+            pass
+        return await deliver_births(bot)
+    k = await store.kid(int(arg)) if arg.isdigit() else None
+    if not k or uid not in (k["parent1"], k["parent2"]):
+        return await cb.answer("Имя дают родители", show_alert=True)
+    if k["name"]:
+        return await cb.answer(f"Уже есть имя: {k['name']}", show_alert=True)
+    await cb.answer()
+    sent = await say(bot, chat_id, f"✍️ {mention(uid, name_of(cb.from_user))}, напиши имя ответом на это сообщение",
+                     thread=thread_of(cb.message))
+    _wait_name(sent, "kid", k["id"], (k["parent1"], k["parent2"]))
+
+
+async def deliver_births(bot: Bot) -> None:
+    """Раз в минуту (и сразу после ускорения): кто родился, о том пишем в чат брака с кнопкой «Дать имя»."""
+    for chat_id, p1, p2, kid_id, gender, thread in await life.born_now():
+        try:
+            a, b = await store.wallet(p1), await store.wallet(p2)
+            text = await texts.render("life_baby_born", кто=f"{mention(p1, a['name'])} и {mention(p2, b['name'])}",
+                                      пол="👦 мальчик" if gender == "m" else "👧 девочка")
+            await say(bot, chat_id, text, thread=thread or None,
+                      markup=kb([[("✍️ Дать имя", _cb(0, "nm", kid_id), "success")]]))
+        except Exception as exc:
+            log.info("Рождение в %s не отправилось: %s", chat_id, exc)
