@@ -2,7 +2,7 @@
 
 Слоты крутит сам бот. В остальных играх кидает сам человек: после ставки бот присылает нужный кубик, человек жмёт
 на него и «Отправить». Считается только свежий бросок этого человека тем же эмодзи (не пересланный, не через бота),
-в течение 90 секунд, иначе ставка возвращается.
+в течение 60 секунд, иначе ставка возвращается. Слоты без паузы и лимитов, у бросков не больше 6 в минуту.
 Ставка списывается сразу, одним запросом, до броска. Лимиты: от 100 до 1 000 000, пауза 10 секунд,
 не больше 6 ставок в минуту на человека. В среднем игрок получает назад около 85% ставок."""
 
@@ -40,19 +40,25 @@ def parse_amount(text: str) -> int | None:
         return None
 
 
-async def check_and_take(user_id: int, name: str, amount: int) -> str:
-    """'' если ставка принята и списана, иначе причина для служебного ответа."""
+async def check_and_take(user_id: int, name: str, amount: int, limits: bool = True) -> str:
+    """'' если ставка принята и списана, иначе причина для служебного ответа.
+    limits=False (слоты): без паузы и лимита в минуту, только сумма и деньги."""
     if amount < BET_MIN or amount > BET_MAX:
         return f"Ставка от {catalog.num(BET_MIN)} до {catalog.money(BET_MAX)}"
     now = time.time()
     w = await store.wallet(user_id, name)
+    if not limits:
+        if not await store.spend(user_id, amount):
+            return (f"💸 Не хватает на ставку\nУ тебя: {catalog.money(w['coins'])}, ставка {catalog.money(amount)}\n"
+                    "Заработать: /work, /bonus")
+        return ""
     if now - w["last_bet"] < PAUSE:
         return f"⏳ Следующая ставка через {int(PAUSE - (now - w['last_bet'])) + 1} сек"
     q = _recent.setdefault(user_id, deque())
     while q and now - q[0] > 60:
         q.popleft()
     if len(q) >= PER_MINUTE:
-        return "⏳ Не больше 6 ставок в минуту, передохни"
+        return "⏳ Не больше 6 бросков в минуту, передохни"
     if w["coins"] < amount:
         return (f"💸 Не хватает на ставку\nУ тебя: {catalog.money(w['coins'])}, ставка {catalog.money(amount)}\n"
                 "Заработать: /work, /bonus")
@@ -95,15 +101,14 @@ def payout(game: str, value: int) -> tuple[float, str]:
 
 # ставки, где кидает сам человек (всё, кроме слотов): (чат, человек) → (игра, сумма, когда)
 PENDING: dict[tuple[int, int], tuple[str, int, float]] = {}
-IN_FLIGHT: dict[int, int] = {}   # чат → сколько слотов крутится прямо сейчас
-CHAT_MAX = 10                    # не больше 10 игр в чате одновременно
+CHAT_MAX = 10                    # не больше 10 бросков в ожидании в чате одновременно (слоты без лимита)
 
 
 def chat_busy(chat_id: int) -> bool:
     now = time.time()
     waiting = sum(1 for (c, _), (_, _, ts) in PENDING.items() if c == chat_id and now - ts <= THROW_TTL)
-    return waiting + IN_FLIGHT.get(chat_id, 0) >= CHAT_MAX
-THROW_TTL = 90   # столько ждём бросок, потом ставку возвращаем
+    return waiting >= CHAT_MAX
+THROW_TTL = 60   # столько ждём бросок, потом ставку возвращаем
 
 
 def wait_throw(chat_id: int, user_id: int, game: str, amount: int) -> None:
@@ -125,7 +130,7 @@ def has_throw(chat_id: int, user_id: int) -> bool:
 
 
 async def refund_expired() -> list[tuple[int, int, int]]:
-    """Не кинул за 90 секунд: возвращаем ставку. [(чат, человек, сумма)]."""
+    """Не кинул за 60 секунд: возвращаем ставку. [(чат, человек, сумма)]."""
     out = []
     for (chat_id, user_id), (_game, amount, ts) in list(PENDING.items()):
         if time.time() - ts > THROW_TTL:

@@ -1,7 +1,8 @@
 """Ставки в чате командами: /slot 1000 (слот 1000), /cube (кубик), /darts (дартс), /bowl (боулинг),
 /ball (баскет), /goal (футбол). Сумма от 100 до 1 000 000, можно «5к», «1млн». Без суммы: правила игры.
 Слоты бот крутит сам. В остальных кидает сам человек: бот присылает нужный кубик (жмёшь и «Отправить»),
-считается один свежий бросок этого человека за 90 секунд, иначе ставка возвращается. На 777 Бакси
+считается один свежий бросок этого человека за 60 секунд, иначе ставка возвращается. Бакси комментирует
+игры фразой от ИИ так же часто, как влезает в разговор в чате (на 777 всегда). На 777 Бакси
 комментирует (ИИ). Служебные ответы (не хватает, пауза, лимит) сами удаляются через 30 секунд.
 Выключается в настройках чата: Фишки → Ставки. Логика: bot/economy/bets.py."""
 
@@ -69,9 +70,9 @@ async def on_bet(message: Message, bot: Bot, bet: tuple[str, str], chat_row) -> 
     name = name_of(user)
     if game != "slot" and bets.has_throw(chat_id, user.id):
         return await temp(bot, chat_id, "🎲 Сначала кинь по прошлой ставке", message)
-    if bets.chat_busy(chat_id):
+    if game != "slot" and bets.chat_busy(chat_id):
         return await temp(bot, chat_id, f"⏳ В чате уже {bets.CHAT_MAX} игр, подожди, пока кто-нибудь доиграет", message)
-    why = await bets.check_and_take(user.id, name, amount)
+    why = await bets.check_and_take(user.id, name, amount, limits=game != "slot")   # слоты без ограничений
     if why:
         return await temp(bot, chat_id, why, message)
     if game != "slot":   # кидает сам человек: бот даёт нужный кубик, чтобы не искать
@@ -82,19 +83,15 @@ async def on_bet(message: Message, bot: Bot, bet: tuple[str, str], chat_row) -> 
         except Exception:
             pass
         return
-    bets.IN_FLIGHT[chat_id] = bets.IN_FLIGHT.get(chat_id, 0) + 1
     try:
-        try:
-            dice = await bot.send_dice(chat_id, emoji=emoji, reply_parameters=reply_params(message))
-        except Exception as exc:   # не удалось кинуть: возвращаем ставку
-            from bot.economy import store
-            await store.add_coins(user.id, amount)
-            log.info("Кубик не кинулся в %s: %s", chat_id, exc)
-            return
-        await asyncio.sleep(WAIT[game])
-        await _result(bot, chat_id, user.id, name, game, amount, dice.dice.value, dice)
-    finally:
-        bets.IN_FLIGHT[chat_id] = max(0, bets.IN_FLIGHT.get(chat_id, 1) - 1)
+        dice = await bot.send_dice(chat_id, emoji=emoji, reply_parameters=reply_params(message))
+    except Exception as exc:   # не удалось кинуть: возвращаем ставку
+        from bot.economy import store
+        await store.add_coins(user.id, amount)
+        log.info("Кубик не кинулся в %s: %s", chat_id, exc)
+        return
+    await asyncio.sleep(WAIT[game])
+    await _result(bot, chat_id, user.id, name, game, amount, dice.dice.value, dice)
 
 
 async def _result(bot: Bot, chat_id: int, user_id: int, name: str, game: str, amount: int, value: int,
@@ -110,15 +107,37 @@ async def _result(bot: Bot, chat_id: int, user_id: int, name: str, game: str, am
     else:
         text = f"😔 {who}: {esc(what)}, −{catalog.money(amount)}"
     await say(bot, chat_id, text, reply_to=reply_to)
-    if mult >= 25:
-        try:
-            from bot import prompts
-            from bot.handlers.economy.life import _ai_line
-            line = await _ai_line(chat_id, prompts.jackpot_task(name, catalog.num(win)))
-            if line:
-                await say(bot, chat_id, f"💬 {esc(line)}")
-        except Exception:
-            pass
+    await _comment(bot, chat_id, name, game, amount, win, mult)
+
+
+async def _comment(bot: Bot, chat_id: int, name: str, game: str, amount: int, win: int, mult: float) -> None:
+    """Бакси комментирует игру фразой от ИИ: на 777 всегда, иначе так же часто, как сам влезает в разговор
+    в этом чате (частота из настроек чата), и не в тихие часы и не во время «помолчи»."""
+    import random
+    import time as _t
+    from datetime import datetime
+
+    from bot import config, db, presets, prompts
+    from bot.handlers.economy.life import _ai_line
+    from bot.services import plans
+    chat = await db.get_chat(chat_id)
+    if not chat:
+        return
+    if mult < 25:
+        chance, _ = plans.effective(chat)
+        hour = datetime.now(config.TZ).hour
+        if (random.random() >= chance or chat["quiet_until"] > _t.time()
+                or presets.in_quiet(hour, chat["quiet_from"], chat["quiet_to"])):
+            return
+    title = bets.GAMES[game][1].lower()
+    outcome = ("сорвал джекпот 777" if mult >= 25 else f"выиграл {catalog.num(win - amount)}" if mult > 1
+               else "отбил ставку" if mult == 1 else f"проиграл {catalog.num(amount)}")
+    try:
+        line = await _ai_line(chat_id, prompts.bet_task(name, title, outcome))
+        if line:
+            await say(bot, chat_id, f"💬 {esc(line)}")
+    except Exception:
+        pass
 
 
 # ---------- бросок самого человека по его ставке ----------
