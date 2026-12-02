@@ -41,6 +41,9 @@ async def profile_screen(user: User) -> tuple[str, object]:
             [("💡 Как заработать", "pf:earn")],
             [("📜 Правила", "sc:terms"), ("🤖 О боте", "pf:about")],
             [("🧪 Тесты (видишь только ты)", "eca:menu")] if user.id in config.OWNER_IDS else []]
+    if user.id in config.OWNER_IDS:   # из тестов «назад» вернёт в профиль, а не в деньги админки
+        from bot.handlers.admin.common import came_from
+        came_from(user.id, BACK, "eca")
     return text, kb(rows)
 
 

@@ -6,7 +6,7 @@ from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 
 from bot import db
-from bot.handlers.admin.common import BACK_MENU, kb, show
+from bot.handlers.admin.common import BACK_MENU, back_for, kb, show
 from bot.handlers.admin.states import PhraseAdd
 from bot.phrases_seed import CATS
 from bot.textutil import esc, short
@@ -33,7 +33,8 @@ async def _menu(target) -> None:
             for i in range(0, len(items), 2)]
     rows.append([(f"🖼 Стикеры · {n.get('sticker', 0)}", "ph:v:sticker:0"), (f"🎞 Гифки · {n.get('gif', 0)}", "ph:v:gif:0")])
     rows.append([("➕ Добавить стикеры и гифки", "ph:add:media")])
-    await show(target, text, kb(rows + [[BACK_MENU]]))
+    back = back_for(target.from_user.id, "ph", BACK_MENU)
+    await show(target, text, kb(rows + [[back] if back == BACK_MENU else [back, BACK_MENU]]))
 
 
 @router.callback_query(F.data == "ph:menu")

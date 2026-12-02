@@ -8,7 +8,7 @@ from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, Message
 
 from bot import config, db
-from bot.handlers.admin.common import BACK_MENU, kb, show
+from bot.handlers.admin.common import BACK_MENU, back_for, came_from, kb, show
 from bot.services import emoji
 from bot.textutil import esc
 
@@ -45,6 +45,7 @@ async def cb_menu(cb: CallbackQuery, state: FSMContext) -> None:
             f"📊 Итоги дня в чатах: <b>{'выключены везде' if await db.kv_get('results_off') == '1' else 'как в настройках чата'}</b>\n\n"
             "<i>Строки в .env меняются на сервере: nano /opt/linkhub/.env, потом systemctl restart linkhub</i>")
     res_off = await db.kv_get("results_off") == "1"
+    came_from(cb.from_user.id, ("⬅️ Настройки", "cfg:menu"), "cap")
     await show(cb, text, kb([[("💾 Бэкап", "cfg:bk", "primary"), ("🎨 Оформление", "sec:look")],
                              [("🎁 Пробный", "cfg:pl"), ("🎚 Активность", "cfg:cap")],
                              [("📊 Итоги: " + ("выкл" if res_off else "вкл"), "cfg:res"), ("🩺 Сервер", "cfg:hl")],
@@ -450,6 +451,7 @@ CAP_AI = [30, 50, 70, 100]
 async def _caps(cb: CallbackQuery) -> None:
     from bot.services import plans
     st = plans.SETTINGS
+    uid = cb.from_user.id
     await show(cb, "🎚 <b>Активность для всех чатов</b>\n\n"
                    f"📈 <b>Потолок частоты: {st['max_chance']}%</b>\n"
                    "<i>Как часто бот сам встревает в разговор, из всех сообщений. Админы чатов выбирают у себя "
@@ -464,7 +466,7 @@ async def _caps(cb: CallbackQuery) -> None:
                    [(("✓ " if st["max_chance"] == v else "") + f"{v}%", f"cfg:cap:max_chance:{v}") for v in CAP_CHANCE[4:]],
                    [("Потолок доли ИИ:", "noop")],
                    [(("✓ " if st["max_ai_share"] == v else "") + f"{v}%", f"cfg:cap:max_ai_share:{v}") for v in CAP_AI],
-                   [("⬅️ Настройки", "cfg:menu"), BACK_MENU]]))
+                   [back_for(uid, "cap", ("⬅️ Настройки", "cfg:menu")), BACK_MENU]]))
 
 
 @router.callback_query(F.data == "cfg:cap")

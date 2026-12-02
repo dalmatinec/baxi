@@ -10,7 +10,7 @@ from aiogram.types import CallbackQuery, Message
 
 from bot import db
 from bot.economy import catalog, store
-from bot.handlers.admin.common import BACK_MENU, kb, show
+from bot.handlers.admin.common import BACK_MENU, back_for, kb, show
 from bot.textutil import esc
 
 router = Router(name="admin-economy")
@@ -36,7 +36,7 @@ async def _menu(target, user_id: int) -> None:
                    [("+1 000 мне", "eca:me:1000"), ("+10 000 мне", "eca:me:10000"), ("+100 000 мне", "eca:me:100000")],
                    [("🔄 Сбросить мой бонус", "eca:bonus"), ("0️⃣ Обнулить мои деньги", "eca:zero")],
                    [("👤 Открыть мой профиль", "pf:home", "primary")],
-                   [("⬅️ Деньги", "sec:money"), BACK_MENU]]))
+                   [back_for(user_id, "eca", ("⬅️ Деньги", "sec:money")), BACK_MENU]]))
 
 
 @router.callback_query(F.data == "eca:menu")

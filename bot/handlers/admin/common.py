@@ -29,6 +29,18 @@ def kb(rows: list[list[tuple]]) -> InlineKeyboardMarkup:
 
 BACK_MENU = ("🏠 Главная", "menu")
 
+# «Назад» туда, откуда пришёл: экраны, которые открываются из разных меню, помнят, из какого их открыли
+_CAME_FROM: dict[int, dict[str, tuple[str, str]]] = {}
+
+
+def came_from(user_id: int, back: tuple[str, str], *screens: str) -> None:
+    """Меню, где есть кнопки на общие экраны, записывает себя как «назад» для этих экранов."""
+    _CAME_FROM.setdefault(user_id, {}).update({s: back for s in screens})
+
+
+def back_for(user_id: int, screen: str, default: tuple[str, str]) -> tuple[str, str]:
+    return _CAME_FROM.get(user_id, {}).get(screen, default)
+
 
 async def show(target: Message | CallbackQuery, text: str, markup: InlineKeyboardMarkup | None = None) -> None:
     """Callback: правим текущее сообщение. Не получается (это стикер, фото): шлём новое."""
@@ -173,6 +185,10 @@ async def cb_section(cb: CallbackQuery, state: FSMContext) -> None:
     await state.clear()
     key = cb.data[4:]
     text, rows = SECTIONS.get(key, SECTIONS["ads"])
+    if key == "look":
+        came_from(cb.from_user.id, ("⬅️ Оформление", "sec:look"), "ph")
+    if key == "money":
+        came_from(cb.from_user.id, ("⬅️ Деньги", "sec:money"), "eca")
     if key == "money":
         text = await money_text()
     await show(cb, text, kb(rows + [[BACK_MENU]]))
@@ -181,6 +197,7 @@ async def cb_section(cb: CallbackQuery, state: FSMContext) -> None:
 @router.message(Command("admin"))
 async def cmd_admin(message: Message, state: FSMContext) -> None:
     await state.clear()
+    came_from(message.from_user.id, BACK_MENU, "spend", "ph")
     await show(message, await menu_text(), await menu_kb())
 
 
@@ -193,6 +210,7 @@ async def cmd_cancel(message: Message, state: FSMContext) -> None:
 @router.callback_query(lambda c: c.data == "menu")
 async def cb_menu(cb: CallbackQuery, state: FSMContext) -> None:
     await state.clear()
+    came_from(cb.from_user.id, BACK_MENU, "spend", "ph")
     await show(cb, await menu_text(), await menu_kb())
 
 
@@ -285,10 +303,14 @@ async def cb_spend(cb: CallbackQuery) -> None:
             "<b>Изменить лимит в сутки:</b>")
     steps = [0.1, 0.15, 0.2, 0.3, 0.5, 1]
     row = [((f"✓ ${v:g}" if abs(v - config.DAILY_LIMIT_USD) < 1e-9 else f"${v:g}"), f"lim:{v}") for v in steps]
+    uid = cb.from_user.id
+    back = back_for(uid, "spend", BACK_MENU)
+    came_from(uid, ("⬅️ Расход", "spend"), "vspend", "cap")
     await show(cb, text, kb([[("⏰ По часам", "spend:hour"), ("💬 По чатам", "spend:chat_id"), ("🧩 На что", "spend:kind")],
                              [("🎙 Голос: расход", "vspend:1"), ("🧠 ИИ и голос", "aiv:menu")],
                              [("🎚 Частота и доля ИИ для всех чатов", "cfg:cap")],
-                             row[:3], row[3:], [("✏️ Своя сумма", "lim:own")], [BACK_MENU]]))
+                             row[:3], row[3:], [("✏️ Своя сумма", "lim:own")],
+                             [back] if back == BACK_MENU else [back, BACK_MENU]]))
 
 
 
@@ -339,7 +361,7 @@ async def cb_voice_spend(cb: CallbackQuery) -> None:
               "Точная сумма и остаток гранта: консоль Yandex Cloud → Биллинг. Включить голос в чате: "
               "Чаты → чат → 🎙 Голос.")
     await show(cb, text, kb([[("Сегодня", "vspend:1"), ("30 дней", "vspend:30")],
-                             [("⬅️ Расход", "spend"), BACK_MENU]]))
+                             [back_for(cb.from_user.id, "vspend", ("⬅️ Расход", "spend")), BACK_MENU]]))
 
 
 # ---------- 🧪 проверки: ИИ, озвучка, распознавание ----------
@@ -356,6 +378,7 @@ async def cb_ai_voice(cb: CallbackQuery, state: FSMContext) -> None:
     """🧠 ИИ и голос: проверить, что нейросеть и голос работают, выбрать голос Бакси. Расход отдельно."""
     from bot.services import voice
     await state.clear()
+    came_from(cb.from_user.id, ("⬅️ ИИ и голос", "aiv:menu"), "spend", "vspend", "cap")
     cur = await voice.settings()
     ai_line = (f"✅ работает, модель <code>{esc(config.AI_MODEL)}</code>" if config.IS_MAIN else "✅ работает") \
         if ai.enabled() else "❌ нет ключа AI_API_KEY в .env"
