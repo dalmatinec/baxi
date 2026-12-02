@@ -94,6 +94,8 @@ async def profile_values(user: User, chat_id: int = 0) -> dict:
     if not (perks and perks["look_forever"]):
         tips.append("💡 Ник обычный: сделай свой с премиум-эмодзи в 🎨 Оформление")
     vals["подсказки"] = "\n".join(tips)
+    from bot.economy import work
+    vals["работа"] = await work.status(user.id)
     if chat_id:
         r = await store.chat_rank(chat_id, user.id, name)
         place, total = await store.chat_rank_place(chat_id, user.id)

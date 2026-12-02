@@ -8,7 +8,7 @@
 
 from aiogram import Router
 
-from bot.handlers.economy import chat, life, profile
+from bot.handlers.economy import chat, life, profile, work
 
 router = Router(name="economy")
-router.include_routers(life.router, chat.router, profile.router)
+router.include_routers(life.router, work.router, chat.router, profile.router)
