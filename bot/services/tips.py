@@ -91,7 +91,7 @@ async def tick(bot: Bot) -> None:
             continue
         if now - talk.LAST_HUMAN.get(chat["chat_id"], 0) > ACTIVE:
             continue
-        if presets.in_quiet(hour, chat["quiet_from"], chat["quiet_to"]):
+        if presets.in_quiet(hour, chat["quiet_from"], chat["quiet_to"]) or chat["quiet_until"] > now:
             continue
         key = f"tips_sent_{chat['chat_id']}"
         sent_day, sent = (await db.kv_get(key, ":0")).split(":")

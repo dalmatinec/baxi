@@ -61,7 +61,8 @@ async def on_message(message: Message, bot: Bot, chat_row=None, user_row=None) -
     from bot.services import plans
     chance, ai_share = plans.effective(chat_row)   # потолки владельца: админ чата выше не поставит
     if not addressed and chat_row["quiet_until"] > now:
-        chance *= presets.QUIET_FACTOR  # «помолчи»: сам влезает в 10 раз реже, на обращения отвечает как обычно
+        await reactions.maybe(bot, chat_row, message)   # «помолчи»: сам не пишет совсем, только иногда реакция,
+        return                                          # на обращения по имени отвечает как обычно
     creator_hit = False
     if not addressed and config.CREATOR_IDS:
         if user_row["user_id"] in config.CREATOR_IDS:
