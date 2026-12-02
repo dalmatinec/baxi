@@ -237,7 +237,8 @@ async def ai_answer(bot: Bot, chat, message: Message, author: str, text: str, ju
     me_id = (await bot.me()).id if rt else 0
     quoted = (rt.text or rt.caption or "") if rt and rt.from_user and rt.from_user.id == me_id else ""
     from bot.services import voice
-    as_voice = voice.plan_voice(chat, bool(message.voice))   # голосом: нейросеть сразу пишет текст для речи
+    asked = voice.asks_voice(text or "")   # «скажи голосом», «кинь гс», «запиши голосовое»
+    as_voice = voice.plan_voice(chat, bool(message.voice) or asked)   # голосом: нейросеть сразу пишет текст для речи
     split = not as_voice and random.random() < LIVE_SHARE and not prompts.is_greeting(text or "")
     voice_hint = (prompts.VOICE_HINT_ELEVEN if await voice.engine() == "eleven" else prompts.VOICE_HINT) if as_voice \
         else ""
