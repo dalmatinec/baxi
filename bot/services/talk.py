@@ -197,10 +197,41 @@ async def _ask(chat, make_task, incoming: str | None = None) -> str | None:
     return text or None
 
 
+# Пауза перед ответом (/admin → 🧠 ИИ и голос → ⏳ Пауза): «auto» как человек, 4-7 секунд от прихода сообщения
+# вместе со временем, пока думала нейросеть; «1-5» и т.п.: ответ готов, ещё случайно от 1 до 5 секунд «печатает…».
+DELAY_STEPS = ("auto", "0-0", "1-3", "1-5", "2-5", "3-7")
+_delay_cache: tuple[float, str] = (0.0, "auto")
+
+
+async def delay_mode() -> str:
+    global _delay_cache
+    if time.time() - _delay_cache[0] > 30:
+        mode = await db.kv_get("reply_delay", "auto") or "auto"
+        _delay_cache = (time.time(), mode if mode in DELAY_STEPS else "auto")
+    return _delay_cache[1]
+
+
+async def set_delay_mode(mode: str) -> None:
+    global _delay_cache
+    if mode in DELAY_STEPS:
+        await db.kv_set("reply_delay", mode)
+        _delay_cache = (time.time(), mode)
+
+
+async def pause_left(text: str, since: float | None) -> float:
+    """Сколько ещё ждать перед отправкой готового ответа."""
+    mode = await delay_mode()
+    if mode == "auto":
+        return brain.typing_delay(text) - (time.time() - since if since else 0)
+    lo, _, hi = mode.partition("-")
+    return random.uniform(float(lo), float(hi))
+
+
 async def typing(bot: Bot, chat_id: int, text: str, since: float | None = None) -> None:
     """Пауза как у человека: «прочитал» и «печатает…». since: когда пришло сообщение, на которое отвечаем;
-    время, пока думала нейросеть, уже прошло и вычитается. Значок «печатает» держится 5 секунд, обновляем."""
-    left = brain.typing_delay(text) - (time.time() - since if since else 0)
+    время, пока думала нейросеть, уже прошло и вычитается. Значок «печатает» держится 5 секунд, обновляем.
+    Режим паузы задаёт владелец (pause_left)."""
+    left = await pause_left(text, since)
     while left > 0:
         try:
             await bot.send_chat_action(chat_id, ChatAction.TYPING)
@@ -281,7 +312,7 @@ async def send_voice(bot: Bot, chat, text: str, message: Message, author: str, g
     audio = await voice.synth(text, chat_id)
     if not audio:
         return False
-    left = brain.typing_delay(text) - (time.time() - got)
+    left = await pause_left(text, got)
     while left > 0:   # как человек: «записывает голосовое…»
         try:
             await bot.send_chat_action(chat_id, ChatAction.RECORD_VOICE)

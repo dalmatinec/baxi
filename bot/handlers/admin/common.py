@@ -400,11 +400,38 @@ async def cb_ai_voice(cb: CallbackQuery, state: FSMContext) -> None:
                kb([[(f"🎙 Озвучка: {'ElevenLabs' if eng == 'eleven' else 'Яндекс'}", "ev:eng"),
                     ("🎛 Голоса ElevenLabs", "ev:list")],
                    [("🧪 Проверить ИИ", "chk:ai"), ("🎛 Голоса Яндекса", "chk:pick")],
-                   [("🗣 Произношение и ударения", "say:list")],
+                   [("🗣 Произношение и ударения", "say:list"), (f"⏳ Пауза: {await _delay_label()}", "dl:menu")],
                    [("🗣 Озвучить фразу", "chk:tts"), ("👂 Распознать голосовое", "chk:stt")],
                    [("🤖 Расход ИИ", "spend"), ("🎙 Расход голоса", "vspend:1")],
                    [("🎚 Частота и доля ИИ для всех чатов", "cfg:cap")],
                    [BACK_MENU]]))
+
+
+async def _delay_label() -> str:
+    from bot.services import talk
+    mode = await talk.delay_mode()
+    return {"auto": "как человек", "0-0": "нет"}.get(mode, f"{mode} сек")
+
+
+@router.callback_query(lambda c: c.data == "dl:menu" or (c.data or "").startswith("dl:s:"))
+async def cb_delay(cb: CallbackQuery) -> None:
+    """⏳ Пауза перед ответом Бакси во всех чатах."""
+    from bot.services import talk
+    if cb.data.startswith("dl:s:"):
+        await talk.set_delay_mode(cb.data[5:])
+    await cb.answer()
+    mode = await talk.delay_mode()
+    names = {"auto": "🧍 Как человек", "0-0": "⚡ Сразу"}
+    opts = [(("✅ " if mode == m else "") + names.get(m, f"⏳ {m} сек"), f"dl:s:{m}") for m in talk.DELAY_STEPS]
+    await show(cb, "⏳ <b>Пауза перед ответом</b>\n\n"
+                   "Сколько Бакси ждёт, прежде чем отправить ответ. В это время в чате видно, что он печатает "
+                   "или записывает голосовое. Действует во всех чатах.\n\n"
+                   "🧍 Как человек: от 4 до 7 секунд с момента сообщения, по длине ответа. Если нейросеть думала "
+                   "долго, ответ уходит сразу, как готов.\n"
+                   "⏳ 1-5 сек и другие: ответ готов, и ещё случайно столько секунд пауза, каждый раз по-разному.\n"
+                   "⚡ Сразу: без паузы.\n\n"
+                   f"Сейчас: <b>{await _delay_label()}</b>",
+               kb([opts[i:i + 2] for i in range(0, len(opts), 2)] + [[("⬅️ ИИ и голос", "aiv:menu"), BACK_MENU]]))
 
 
 @router.callback_query(lambda c: c.data == "chk:ai")

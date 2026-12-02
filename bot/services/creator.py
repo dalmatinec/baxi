@@ -248,15 +248,17 @@ async def guard(bot: Bot, chat, message: Message, user_row, text: str) -> bool:
     if insult:
         _offenders[key] = time.time()
     from bot.services import talk
-    got = time.time()
     try:
         reply = await strike(chat, author, text)
         if not reply:
             return angry or insult
         _last_hit[key] = time.time()
         log.info("Чат %s: защищаю создателя от %s", message.chat.id, user_id)
-        await pause(bot, message.chat.id)
-        await talk.send_parts(bot, chat, [reply], message, author, got - 60)   # пауза уже была, ещё одной не надо
+        await pause(bot, message.chat.id)   # своя пауза защиты, общая пауза ответов тут не добавляется
+        from bot.services.out import say
+        from bot.textutil import esc
+        sent = await say(bot, message.chat.id, esc(reply), reply_to=message)
+        await talk.remember_self(bot, chat, sent, reply, author)
     except Exception:
         log.exception("Защита создателя в чате %s", message.chat.id)
     return True
