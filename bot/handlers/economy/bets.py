@@ -1,6 +1,7 @@
 """Ставки в чате командами: /slot 1000 (слот 1000), /cube (кубик), /darts (дартс), /bowl (боулинг),
 /ball (баскет), /goal (футбол). Сумма от 100 до 1 000 000, можно «5к», «1млн». Без суммы: правила игры.
-Кубик кидает сам бот ответом на ставку, результат через пару секунд после анимации. На 777 Бакси
+Слоты бот крутит сам. В остальных кидает сам человек: бот присылает нужный кубик (жмёшь и «Отправить»),
+считается один свежий бросок этого человека за 90 секунд, иначе ставка возвращается. На 777 Бакси
 комментирует (ИИ). Служебные ответы (не хватает, пауза, лимит) сами удаляются через 30 секунд.
 Выключается в настройках чата: Фишки → Ставки. Логика: bot/economy/bets.py."""
 
@@ -66,9 +67,20 @@ async def on_bet(message: Message, bot: Bot, bet: tuple[str, str], chat_row) -> 
     if amount is None:
         return await temp(bot, chat_id, f"Напиши сумму числом: /{game} 1000", message)
     name = name_of(user)
+    if game != "slot" and bets.has_throw(chat_id, user.id):
+        return await temp(bot, chat_id, "🎲 Сначала кинь по прошлой ставке", message)
     why = await bets.check_and_take(user.id, name, amount)
     if why:
         return await temp(bot, chat_id, why, message)
+    if game != "slot":   # кидает сам человек: бот даёт нужный кубик, чтобы не искать
+        bets.wait_throw(chat_id, user.id, game, amount)
+        await say(bot, chat_id, f"{emoji} Ставка <b>{catalog.money(amount)}</b> принята, {mention(user.id, name)}!\n"
+                                f"Жми на {emoji} ниже и «Отправить». Жду 90 секунд, потом верну ставку", reply_to=message)
+        try:
+            await bot.send_dice(chat_id, emoji=emoji)
+        except Exception:
+            pass
+        return
     try:
         dice = await bot.send_dice(chat_id, emoji=emoji, reply_parameters=reply_params(message))
     except Exception as exc:   # не удалось кинуть: возвращаем ставку
@@ -77,8 +89,13 @@ async def on_bet(message: Message, bot: Bot, bet: tuple[str, str], chat_row) -> 
         log.info("Кубик не кинулся в %s: %s", chat_id, exc)
         return
     await asyncio.sleep(WAIT[game])
-    win, what, mult = await bets.settle(user.id, amount, game, dice.dice.value)
-    who = mention(user.id, name)
+    await _result(bot, chat_id, user.id, name, game, amount, dice.dice.value, dice)
+
+
+async def _result(bot: Bot, chat_id: int, user_id: int, name: str, game: str, amount: int, value: int,
+                  reply_to: Message) -> None:
+    win, what, mult = await bets.settle(user_id, amount, game, value)
+    who = mention(user_id, name)
     if mult >= 25:
         text = f"🎉 {esc(what)}! {who} забирает <b>{catalog.money(win)}</b>"
     elif mult > 1:
@@ -87,7 +104,7 @@ async def on_bet(message: Message, bot: Bot, bet: tuple[str, str], chat_row) -> 
         text = f"😅 {who}: {esc(what)}"
     else:
         text = f"😔 {who}: {esc(what)}, −{catalog.money(amount)}"
-    await say(bot, chat_id, text, reply_to=dice)
+    await say(bot, chat_id, text, reply_to=reply_to)
     if mult >= 25:
         try:
             from bot import prompts
@@ -97,3 +114,21 @@ async def on_bet(message: Message, bot: Bot, bet: tuple[str, str], chat_row) -> 
                 await say(bot, chat_id, f"💬 {esc(line)}")
         except Exception:
             pass
+
+
+# ---------- бросок самого человека по его ставке ----------
+
+async def throw_filter(message: Message) -> dict | bool:
+    """Свежий бросок от самого человека (не пересланный, не через бота), если он ждал бросок этим эмодзи."""
+    if not message.dice or not message.from_user or message.forward_origin or message.via_bot:
+        return False
+    found = bets.take_throw(message.chat.id, message.from_user.id, message.dice.emoji)
+    return {"throw": found} if found else False
+
+
+@router.message(F.chat.type.in_(GROUPS), F.dice, throw_filter)
+async def on_throw(message: Message, bot: Bot, throw: tuple[str, int]) -> None:
+    game, amount = throw
+    await asyncio.sleep(WAIT[game])
+    await _result(bot, message.chat.id, message.from_user.id, name_of(message.from_user), game, amount,
+                  message.dice.value, message)

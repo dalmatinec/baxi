@@ -1,6 +1,8 @@
 """Ставки на игры Telegram без самого Telegram: проверки, списание, расчёт выигрыша по выпавшему значению.
 
-Кубик кидает сам бот (send_dice), поэтому подделать бросок нельзя: пересланные и чужие броски вообще не участвуют.
+Слоты крутит сам бот. В остальных играх кидает сам человек: после ставки бот присылает нужный кубик, человек жмёт
+на него и «Отправить». Считается только свежий бросок этого человека тем же эмодзи (не пересланный, не через бота),
+в течение 90 секунд, иначе ставка возвращается.
 Ставка списывается сразу, одним запросом, до броска. Лимиты: от 100 до 1 000 000, пауза 10 секунд,
 не больше 6 ставок в минуту на человека. В среднем игрок получает назад около 85% ставок."""
 
@@ -89,6 +91,40 @@ def payout(game: str, value: int) -> tuple[float, str]:
     if game == "goal":
         return (1.5 if value >= 3 else 0), ("гол" if value >= 3 else "мимо")
     return 0, str(value)
+
+
+# ставки, где кидает сам человек (всё, кроме слотов): (чат, человек) → (игра, сумма, когда)
+PENDING: dict[tuple[int, int], tuple[str, int, float]] = {}
+THROW_TTL = 90   # столько ждём бросок, потом ставку возвращаем
+
+
+def wait_throw(chat_id: int, user_id: int, game: str, amount: int) -> None:
+    PENDING[(chat_id, user_id)] = (game, amount, time.time())
+
+
+def take_throw(chat_id: int, user_id: int, emoji: str) -> tuple[str, int] | None:
+    """Бросок человека: если он ждал этот бросок, отдаём (игра, сумма) и снимаем ожидание."""
+    item = PENDING.get((chat_id, user_id))
+    if not item or GAMES[item[0]][0] != emoji or time.time() - item[2] > THROW_TTL:
+        return None
+    PENDING.pop((chat_id, user_id), None)
+    return item[0], item[1]
+
+
+def has_throw(chat_id: int, user_id: int) -> bool:
+    item = PENDING.get((chat_id, user_id))
+    return bool(item and time.time() - item[2] <= THROW_TTL)
+
+
+async def refund_expired() -> list[tuple[int, int, int]]:
+    """Не кинул за 90 секунд: возвращаем ставку. [(чат, человек, сумма)]."""
+    out = []
+    for (chat_id, user_id), (_game, amount, ts) in list(PENDING.items()):
+        if time.time() - ts > THROW_TTL:
+            PENDING.pop((chat_id, user_id), None)
+            await store.add_coins(user_id, amount)
+            out.append((chat_id, user_id, amount))
+    return out
 
 
 async def settle(user_id: int, amount: int, game: str, value: int) -> tuple[int, str, float]:
