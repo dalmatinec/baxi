@@ -106,6 +106,8 @@ async def _result(bot: Bot, chat_id: int, user_id: int, name: str, game: str, am
         text = f"😅 {who}: {esc(what)}"
     else:
         text = f"😔 {who}: {esc(what)}, −{catalog.money(amount)}"
+    from bot.economy import store
+    text += f"\n👛 Баланс: <b>{catalog.money((await store.wallet(user_id))['coins'])}</b>"
     await say(bot, chat_id, text, reply_to=reply_to)
     await _comment(bot, chat_id, name, game, amount, win, mult)
 
