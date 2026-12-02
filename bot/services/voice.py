@@ -187,13 +187,37 @@ async def save_settings(voice: str, role: str, speed: str) -> None:
 _counter: dict[int, int] = {}   # чат → сколько ответов текстом с последнего голосового
 
 
-def want_voice(chat, incoming_voice: bool, text: str) -> bool:
-    """Отвечать ли голосом: включено владельцем, админ чата не выключил (раз в N ответов, 0: выкл),
-    ответ короткий. На голосовое человека всегда голосом, сам раз в N ответов."""
+def plan_voice(chat, incoming_voice: bool) -> bool:
+    """Решаем ДО запроса к нейросети, будет ли ответ голосом: тогда нейросеть сразу пишет текст для речи
+    (ударения, без сокращений и эмодзи). Включено владельцем, админ чата не выключил; на голосовое человека
+    всегда голосом, сам раз в N ответов."""
     every = chat["voice_every"] if chat and "voice_every" in chat.keys() else 10
     if not enabled(chat) or not every:
         return False
-    if not speakable(text) or len(speakable(text)) > config.VOICE_MAX_CHARS:
+    cid = chat["chat_id"]
+    _counter[cid] = _counter.get(cid, 0) + 1
+    if incoming_voice or _counter[cid] >= every:
+        _counter[cid] = 0
+        return True
+    return False
+
+
+def fits(text: str) -> bool:
+    """Ответ не длиннее одной единицы озвучки (иначе текстом)."""
+    return bool(speakable(text)) and len(speakable(text)) <= config.VOICE_MAX_CHARS
+
+
+def unmark(text: str) -> str:
+    """Текст без ударений «+»: для чата и памяти бота."""
+    return re.sub(r"\+(?=[аеёиоуыэюяАЕЁИОУЫЭЮЯ])", "", text or "")
+
+
+def want_voice(chat, incoming_voice: bool, text: str) -> bool:
+    """Совместимость: решение после ответа (раз в N ответов, ответ короткий)."""
+    every = chat["voice_every"] if chat and "voice_every" in chat.keys() else 10
+    if not enabled(chat) or not every:
+        return False
+    if not fits(text):
         return False
     cid = chat["chat_id"]
     _counter[cid] = _counter.get(cid, 0) + 1

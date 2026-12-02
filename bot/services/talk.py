@@ -180,7 +180,7 @@ async def _ask(chat, make_task, incoming: str | None = None) -> str | None:
             return None
         text = prompts.clean_reply(answer, chat["bot_name"])
         text = prompts.strip_names(prompts.drop_hello(text, incoming), names, said)
-        if few_commas(chat["chat_id"]):
+        if few_commas(chat["chat_id"]) and prompts.VOICE_HINT not in task:   # в голосе запятые это паузы
             text = prompts.drop_commas(text)
         repeat = not greeting and prompts.is_repeat(text, said + _fresh_texts(chat["chat_id"]))
         echo = prompts.echo_words(incoming, text)
@@ -236,8 +236,10 @@ async def ai_answer(bot: Bot, chat, message: Message, author: str, text: str, ju
     rt = message.reply_to_message
     me_id = (await bot.me()).id if rt else 0
     quoted = (rt.text or rt.caption or "") if rt and rt.from_user and rt.from_user.id == me_id else ""
-    split = random.random() < LIVE_SHARE and not prompts.is_greeting(text or "")
-    tail = ("\n" + prompts.SPLIT_HINT) if split else ""
+    from bot.services import voice
+    as_voice = voice.plan_voice(chat, bool(message.voice))   # голосом: нейросеть сразу пишет текст для речи
+    split = not as_voice and random.random() < LIVE_SHARE and not prompts.is_greeting(text or "")
+    tail = ("\n" + prompts.SPLIT_HINT) if split else ("\n" + prompts.VOICE_HINT) if as_voice else ""
     if jump:
         make = lambda history: prompts.jump_task(history, author, text or "[без текста]") + tail  # noqa: E731
     else:
@@ -260,11 +262,11 @@ async def ai_answer(bot: Bot, chat, message: Message, author: str, text: str, ju
             from bot.services import reactions
             await reactions.react(bot, chat, message)
         return
-    parts = prompts.split_parts(reply) or [reply]
-    from bot.services import voice
-    if voice.want_voice(chat, bool(message.voice), " ".join(parts)):
-        if await send_voice(bot, chat, " ".join(parts), message, author, got):
+    if as_voice and voice.fits(reply):
+        if await send_voice(bot, chat, reply, message, author, got):
             return
+    reply = voice.unmark(reply)   # голосом не вышло: текстом, без знаков ударения
+    parts = prompts.split_parts(reply) or [reply]
     await send_parts(bot, chat, parts, message, author, got)
 
 
@@ -291,7 +293,7 @@ async def send_voice(bot: Bot, chat, text: str, message: Message, author: str, g
         await asyncio.sleep(step)
         left -= step
     sent = await bot.send_voice(chat_id, BufferedInputFile(audio, "baxi.ogg"), reply_parameters=_reply(message))
-    await remember_self(bot, chat, sent, text, author)
+    await remember_self(bot, chat, sent, voice.unmark(text), author)
     return True
 
 
