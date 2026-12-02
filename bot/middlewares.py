@@ -42,6 +42,19 @@ def real_reply(message: Message) -> Message | None:
     return rt
 
 
+class CommandResetsState(BaseMiddleware):
+    """Любая команда в личке (/start, /admin, /profile...) сбрасывает недоделанный ввод: если владелец нажал
+    «Написать от бота» или человек «Поставить стикер» и бросил, команда не уйдёт в чат и не застрянет."""
+
+    async def __call__(self, handler, event: Message, data: dict):
+        if event.chat.type == "private" and (event.text or "").startswith("/") \
+                and not (event.text or "").startswith("/cancel"):
+            state = data.get("state")
+            if state is not None and await state.get_state() is not None:
+                await state.clear()
+        return await handler(event, data)
+
+
 class GroupTracker(BaseMiddleware):
     async def __call__(self, handler, event: Message, data: dict):
         if event.chat.type == "private" and event.from_user and not event.from_user.is_bot:

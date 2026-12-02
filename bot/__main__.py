@@ -7,7 +7,7 @@ from aiogram import Bot, Dispatcher
 from aiogram.fsm.storage.memory import MemoryStorage
 
 from bot import ai, config, db, handlers
-from bot.middlewares import GroupTracker
+from bot.middlewares import CommandResetsState, GroupTracker
 from bot.services.out import sanitize_requests
 from bot.services import adorders, ads, daily, emoji, stars
 from bot.services.commands_menu import set_commands
@@ -40,6 +40,7 @@ async def main() -> None:
     bot = Bot(config.BOT_TOKEN)
     bot.session.middleware(sanitize_requests)  # никаких длинных тире и ёлочек ни в одном сообщении
     dp = Dispatcher(storage=MemoryStorage())
+    dp.message.outer_middleware(CommandResetsState())
     dp.message.outer_middleware(GroupTracker())
     dp.include_router(handlers.setup())
 
