@@ -126,6 +126,39 @@ def smooth(text: str) -> str:
     return " ".join(text.split()).strip(" ,")
 
 
+# ---------- произношение: ударения и замены (Яндекс понимает «+» перед ударной гласной) ----------
+# Словарь меняется в админке: 🧠 ИИ и голос → 🗣 Произношение. Пример: «бакси = б+акси», «тг = телеграм».
+# Пауза: sil<[300]> (миллисекунды) можно вписать прямо в замену.
+
+DEFAULT_SAY = {"бакси": "б+акси", "baksi": "б+акси", "тг": "телеграм", "кз": "казахстан", "ок": "окей",
+               "имхо": "по-моему", "спс": "спасибо", "пж": "пожалуйста", "норм": "нормально"}
+_say: dict | None = None
+
+
+async def say_dict() -> dict:
+    global _say
+    if _say is None:
+        raw = await db.kv_get("voice_dict")
+        try:
+            _say = json.loads(raw) if raw else dict(DEFAULT_SAY)
+        except ValueError:
+            _say = dict(DEFAULT_SAY)
+    return _say
+
+
+async def save_say(d: dict) -> None:
+    global _say
+    await db.kv_set("voice_dict", json.dumps(d, ensure_ascii=False))
+    _say = None
+
+
+async def pronounce(text: str) -> str:
+    """Слова из словаря меняем на то, как их надо произнести (целые слова, без учёта регистра)."""
+    for word, spoken in sorted((await say_dict()).items(), key=lambda kv: -len(kv[0])):
+        text = re.sub(rf"(?<![\w+]){re.escape(word)}(?!\w)", spoken, text, flags=re.I)
+    return " ".join(text.split())
+
+
 # голоса, которые можно выбрать в админке (русские мужские, API v3 Казахстан): голос → амплуа
 VOICES = {"anton": ["neutral", "good"], "kirill": ["neutral", "good", "strict"], "alexander": ["neutral", "good"],
           "zahar": ["neutral", "good"], "ermil": ["neutral", "good"], "filipp": [], "madi_ru": []}
@@ -174,7 +207,7 @@ async def synth(text: str, chat_id: int = 0, voice: str = "", role: str | None =
                 speed: str = "") -> bytes | None:
     """Голосовое OGG Opus или None (ключа нет, лимит, сбой: тогда бот пишет текстом).
     voice, role, speed: попробовать другой голос (админка), иначе выбранный голос Бакси."""
-    text = smooth(text)
+    text = await pronounce(smooth(text))
     if not available() or not text:
         return None
     if chat_id and await count_today(chat_id, "tts") >= config.VOICE_DAY_REPLIES:

@@ -365,6 +365,7 @@ async def cb_ai_voice(cb: CallbackQuery, state: FSMContext) -> None:
                    f"🤖 Нейросеть: {ai_line}\n🎙 Голос: {voice_line}\n\n"
                    "Голос включается в каждом чате отдельно: 💬 Чаты → чат → 🎙 Голос.",
                kb([[("🧪 Проверить ИИ", "chk:ai"), ("🎛 Выбрать голос", "chk:pick")],
+                   [("🗣 Произношение и ударения", "say:list")],
                    [("🗣 Озвучить фразу", "chk:tts"), ("👂 Распознать голосовое", "chk:stt")],
                    [("🤖 Расход ИИ", "spend"), ("🎙 Расход голоса", "vspend:1")],
                    [("🎚 Частота и доля ИИ для всех чатов", "cfg:cap")],
@@ -495,6 +496,73 @@ async def on_check_voice(message: Message, state: FSMContext) -> None:
                          "👂 Распознать не вышло ❌ (тишина, длиннее 2 минут или Яндекс не ответил). "
                          "Логи: journalctl -u linkhub -n 50 | grep -i распозн",
                          parse_mode="HTML", reply_markup=kb([CHECK_BACK]))
+
+
+# ---------- 🗣 произношение: словарь «слово = как сказать» ----------
+
+class SayEdit(StatesGroup):
+    pair = State()
+
+
+async def _say_list(target) -> None:
+    from bot.services import voice
+    d = await voice.say_dict()
+    lines = [f"• <code>{esc(w)}</code> → <code>{esc(s)}</code>" for w, s in sorted(d.items())]
+    await show(target, "🗣 <b>Произношение</b>\n\nКак Бакси произносит слова голосом.\n"
+                       "<b>Ударение:</b> <code>+</code> перед ударной гласной: <code>зам+ок</code>\n"
+                       "<b>Пауза:</b> <code>sil&lt;[300]&gt;</code> (300 миллисекунд)\n"
+                       "<b>Замена:</b> сленг и сокращения словами: <code>тг = телеграм</code>\n\n"
+                       + ("\n".join(lines) or "Пусто"),
+               kb([[("➕ Добавить или изменить", "say:add", "success")],
+                   [("🗑 Убрать слово", "say:del"), ("↩️ Как было", "say:reset")],
+                   [("⬅️ ИИ и голос", "aiv:menu"), BACK_MENU]]))
+
+
+@router.callback_query(lambda c: c.data == "say:list")
+async def cb_say_list(cb: CallbackQuery, state: FSMContext) -> None:
+    await state.clear()
+    await _say_list(cb)
+
+
+@router.callback_query(lambda c: c.data in ("say:add", "say:del"))
+async def cb_say_add(cb: CallbackQuery, state: FSMContext) -> None:
+    await state.set_state(SayEdit.pair)
+    await state.update_data(mode=cb.data[4:])
+    hint = ("Пришли строкой: <code>слово = как произносить</code>\nМожно несколько строк сразу, например:\n"
+            "<code>бакси = б+акси\nкруиз = кр+уиз</code>\n\nПотом пришлю пример голосом."
+            if cb.data == "say:add" else "Пришли слово, которое убрать из словаря.")
+    await show(cb, hint, kb([[("Отмена", "say:list")]]))
+
+
+@router.message(SayEdit.pair, F.text)
+async def on_say_pair(message: Message, state: FSMContext) -> None:
+    from aiogram.types import BufferedInputFile
+
+    from bot.services import voice
+    mode = (await state.get_data()).get("mode")
+    d = dict(await voice.say_dict())
+    if mode == "del":
+        d.pop(message.text.strip().lower(), None)
+        await voice.save_say(d)
+        await state.clear()
+        return await _say_list(message)
+    added = []
+    for line in message.text.splitlines():
+        if "=" not in line:
+            continue
+        word, spoken = (x.strip() for x in line.split("=", 1))
+        if word and spoken:
+            d[word.lower()] = spoken
+            added.append(spoken)
+    if not added:
+        return await message.answer("Не разобрал. Нужно так: <code>слово = как произносить</code>", parse_mode="HTML")
+    await voice.save_say(d)
+    await state.clear()
+    if voice.available():
+        audio = await voice.synth(", ".join(added))
+        if audio:
+            await message.answer_voice(BufferedInputFile(audio, "say.ogg"), caption="🗣 Так теперь звучит")
+    await _say_list(message)
 
 
 class LimitEdit(StatesGroup):
