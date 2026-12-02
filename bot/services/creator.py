@@ -6,6 +6,7 @@
 
 Защита: сообщение задевает создателя (его имя из CREATOR_NAME в любом падеже, любой его юзернейм, кликабельное
 упоминание, слова создатель и разработчик, ответ на его сообщение) → короткая проверка нейросетью, оскорбление ли это.
+Настройки в /admin → 🛡 Моя защита (вкл/выкл, имя, срок, частота, кто под прицелом).
 Да → бот жёстко и без юмора отвечает, мат можно в любом чате, даже в тихие часы и в «помолчи». Обидчик 30 минут
 после последнего выпада под прицелом: бот отвечает на каждое его сообщение (не чаще раза в 15 секунд), новый выпад
 продлевает срок. Без оскорблений по национальности и религии, сексуальных гадостей про родных и угроз."""
@@ -22,9 +23,12 @@ from bot import ai, config, db, prompts
 
 log = logging.getLogger(__name__)
 
-HOLD = 30 * 60          # столько держим обидчика после последнего выпада
-GAP = 15                # не чаще одного ответа обидчику за столько секунд
 REFRESH = 6 * 3600
+# настройки владельца (/admin → 🛡 Моя защита), хранятся в kv «guard»
+DEFAULTS = {"on": 1, "praise": 1, "hold_min": 30, "gap": 15, "name": ""}
+HOLD_STEPS = (15, 30, 60, 120)   # минут держим обидчика после последнего выпада
+GAP_STEPS = (0, 15, 30, 60)      # не чаще одного ответа обидчику за столько секунд (0: на каждое)
+_cfg: dict = dict(DEFAULTS)
 WORDS = re.compile(r"создател|разработчик|разраб\b|кто\s+тебя\s+(сделал|создал|написал|придумал)", re.I)
 
 _usernames: list[str] = []
@@ -33,12 +37,50 @@ _offenders: dict[tuple[int, int], float] = {}   # (чат, человек) → �
 _last_hit: dict[tuple[int, int], float] = {}     # (чат, человек) → когда бот последний раз ответил
 
 
+async def load_cfg() -> dict:
+    global _cfg
+    try:
+        saved = json.loads(await db.kv_get("guard", "{}") or "{}")
+    except ValueError:
+        saved = {}
+    _cfg = {**DEFAULTS, **{k: v for k, v in saved.items() if k in DEFAULTS}}
+    return dict(_cfg)
+
+
+async def set_cfg(**changes) -> dict:
+    await load_cfg()
+    _cfg.update({k: v for k, v in changes.items() if k in DEFAULTS})
+    await db.kv_set("guard", json.dumps(_cfg, ensure_ascii=False))
+    return dict(_cfg)
+
+
+def cfg() -> dict:
+    return dict(_cfg)
+
+
+def name() -> str:
+    """Как зовут создателя: из админки, иначе CREATOR_NAME из .env."""
+    return (_cfg.get("name") or config.CREATOR_NAME or "").strip()
+
+
+def offenders() -> list[tuple[int, int, float]]:
+    """Кто сейчас под прицелом: [(чат, человек, сколько секунд осталось)]."""
+    hold = int(_cfg["hold_min"]) * 60
+    now = time.time()
+    return [(c, u, hold - (now - ts)) for (c, u), ts in _offenders.items() if now - ts < hold]
+
+
+def release(chat_id: int, user_id: int) -> None:
+    _offenders.pop((chat_id, user_id), None)
+
+
 async def refresh(bot: Bot, force: bool = False) -> None:
     """Все активные юзернеймы создателя у Telegram. Не вышло: остаётся то, что было (или из базы)."""
     global _usernames, _refreshed
     if not config.CREATOR_IDS or (not force and time.time() - _refreshed < REFRESH):
         return
     _refreshed = time.time()
+    await load_cfg()
     found: list[str] = []
     for uid in sorted(config.CREATOR_IDS):
         try:
@@ -82,7 +124,7 @@ async def contact() -> str:
 
 
 def _name_re() -> re.Pattern | None:
-    word = (config.CREATOR_NAME.split() or [""])[0].lower()
+    word = (name().split() or [""])[0].lower()
     if len(word) < 4:
         return None
     stem = word[:-1] if word[-1] in "аяыиоуеё" else word   # Сатпаев → сатпаев, сатпаева, сатпаеву...
@@ -113,12 +155,12 @@ def touches(message: Message, text: str) -> bool:
 
 def hunting(chat_id: int, user_id: int) -> bool:
     ts = _offenders.get((chat_id, user_id))
-    return bool(ts and time.time() - ts < HOLD)
+    return bool(ts and time.time() - ts < int(_cfg["hold_min"]) * 60)
 
 
 def _who() -> str:
     names = ", ".join("@" + u for u in _usernames)
-    return (config.CREATOR_NAME or "создатель") + (f" (юзернеймы: {names}, все они его)" if names else "")
+    return (name() or "создатель") + (f" (юзернеймы: {names}, все они его)" if names else "")
 
 
 async def is_insult(message: Message, author: str, text: str, angry: bool) -> bool:
@@ -128,8 +170,8 @@ async def is_insult(message: Message, author: str, text: str, angry: bool) -> bo
     if rt and rt.from_user and rt.from_user.id in config.CREATOR_IDS:
         replied = f"\nЭто ответ на сообщение создателя: {(rt.text or rt.caption or '[без текста]')[:300]}"
     city = ""
-    if config.CREATOR_NAME:
-        city = (f" {config.CREATOR_NAME} это ещё и город и улица в Казахстане: если речь о городе или улице, "
+    if name():
+        city = (f" {name()} это ещё и город и улица в Казахстане: если речь о городе или улице, "
                 "это не про создателя.")
     also = (" Этот человек уже оскорблял создателя: считай да и грубость боту, и продолжение перепалки."
             if angry else "")
@@ -151,9 +193,19 @@ def defend_task(history: str, author: str, text: str) -> str:
             "личные данные. Коротко, 1-2 предложения, обращайся к нему на ты.")
 
 
+async def strike(chat, author: str, text: str) -> str:
+    """Ответ обидчику от лица бота в этом чате ('' если нейросеть не ответила)."""
+    from bot.services import talk
+    system, history = await talk.context(chat)
+    answer = await ai.chat([{"role": "system", "content": system},
+                            {"role": "user", "content": defend_task(history, author, text)}],
+                           temperature=1.0, kind="guard")
+    return prompts.clean_reply(answer or "", chat["bot_name"])
+
+
 async def guard(bot: Bot, chat, message: Message, user_row, text: str) -> bool:
     """Защита создателя. True: бот ответил обидчику, дальше сообщение не обрабатываем."""
-    if not config.CREATOR_IDS or not text or not message.from_user:
+    if not config.CREATOR_IDS or not _cfg["on"] or not text or not message.from_user:
         return False
     user_id = message.from_user.id
     if user_id in config.CREATOR_IDS or message.from_user.is_bot:
@@ -162,7 +214,7 @@ async def guard(bot: Bot, chat, message: Message, user_row, text: str) -> bool:
     angry = hunting(*key)
     if not angry and not touches(message, text):
         return False
-    if time.time() - _last_hit.get(key, 0) < GAP:
+    if time.time() - _last_hit.get(key, 0) < int(_cfg["gap"]):
         return angry   # обидчик строчит: на каждое не отвечаем, но и обычным ответом не балуем
     author = user_row["name"] if user_row else (message.from_user.full_name or "")
     insult = await is_insult(message, author, text, angry)
@@ -173,11 +225,7 @@ async def guard(bot: Bot, chat, message: Message, user_row, text: str) -> bool:
     from bot.services import talk
     got = time.time()
     try:
-        system, history = await talk.context(chat)
-        answer = await ai.chat([{"role": "system", "content": system},
-                                {"role": "user", "content": defend_task(history, author, text)}],
-                               temperature=1.0, kind="guard")
-        reply = prompts.clean_reply(answer or "", chat["bot_name"])
+        reply = await strike(chat, author, text)
         if not reply:
             return angry or insult
         _last_hit[key] = time.time()

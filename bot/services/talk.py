@@ -47,7 +47,8 @@ async def rules(chat) -> list[str]:
     out.append(prompts.features_block(bool(chat["shop"])))   # бот знает свои команды и правила монет
     if config.CREATOR_IDS:
         from bot.services import creator
-        out.append(prompts.creator_block(config.CREATOR_NAME, await creator.contact(), creator.usernames()))
+        out.append(prompts.creator_block(creator.name(), await creator.contact(), creator.usernames(),
+                                         praise=bool(creator.cfg()["praise"]), defend=bool(creator.cfg()["on"])))
     return [x for x in out if x]
 
 
