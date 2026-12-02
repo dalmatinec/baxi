@@ -55,6 +55,8 @@ async def _card(target, chat_id: int) -> None:
          (f"📣 Реклама: {'✅' if c['ads'] else '❌'}", f"ch:ads:{cid}")],
         [("👁 Итоги картинками", f"ch:rp:{cid}"),
          (f"🎨 Цвет: {STYLES[style_for(cid, c['card_style'])][0]}", f"ch:cs:{cid}")] if not pending else [],
+        [("🗣 Написать от бота", f"ch:say:{cid}"), ("🎙 Сказать голосом", f"ch:sayv:{cid}")]
+        if not pending else [],
         [(f"🔔 Тегать: {'✅' if c['tag_user'] else 'выкл'}", f"ch:tg:{cid}"),
          (f"🎙 Голос: {'✅' if c['voice'] else 'выкл'}", f"ch:vc:{cid}")] if not pending else [],
         [("🚫 Отказать", f"ap:no:{cid}", "danger")] if pending else [],
@@ -345,3 +347,55 @@ async def on_tag_uid(message: Message, state: FSMContext) -> None:
                          + ("" if name else "\nЭтого человека бот в чате ещё не видел, тег будет без имени, "
                             "пока он не напишет."),
                          reply_markup=kb([[("⬅️ К чату", f"ch:o:{cid}")]]))
+
+
+# ---------- написать в чат от лица бота: текстом или голосом ----------
+
+class SayAs(StatesGroup):
+    msg = State()
+
+
+@router.callback_query(F.data.startswith(("ch:say:", "ch:sayv:")))
+async def cb_say(cb: CallbackQuery, state: FSMContext) -> None:
+    voice_mode = cb.data.startswith("ch:sayv:")
+    cid = int(cb.data.split(":")[2])
+    chat = await db.get_chat(cid)
+    if not chat:
+        return await cb.answer("чат не найден", show_alert=True)
+    if voice_mode:
+        from bot.services import voice
+        if not voice.available():
+            return await cb.answer("нет YANDEX_API_KEY в .env", show_alert=True)
+    await state.set_state(SayAs.msg)
+    await state.update_data(chat_id=cid, voice=voice_mode)
+    how = ("🎙 Пиши текст, Бакси скажет его голосом в чат. Или пришли своё голосовое, перешлю как есть."
+           if voice_mode else
+           "🗣 Пиши, что сказать: текст с премиум-эмодзи, фото, гифку, стикер или голосовое. Уйдёт в чат от имени бота.")
+    await show(cb, f"<b>{esc(chat['title'] or str(cid))}</b>\n\n{how}\n\nМожно несколько сообщений подряд. "
+                   "Ответить на конкретное сообщение нельзя, просто в чат.",
+               kb([[("✅ Готово", f"ch:o:{cid}")]]))
+
+
+@router.message(SayAs.msg)
+async def on_say(message: Message, bot: Bot, state: FSMContext) -> None:
+    data = await state.get_data()
+    cid, voice_mode = data["chat_id"], data.get("voice")
+    chat = await db.get_chat(cid)
+    try:
+        if voice_mode and message.text:
+            from aiogram.types import BufferedInputFile
+
+            from bot.services import voice
+            audio = await voice.synth(message.text)
+            if not audio:
+                return await message.answer("Яндекс не ответил, попробуй ещё раз")
+            sent = await bot.send_voice(cid, BufferedInputFile(audio, "baxi.ogg"))
+            said = message.text
+        else:
+            sent = await bot.copy_message(cid, message.chat.id, message.message_id)
+            said = message.text or message.caption or "[медиа от бота]"
+        if chat:   # чтобы бот помнил, что «сам» это сказал
+            await db.add_history(cid, getattr(sent, "message_id", 0), bot.id, chat["bot_name"], said[:1000], is_bot=True)
+        await message.answer("✅ Отправил. Можно ещё или ✅ Готово", reply_markup=kb([[("✅ Готово", f"ch:o:{cid}")]]))
+    except Exception as exc:
+        await message.answer(f"Не отправилось: {esc(str(exc)[:200])}")

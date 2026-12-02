@@ -44,13 +44,11 @@ async def cb_menu(cb: CallbackQuery, state: FSMContext) -> None:
             f"🤖 Лимит ИИ в сутки: <b>${config.DAILY_LIMIT_USD:.2f}</b> (меняется в 🤖 ИИ и расход)\n"
             f"📊 Итоги дня в чатах: <b>{'выключены везде' if await db.kv_get('results_off') == '1' else 'как в настройках чата'}</b>\n\n"
             "<i>Строки в .env меняются на сервере: nano /opt/linkhub/.env, потом systemctl restart linkhub</i>")
+    res_off = await db.kv_get("results_off") == "1"
     await show(cb, text, kb([[("💾 Бэкап", "cfg:bk", "primary"), ("🎨 Оформление", "sec:look")],
-                             [("🎁 Пробный и бесплатный", "cfg:pl")],
-                             [("🎚 Активность для всех чатов", "cfg:cap")],
-                             [("📊 Итоги дня: " + ("выкл везде" if await db.kv_get("results_off") == "1"
-                                                  else "вкл"), "cfg:res")],
-                             [("🩺 Состояние сервера", "cfg:hl", "success"), ("🔄 Меню команд", "cfg:cmds")],
-                             [BACK_MENU]]))
+                             [("🎁 Пробный", "cfg:pl"), ("🎚 Активность", "cfg:cap")],
+                             [("📊 Итоги: " + ("выкл" if res_off else "вкл"), "cfg:res"), ("🩺 Сервер", "cfg:hl")],
+                             [("🔄 Меню команд", "cfg:cmds"), BACK_MENU]]))
 
 
 @router.callback_query(F.data == "cfg:res")

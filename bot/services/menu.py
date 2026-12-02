@@ -82,6 +82,8 @@ async def render(bot: Bot, key: str, user: User | None) -> tuple[str, str, Inlin
             product = await db.product_by_kind(kind)
             values[key_] = f"{product['price']:g}" if product else "?"
     text = screens.fill(text, values)
+    from bot.services import emoji
+    text = emoji.decorate(text)   # обычные эмодзи из пака становятся премиум, свои премиум остаются
 
     buttons = []
     for b in screen["buttons"]:

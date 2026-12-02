@@ -58,7 +58,7 @@ async def _card(target, key: str) -> None:
     screen = await menu.load(key)
     edited = await db.get_screen(key) is not None
     text = (f"📄 <b>{esc(screens.TITLES.get(key, key))}</b>{' · изменён' if edited else ' · по умолчанию'}\n\n"
-            f"<b>Текст:</b>\n<blockquote>{esc(short(screen['text'], 500))}</blockquote>\n"
+            f"<b>Текст:</b>\n<blockquote>{_preview(screen['text'])}</blockquote>\n"
             f"<b>Медиа:</b> {_kind(screen['photo'])}\n"
             f"<b>Кнопок:</b> {len(screen['buttons'])}")
     await show(target, text, kb([
@@ -118,6 +118,14 @@ async def on_text(message: Message, state: FSMContext) -> None:
     await state.clear()
     await message.answer("✅ Текст сохранён")
     await _card(message, key)
+
+
+def _preview(html: str) -> str:
+    """Текст экрана в карточке как есть, с премиум-эмодзи и жирным. Длинный: без тегов, обрезанный."""
+    import re
+    if len(html) <= 900:
+        return html
+    return esc(short(re.sub(r"<[^>]+>", "", html), 500))
 
 
 def _kind(photo: str) -> str:
