@@ -47,6 +47,15 @@ async def save(items: list[dict]) -> None:
     await db.kv_set("tips", json.dumps(items, ensure_ascii=False))
 
 
+async def chosen_chats() -> set[int]:
+    """Чаты, куда слать подсказки. Пусто: во все живые чаты."""
+    raw = await db.kv_get("tips_chats")
+    try:
+        return {int(x) for x in json.loads(raw)} if raw else set()
+    except ValueError:
+        return set()
+
+
 async def every_hours() -> int:
     """Раз в сколько часов подсказка в одном чате, 0: выключены."""
     return int(await db.kv_get("tips_every_h", "2") or 2)
@@ -84,8 +93,9 @@ async def tick(bot: Bot) -> None:
     items = await load()
     if not items:
         return
+    only = await chosen_chats()
     for chat in await db.list_chats():
-        if not chat["approved"] or not chat["shop"]:
+        if not chat["approved"] or not chat["shop"] or (only and chat["chat_id"] not in only):
             continue
         if now - talk.LAST_HUMAN.get(chat["chat_id"], 0) > ACTIVE:
             continue

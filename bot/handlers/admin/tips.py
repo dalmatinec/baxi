@@ -36,12 +36,14 @@ def _plain(html: str) -> str:
 async def _list(target) -> None:
     items = await tips.load()
     n = await tips.every_hours()
+    only = await tips.chosen_chats()
+    where = f"в {len(only)} выбранных чатах" if only else "во всех живых чатах"
     text = ("💡 <b>Подсказки Бакси</b>\n\n"
-            f"Сейчас: <b>{f'раз в {n} ч' if n else 'выключены'}</b> в каждом живом чате, с 12 до 22, по кругу.\n\n"
+            f"Сейчас: <b>{f'раз в {n} ч' if n else 'выключены'}</b> {where}, с 12 до 22, по кругу.\n\n"
             "Нажми на подсказку, чтобы посмотреть или поменять текст, медиа и кнопки.\n"
             "🔘 с кнопкой · 🖼 с медиа · 🎙 только где включён голос")
     freq = [(("✓ " if n == v else "") + (f"{v} ч" if v else "выкл"), f"tip:n:{v}") for v in (0, 1, 2, 3, 4, 6)]
-    rows = [freq[:3], freq[3:]]
+    rows = [freq[:3], freq[3:], [(f"💬 Чаты: {len(only) if only else 'все'}", "tip:chats")]]
     for i, t in enumerate(items):
         marks = ("🔘" if t.get("buttons") else "") + ("🖼" if t.get("media_kind") else "") + ("🎙" if t.get("voice") else "")
         rows.append([(f"{i + 1}. {short(_plain(t['html']), 30)} {marks}".strip(), f"tip:o:{i}")])
@@ -83,6 +85,31 @@ async def cb_list(cb: CallbackQuery, state: FSMContext) -> None:
 async def cb_open(cb: CallbackQuery, state: FSMContext) -> None:
     await state.clear()
     await _card(cb, int(cb.data[6:]))
+
+
+async def _chats(target) -> None:
+    from bot.textutil import short as _short
+    only = await tips.chosen_chats()
+    chats = [c for c in await db.list_chats() if c["approved"]]
+    rows = [[(("✅ " if c["chat_id"] in only else "▫️ ") + _short(c["title"] or str(c["chat_id"]), 30),
+              f"tip:c:{c['chat_id']}")] for c in chats]
+    rows += [[("🌐 Во все чаты", "tip:c:all")] if only else [], [("⬅️ Подсказки", "tip:list")]]
+    await show(target, "💬 <b>Куда слать подсказки</b>\n\nОтметь чаты галочкой. Ничего не отмечено: во все живые чаты, "
+                       "где включены деньги и Жизнь.", kb(rows))
+
+
+@router.callback_query(F.data == "tip:chats")
+async def cb_chats(cb: CallbackQuery) -> None:
+    await _chats(cb)
+
+
+@router.callback_query(F.data.startswith("tip:c:"))
+async def cb_chat_toggle(cb: CallbackQuery) -> None:
+    import json
+    arg = cb.data[6:]
+    only = set() if arg == "all" else await tips.chosen_chats() ^ {int(arg)}
+    await db.kv_set("tips_chats", json.dumps(sorted(only)) if only else "")
+    await _chats(cb)
 
 
 @router.callback_query(F.data.startswith("tip:n:"))
