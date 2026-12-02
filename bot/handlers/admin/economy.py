@@ -35,33 +35,8 @@ async def _menu(target, user_id: int) -> None:
                kb([[("🎁 Выдать монеты людям", "eca:give", "success")],
                    [("+1 000 мне", "eca:me:1000"), ("+10 000 мне", "eca:me:10000"), ("+100 000 мне", "eca:me:100000")],
                    [("🔄 Сбросить мой бонус", "eca:bonus"), ("0️⃣ Обнулить мои деньги", "eca:zero")],
-                   [("👤 Открыть мой профиль", "pf:home", "primary"), (f"⏳ Итог ставки: {await _bet_label()}", "eca:bd")],
+                   [("👤 Открыть мой профиль", "pf:home", "primary")],
                    [back_for(user_id, "eca", ("⬅️ Деньги", "sec:money")), BACK_MENU]]))
-
-
-async def _bet_label() -> str:
-    from bot import db
-    mode = await db.kv_get("bet_delay", "2-3") or "2-3"
-    return "сразу" if mode == "0-0" else f"+{mode} сек"
-
-
-@router.callback_query((F.data == "eca:bd") | F.data.startswith("eca:bd:"))
-async def cb_bet_delay(cb: CallbackQuery) -> None:
-    """⏳ Через сколько после анимации кубика или слотов бот пишет итог ставки."""
-    from bot import db
-    from bot.handlers.economy.bets import EXTRA_STEPS
-    if cb.data.startswith("eca:bd:") and cb.data[7:] in EXTRA_STEPS:
-        await db.kv_set("bet_delay", cb.data[7:])
-    await cb.answer()
-    mode = await db.kv_get("bet_delay", "2-3") or "2-3"
-    opts = [(("✅ " if mode == m else "⏳ ") + ("Сразу" if m == "0-0" else f"+{m} сек"), f"eca:bd:{m}")
-            for m in EXTRA_STEPS]
-    await show(cb, "⏳ <b>Итог ставки</b>\n\n"
-                   "Telegram знает, что выпало, сразу, а у людей анимация кубика или слотов доигрывает позже. "
-                   "Чтобы итог не появлялся раньше анимации, бот ждёт, пока она крутится, и ещё столько секунд, "
-                   "случайно от и до.\n\n"
-                   f"Сейчас: <b>{await _bet_label()}</b>",
-               kb([opts[:2], opts[2:], [("⬅️ Экономика", "eca:menu"), BACK_MENU]]))
 
 
 @router.callback_query(F.data == "eca:menu")
