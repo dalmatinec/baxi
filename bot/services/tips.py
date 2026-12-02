@@ -66,11 +66,18 @@ def _with_bot(buttons: list, username: str) -> list:
 
 
 async def send(bot: Bot, chat, tip: dict) -> None:
-    from bot.services import ads
+    """Подсказка в чат: текст (обычные эмодзи из пака станут премиум), картинка, видео или гифка, кнопки."""
+    from bot.services import ads, emoji
     from bot.services.out import say
     me = await bot.me()
     markup = ads.markup(_with_bot(tip.get("buttons") or [], me.username or ""))
-    await say(bot, chat["chat_id"], tip["html"], markup=markup)
+    kind, file_id = tip.get("media_kind", ""), tip.get("file_id", "")
+    if not kind:
+        await say(bot, chat["chat_id"], tip["html"], markup=markup)
+        return
+    caption = emoji.decorate(tip["html"])[:1024] or None
+    send_media = {"photo": bot.send_photo, "video": bot.send_video, "gif": bot.send_animation}[kind]
+    await send_media(chat["chat_id"], file_id, caption=caption, parse_mode="HTML", reply_markup=markup)
 
 
 async def tick(bot: Bot) -> None:
