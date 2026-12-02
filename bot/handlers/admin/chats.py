@@ -372,7 +372,8 @@ async def _say_screen(target, state: FSMContext) -> None:
     await state.set_state(SayAs.msg)
     await show(target, f"<b>{esc(chat['title'] if chat else str(cid))}</b>\n\n{how}{tag}\n\n"
                        "Можно несколько сообщений подряд. Ответить на конкретное сообщение нельзя, просто в чат.",
-               kb([[] if voice_mode else [(f"👤 Упомянуть{' · ' + str(len(picked)) if picked else ''}", f"ch:sm:{cid}")],
+               kb([[] if voice_mode else [(f"👤 Упомянуть{' · ' + str(len(picked)) if picked else ''}", f"ch:sm:{cid}"),
+                                          ("📁 Из заготовок", f"lib:c:{cid}")],
                    [("✅ Готово", f"ch:o:{cid}")]]))
 
 
