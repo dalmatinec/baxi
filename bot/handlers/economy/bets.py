@@ -69,27 +69,32 @@ async def on_bet(message: Message, bot: Bot, bet: tuple[str, str], chat_row) -> 
     name = name_of(user)
     if game != "slot" and bets.has_throw(chat_id, user.id):
         return await temp(bot, chat_id, "🎲 Сначала кинь по прошлой ставке", message)
+    if bets.chat_busy(chat_id):
+        return await temp(bot, chat_id, f"⏳ В чате уже {bets.CHAT_MAX} игр, подожди, пока кто-нибудь доиграет", message)
     why = await bets.check_and_take(user.id, name, amount)
     if why:
         return await temp(bot, chat_id, why, message)
     if game != "slot":   # кидает сам человек: бот даёт нужный кубик, чтобы не искать
         bets.wait_throw(chat_id, user.id, game, amount)
-        await say(bot, chat_id, f"{emoji} Ставка <b>{catalog.money(amount)}</b> принята, {mention(user.id, name)}!\n"
-                                f"Жми на {emoji} ниже и «Отправить». Жду 90 секунд, потом верну ставку", reply_to=message)
+        await say(bot, chat_id, f"{emoji} Ставка <b>{catalog.money(amount)}</b> принята", reply_to=message)
         try:
-            await bot.send_dice(chat_id, emoji=emoji)
+            await bot.send_dice(chat_id, emoji=emoji)   # нужный кубик под рукой: нажал и отправил свой
         except Exception:
             pass
         return
+    bets.IN_FLIGHT[chat_id] = bets.IN_FLIGHT.get(chat_id, 0) + 1
     try:
-        dice = await bot.send_dice(chat_id, emoji=emoji, reply_parameters=reply_params(message))
-    except Exception as exc:   # не удалось кинуть: возвращаем ставку
-        from bot.economy import store
-        await store.add_coins(user.id, amount)
-        log.info("Кубик не кинулся в %s: %s", chat_id, exc)
-        return
-    await asyncio.sleep(WAIT[game])
-    await _result(bot, chat_id, user.id, name, game, amount, dice.dice.value, dice)
+        try:
+            dice = await bot.send_dice(chat_id, emoji=emoji, reply_parameters=reply_params(message))
+        except Exception as exc:   # не удалось кинуть: возвращаем ставку
+            from bot.economy import store
+            await store.add_coins(user.id, amount)
+            log.info("Кубик не кинулся в %s: %s", chat_id, exc)
+            return
+        await asyncio.sleep(WAIT[game])
+        await _result(bot, chat_id, user.id, name, game, amount, dice.dice.value, dice)
+    finally:
+        bets.IN_FLIGHT[chat_id] = max(0, bets.IN_FLIGHT.get(chat_id, 1) - 1)
 
 
 async def _result(bot: Bot, chat_id: int, user_id: int, name: str, game: str, amount: int, value: int,

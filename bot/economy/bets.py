@@ -95,6 +95,14 @@ def payout(game: str, value: int) -> tuple[float, str]:
 
 # ставки, где кидает сам человек (всё, кроме слотов): (чат, человек) → (игра, сумма, когда)
 PENDING: dict[tuple[int, int], tuple[str, int, float]] = {}
+IN_FLIGHT: dict[int, int] = {}   # чат → сколько слотов крутится прямо сейчас
+CHAT_MAX = 10                    # не больше 10 игр в чате одновременно
+
+
+def chat_busy(chat_id: int) -> bool:
+    now = time.time()
+    waiting = sum(1 for (c, _), (_, _, ts) in PENDING.items() if c == chat_id and now - ts <= THROW_TTL)
+    return waiting + IN_FLIGHT.get(chat_id, 0) >= CHAT_MAX
 THROW_TTL = 90   # столько ждём бросок, потом ставку возвращаем
 
 
