@@ -91,7 +91,7 @@ async def on_game(message: Message, bot: Bot, game: tuple[str, str], chat_row) -
     me = await bot.me()
 
     if name == "help":
-        return await say(bot, chat_id, games.HELP, reply_to=message, markup=HELP_KB)
+        return await say(bot, chat_id, games.MENU, reply_to=message, markup=menu_kb())
 
     if name == "predict":
         return await _send(message, predict_html(message.from_user))
@@ -147,6 +147,43 @@ async def on_game(message: Message, bot: Bot, game: tuple[str, str], chat_row) -
         who = random.choice(people)
         return await _send(message, random.choice(games.WHO_TEMPLATES).format(
             who=mention(who["user_id"], who["name"])))
+
+
+def menu_kb() -> InlineKeyboardMarkup:
+    """Разделы /baksi по 2 в ряд, «Поговорить со мной» на всю ширину."""
+    keys = [k for k in games.SECTIONS if k != "talk"]
+    rows = [[InlineKeyboardButton(text=games.SECTIONS[k][0], callback_data=f"bx:{k}") for k in keys[i:i + 2]]
+            for i in range(0, len(keys), 2)]
+    rows.append([InlineKeyboardButton(text=games.SECTIONS["talk"][0], callback_data="bx:talk")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+SECTION_BUTTONS = {
+    "games": [("🎯 Викторина", "gm:quiz"), ("💘 Пара дня", "gm:couple")],
+    "life": [("👨‍👩‍👧 Моя семья", "eco:fam"), ("🛒 Магазин", "eco:shop")],
+    "money": [("👤 Кошелёк", "eco:w"), ("🎁 Бонус", "eco:b")],
+    "tops": [("🏆 Топы", "gm:tops"), ("📊 Итоги", "gm:results")],
+    "fun": [("🔮 Предсказание", "gm:predict")],
+    "info": [("🌤 Погода", "gm:weather"), ("💱 Курсы", "gm:rates")],
+}
+
+
+@router.callback_query(F.data.startswith("bx:"))
+async def on_menu_button(cb: CallbackQuery) -> None:
+    """Разделы /baksi: сообщение меняется на месте, «⬅️ Разделы» возвращает к списку."""
+    key = cb.data[3:]
+    await cb.answer()
+    if key == "home" or key not in games.SECTIONS:
+        text, markup = games.MENU, menu_kb()
+    else:
+        extra = SECTION_BUTTONS.get(key, [])
+        rows = [[InlineKeyboardButton(text=t, callback_data=d) for t, d in extra]] if extra else []
+        rows.append([InlineKeyboardButton(text="⬅️ Разделы", callback_data="bx:home")])
+        text, markup = games.SECTIONS[key][1], InlineKeyboardMarkup(inline_keyboard=rows)
+    try:
+        await cb.message.edit_text(text, parse_mode="HTML", reply_markup=markup)
+    except Exception:
+        pass
 
 
 @router.callback_query(F.data.startswith("gm:"))
