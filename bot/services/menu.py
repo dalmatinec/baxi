@@ -42,7 +42,8 @@ async def upgrade_start() -> None:
 async def load(key: str) -> dict:
     row = await db.get_screen(key)
     if row:
-        return {"text": row["text_html"], "photo": row["photo"], "buttons": json.loads(row["buttons"])}
+        from bot.textutil import typed_tags
+        return {"text": typed_tags(row["text_html"]), "photo": row["photo"], "buttons": json.loads(row["buttons"])}
     base = screens.defaults().get(key) or screens.defaults()["start"]
     return {"text": base["text"], "photo": base.get("photo", ""), "buttons": [dict(b) for b in base["buttons"]]}
 

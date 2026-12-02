@@ -172,7 +172,8 @@ def _media_of(message: Message) -> tuple[str, str]:
 @router.message(TipEdit.text, F.text | F.caption | F.photo | F.video | F.animation)
 async def on_text(message: Message, state: FSMContext) -> None:
     i = (await state.get_data()).get("i")
-    html = message.html_text if (message.text or message.caption) else ""
+    from bot.textutil import typed_tags
+    html = typed_tags(message.html_text) if (message.text or message.caption) else ""
     kind, file_id = _media_of(message)
     if i is not None:   # меняем текст у готовой подсказки (медиа, если прислали, тоже)
         changes = {"html": html} if html else {}

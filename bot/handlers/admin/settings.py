@@ -392,7 +392,8 @@ async def cb_text_item(cb: CallbackQuery, state: FSMContext) -> None:
 @router.message(TextEdit.value, F.text)
 async def on_text_value(message: Message, state: FSMContext) -> None:
     key = (await state.get_data())["key"]
-    await db.kv_set(key, message.html_text[:1500])
+    from bot.textutil import typed_tags
+    await db.kv_set(key, typed_tags(message.html_text)[:1500])
     await state.clear()
     title = _texts()[key][0]
     from bot.services import texts

@@ -94,6 +94,23 @@ def short(text: str, n: int = 40) -> str:
 _HUMANIZE = str.maketrans({"—": "-", "–": "-", "−": "-", "«": None, "»": None, "„": None, "“": None, "”": None})
 
 
+_TYPED_TAG = re.compile(r"&lt;(/?)(b|i|u|s|code|blockquote|tg-spoiler)&gt;", re.I)
+
+
+def typed_tags(html: str) -> str:
+    """Теги, набранные руками как текст (<b>жирный</b> в сообщении превращается в &lt;b&gt;): снова теги.
+    Только простые теги форматирования и только если открытые и закрытые сходятся, иначе оставляем как есть."""
+    if "&lt;" not in (html or ""):
+        return html or ""
+    found = _TYPED_TAG.findall(html)
+    for tag in {t.lower() for _, t in found}:
+        opened = sum(1 for c, t in found if t.lower() == tag and not c)
+        closed = sum(1 for c, t in found if t.lower() == tag and c)
+        if opened != closed:
+            return html
+    return _TYPED_TAG.sub(lambda m: f"<{m.group(1)}{m.group(2).lower()}>", html)
+
+
 def humanize(text: str) -> str:
     """Убирает то, что выдаёт нейросеть: длинные тире, кавычки-ёлочки, многоточие одним символом."""
     return (text or "").translate(_HUMANIZE).replace("…", "...")

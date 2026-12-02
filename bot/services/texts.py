@@ -161,11 +161,13 @@ def fill(template: str, values: dict[str, object]) -> str:
 
 def sample(key: str, template: str) -> str:
     """Как текст будет выглядеть с примерами вместо подстановок."""
-    return fill(template, {k: v[1] for k, v in TEXTS[key][3].items()})
+    from bot.textutil import typed_tags
+    return fill(typed_tags(template), {k: v[1] for k, v in TEXTS[key][3].items()})
 
 
 async def render(key: str, **values) -> str:
     """Свой текст владельца или стандартный, с подставленными значениями."""
     from bot import db
-    template = await db.kv_get(key) or TEXTS[key][2]
+    from bot.textutil import typed_tags
+    template = typed_tags(await db.kv_get(key) or TEXTS[key][2])   # <b> набранные руками тоже работают
     return fill(template, values)
