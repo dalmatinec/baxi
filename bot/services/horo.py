@@ -45,8 +45,29 @@ FALLBACK = ["Сегодня звёзды за тебя, но не перегиб
             "Деньги любят счёт: не трать на ерунду, к вечеру может прилететь приятный бонус.",
             "Хороший день написать тому, кому давно собирался. Звёзды говорят, ответят тепло."]
 _DATE = re.compile(r"^\s*(\d{1,2})[./\-\s](\d{1,2})(?:[./\-\s](\d{2}|\d{4}))?\s*$")
-CMD = re.compile(r"^\s*(/horo|/horoscope|гороскоп|мой гороскоп|(бакси|baksi)[,\s]+гороскоп)(@\w+)?\s*[!?.]*\s*$",
-                 re.I)
+# слова, которые могут стоять рядом с «гороскоп»: «бакси, дай мой гороскоп на сегодня плиз»
+FILLER = {"бакси", "baksi", "бот", "дай", "давай", "скинь", "кинь", "покажи", "напиши", "сделай", "расскажи", "мой",
+          "мне", "на", "сегодня", "сегодняшний", "пожалуйста", "пж", "плиз", "плз", "please", "а", "ну", "ка", "-ка",
+          "какой", "что", "там", "по", "for", "today", "my"}
+
+
+def _like_horo(word: str) -> bool:
+    """«гороскоп» с опечатками: гороцкоп, гараскоп, гороском, horoscope, гороскопчик."""
+    from difflib import SequenceMatcher
+    w = word.lower().replace("ё", "е")
+    if w in ("/horo", "/horoscope", "horo", "horoscope", "гороскопчик"):
+        return True
+    return 4 <= len(w) <= 12 and SequenceMatcher(None, w, "гороскоп").ratio() >= 0.75
+
+
+def is_command(text: str, bot_name: str = "") -> bool:
+    """Просят гороскоп: одно слово, похожее на «гороскоп», плюс разве что обращение и слова вроде дай, мой, сегодня."""
+    words = re.findall(r"[/\w-]+", re.sub(r"@\w+", " ", (text or "").lower()))
+    if not words or len(words) > 7:
+        return False
+    name = (bot_name or "").lower()
+    rest = [w for w in words if w not in FILLER and w != name]
+    return len(rest) == 1 and _like_horo(rest[0])
 
 
 def sign_of(mmdd: str) -> tuple[str, str]:

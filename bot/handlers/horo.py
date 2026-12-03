@@ -17,7 +17,7 @@ router = Router(name="horo")
 
 
 def _cmd(message: Message, chat_row=None) -> bool:
-    return chat_row is not None and bool(horo.CMD.match(message.text or ""))
+    return chat_row is not None and horo.is_command(message.text or "", chat_row["bot_name"])
 
 
 def _date_reply(message: Message, chat_row=None) -> dict | bool:
