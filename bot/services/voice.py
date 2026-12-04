@@ -267,7 +267,11 @@ def want_voice(chat, incoming_voice: bool, text: str) -> bool:
 
 ELEVEN_URL = "https://api.elevenlabs.io/v1/text-to-speech/{voice}?output_format=opus_48000_64"
 TAG = re.compile(r"\[[a-zA-Z][a-zA-Z ]{1,24}\]")
-ELEVEN_TAGS = "[laughs], [chuckles], [sighs], [whispers], [sarcastic], [excited], [curious]"
+ELEVEN_TAGS = "[sighs], [whispers], [excited], [curious], [sarcastic], [laughs]"
+LAUGH = re.compile(r"\[(laughs?|laughing|chuckles?|giggles?|snickers?|smirks?|grins?)[a-z ]*\]", re.I)
+# Голос спокойнее: стабильный режим, без самодеятельных смешков (для v3/v4 допустимы 0.0, 0.5 и 1.0)
+ELEVEN_SETTINGS = {"stability": 0.5, "similarity_boost": 0.75}
+_laughed: dict[int, bool] = {}   # чат → в прошлом голосовом уже был смех (два подряд вырезаем)
 
 
 def strip_tags(text: str) -> str:
@@ -297,6 +301,30 @@ async def eleven_current() -> tuple[str, str]:
     return vid, await db.kv_get("eleven_model") or "eleven_v4"
 
 
+def calm_tags(text: str, chat_id: int = 0) -> str:
+    """Страховка к подсказке: не больше одного тега эмоции на ответ, смех не два голосовых подряд в чате,
+    ухмылки вроде [chuckles] вырезаем, смех только настоящий [laughs]."""
+    seen = 0
+    laughed_before = _laughed.get(chat_id, False)
+    laughed_now = False
+
+    def keep(m: re.Match) -> str:
+        nonlocal seen, laughed_now
+        if seen:
+            return " "
+        if LAUGH.fullmatch(m.group(0)):
+            if laughed_before or not m.group(0).lower().startswith("[laugh"):
+                return " "
+            laughed_now = True
+        seen += 1
+        return m.group(0)
+
+    out = TAG.sub(keep, text or "")
+    if chat_id:
+        _laughed[chat_id] = laughed_now
+    return " ".join(out.split())
+
+
 def eleven_text(text: str) -> str:
     """Для ElevenLabs: теги эмоций оставляем, остальное как для обычной озвучки, без значков ударения."""
     parts = re.split(f"({TAG.pattern})", text or "")
@@ -307,12 +335,17 @@ def eleven_text(text: str) -> str:
 async def _eleven(text: str, chat_id: int, voice_id: str = "", model: str = "") -> bytes | None:
     vid, cur_model = await eleven_current()
     vid, model = voice_id or vid, model or cur_model
-    text = eleven_text(text)
+    text = eleven_text(calm_tags(text, chat_id))
     if not config.ELEVENLABS_API_KEY or not vid or not strip_tags(text):
         return None
     try:
-        resp = await _http().post(ELEVEN_URL.format(voice=vid), json={"text": text, "model_id": model},
-                                  headers={"xi-api-key": config.ELEVENLABS_API_KEY, "accept": "audio/ogg"})
+        headers = {"xi-api-key": config.ELEVENLABS_API_KEY, "accept": "audio/ogg"}
+        body = {"text": text, "model_id": model, "voice_settings": ELEVEN_SETTINGS}
+        resp = await _http().post(ELEVEN_URL.format(voice=vid), json=body, headers=headers)
+        if resp.status_code in (400, 422):   # модель не приняла настройки голоса: как раньше, без них
+            log.info("ElevenLabs не принял настройки голоса: %s", resp.text[:200])
+            body.pop("voice_settings")
+            resp = await _http().post(ELEVEN_URL.format(voice=vid), json=body, headers=headers)
         if resp.status_code != 200:
             log.warning("ElevenLabs: %s %s", resp.status_code, resp.text[:300])
             return None
