@@ -35,8 +35,51 @@ async def _menu(target, user_id: int) -> None:
                kb([[("🎁 Выдать монеты людям", "eca:give", "success")],
                    [("+1 000 мне", "eca:me:1000"), ("+10 000 мне", "eca:me:10000"), ("+100 000 мне", "eca:me:100000")],
                    [("🔄 Сбросить мой бонус", "eca:bonus"), ("0️⃣ Обнулить мои деньги", "eca:zero")],
-                   [("👤 Открыть мой профиль", "pf:home", "primary")],
+                   [("👤 Открыть мой профиль", "pf:home", "primary"), ("🦹 Ограбление", "eca:rob")],
                    [back_for(user_id, "eca", ("⬅️ Деньги", "sec:money")), BACK_MENU]]))
+
+
+@router.callback_query((F.data == "eca:rob") | F.data.startswith("eca:rob:"))
+async def cb_rob(cb: CallbackQuery) -> None:
+    """🦹 Цифры ограбления: шанс, добыча, пауза, потолок за раз."""
+    from bot.economy import catalog, rob
+    parts = cb.data.split(":")
+    if len(parts) == 4:
+        key, val = parts[2], parts[3]
+        if key == "chance" and int(val) in rob.CHANCE_STEPS:
+            await rob.set_cfg(chance=int(val))
+        elif key == "loot" and val in rob.LOOT_STEPS:
+            await rob.set_cfg(loot=val)
+        elif key == "cd" and int(val) in rob.COOLDOWN_STEPS:
+            await rob.set_cfg(cooldown_h=int(val))
+        elif key == "max" and int(val) in rob.MAX_STEPS:
+            await rob.set_cfg(max_take=int(val))
+    await cb.answer()
+    c = await rob.cfg()
+    mark = lambda on, label: ("✅ " if on else "") + label  # noqa: E731
+    rows = [
+        [(mark(c["chance"] == v, f"🎯 Шанс {v}%"), f"eca:rob:chance:{v}") for v in rob.CHANCE_STEPS[:2]],
+        [(mark(c["chance"] == rob.CHANCE_STEPS[2], f"🎯 Шанс {rob.CHANCE_STEPS[2]}%"),
+          f"eca:rob:chance:{rob.CHANCE_STEPS[2]}"),
+         (mark(c["loot"] == rob.LOOT_STEPS[0], f"💰 Добыча {rob.LOOT_STEPS[0]}%"), f"eca:rob:loot:{rob.LOOT_STEPS[0]}")],
+        [(mark(c["loot"] == v, f"💰 Добыча {v}%"), f"eca:rob:loot:{v}") for v in rob.LOOT_STEPS[1:]],
+        [(mark(c["cooldown_h"] == v, f"⏳ Раз в {v} ч"), f"eca:rob:cd:{v}") for v in rob.COOLDOWN_STEPS[:2]],
+        [(mark(c["cooldown_h"] == rob.COOLDOWN_STEPS[2], f"⏳ Раз в {rob.COOLDOWN_STEPS[2]} ч"),
+          f"eca:rob:cd:{rob.COOLDOWN_STEPS[2]}"),
+         (mark(c["max_take"] == rob.MAX_STEPS[0], f"🔝 До {catalog.num(rob.MAX_STEPS[0])}"),
+          f"eca:rob:max:{rob.MAX_STEPS[0]}")],
+        [(mark(c["max_take"] == v, f"🔝 До {catalog.num(v)}"), f"eca:rob:max:{v}") for v in rob.MAX_STEPS[1:]],
+        [("⬅️ Экономика", "eca:menu"), BACK_MENU],
+    ]
+    await show(cb, "🦹 <b>Ограбление</b>\n\n"
+                   "В чате ответом на сообщение: ограбить или /rob\n\n"
+                   f"🎯 Шанс удачи: <b>{c['chance']}%</b>\n"
+                   f"💰 Добыча: <b>{c['loot']}%</b> наличных жертвы, не больше <b>{catalog.money(c['max_take'])}</b>\n"
+                   "🚔 Провал: штраф половина от того, что хотел унести (не больше половины денег вора), уходит жертве\n"
+                   f"⏳ Грабить раз в <b>{c['cooldown_h']} ч</b>, одного и того же раз в {c['same_h']} ч\n"
+                   f"🛡 У жертвы от {catalog.money(c['min_victim'])}, у вора от {catalog.money(c['min_self'])}, "
+                   "жертва писала в чате за сутки. Создателя, себя и ботов грабить нельзя",
+               kb(rows))
 
 
 @router.callback_query(F.data == "eca:menu")

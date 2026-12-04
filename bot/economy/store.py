@@ -104,6 +104,7 @@ WALLET_COLUMNS = {
     "job_shifts": "INTEGER NOT NULL DEFAULT 0",    # стаж: смен в этой профессии
     "last_work": "REAL NOT NULL DEFAULT 0",        # последняя смена (раз в 4 часа)
     "last_bet": "REAL NOT NULL DEFAULT 0",         # последняя ставка (пауза 10 секунд)
+    "last_rob": "REAL NOT NULL DEFAULT 0",         # последнее ограбление (пауза из настроек)
 }
 
 _IN_CHAT = "user_id IN (SELECT user_id FROM users WHERE chat_id = ?)"
