@@ -268,7 +268,7 @@ async def section(target, chat_id: int, sec: str) -> None:
             rows.append([_opt("✏️ Свой диапазон", f"mc:e:{cid}:voice_every",
                               bool(lo) and (lo, hi) not in presets.VOICE_RANGES),
                          _opt("🔇 Выкл", f"mc:v:{cid}:ve:0", lo == 0)])
-            rows.append([(f"{'✅' if c['voice_hint'] else '❌'} 📝 Предлагать «Текстом» под голосовыми",
+            rows.append([(f"{'✅' if c['voice_hint'] else '❌'} 📝 Кнопка Текстом под ГС",
                           f"mc:t:{cid}:voice_hint")])
             rows.append([(f"{'✅' if c['voice_auto'] else '❌'} 📝 Расшифровывать все голосовые",
                           f"mc:t:{cid}:voice_auto")])
