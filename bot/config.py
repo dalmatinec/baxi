@@ -116,6 +116,8 @@ FEMALE = BOT_GENDER == "f"
 # Облегчённая версия «для актива»: только общение, приветствия, вопрос дня, оживление, реакции, общение с ботами.
 # Без денег, игр, свадеб, ставок, итогов дня, пары дня, дней рождения, гороскопа и репутации.
 LITE = os.getenv("LITE", "0").strip().lower() in ("1", "yes", "on", "true")
+# Команда «что я умею» в чатах: у Бакси /baksi, у Карамельки /kara (HELP_CMD=kara в её .env)
+HELP_CMD = os.getenv("HELP_CMD", "baksi").strip().lstrip("/") or "baksi"
 EDITION = os.getenv("EDITION", "main")
 IS_MAIN = EDITION == "main"
 INSTANCES_DIR = Path(os.getenv("INSTANCES_DIR", str(ROOT / "instances")))

@@ -22,7 +22,7 @@ LITE_HELP = ("💬 <b>{name} тут для общения</b>\n\n"
              "/autotext: расшифровывать все голосовые\n"
              "погода Алматы · курсы\n"
              "помолчи: притихну на час, /talk: снова говорю\n\n"
-             "Админам: /settings настройки, /call зазывала")
+             "Админам: /settings настройки, /call зазывала\n\nВсе команды: /{cmd}")
 
 
 async def command_filter(message: Message, chat_row=None) -> dict | bool:
@@ -45,7 +45,8 @@ async def on_command(message: Message, bot: Bot, command: str, chat_row) -> None
         if command == "help":
             from bot import config
             await say(bot, chat_id, LITE_HELP.format(name=chat_row["bot_name"],
-                                                     self_="сама" if config.FEMALE else "сам"), reply_to=message)
+                                                     self_="сама" if config.FEMALE else "сам",
+                                                     cmd=config.HELP_CMD), reply_to=message)
         elif command == "results":
             await _results(bot, message, chat_row, admin)
         elif command == "settings":

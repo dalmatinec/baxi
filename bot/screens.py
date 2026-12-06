@@ -49,7 +49,7 @@ def defaults() -> dict[str, dict]:
                                 "тишину, ставлю реакции на сообщения.\n\n"
                                 "🎧 <b>Голосовые:</b> ответь на голосовое словом текст, расшифрую.\n\n"
                                 "⚙️ <b>Админ чата?</b> Имя, характер, частоту, тихие часы и фишки настраиваешь сам: "
-                                "/mychats в личке или /settings в чате.\n\nВсе команды в чате: /help")
+                                "/mychats в личке или /settings в чате.\n\nВсе команды в чате: /" + config.HELP_CMD)
         data["start"]["buttons"] = [b for b in data["start"]["buttons"] if b.get("action") not in ("screen:wl",)]
         for b in data["start"]["buttons"]:   # компактно: Реклама и Что я умею в один ряд, Поддержка ниже
             b["row"] = {"screen:add": 0, "screen:ads": 1, "screen:help": 1, "act:support": 2}.get(b["action"], b["row"])

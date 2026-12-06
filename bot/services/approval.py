@@ -205,7 +205,7 @@ async def approve(bot: Bot, chat_id: int, rent_days: int = 0, announce: bool = T
                          trial=1 if trial else 0, free=0, plan_days=0 if trial else rent_days)
     if announce:
         period = "🎁 пробный период" if trial else "📅 аренда"
-        tail = "🎲 что я умею: /baksi" + (f"\n{period} до {until_text(rent_until)}" if rent_until else "")
+        tail = f"🎲 что я умею: /{config.HELP_CMD}" + (f"\n{period} до {until_text(rent_until)}" if rent_until else "")
         try:
             await talk.in_character(
                 bot, chat_id,
