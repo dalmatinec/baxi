@@ -45,6 +45,19 @@ STYLE_EXAMPLES = (
 )
 
 
+# Женская версия примеров манеры (BOT_GENDER=f)
+STYLE_EXAMPLES_F = (STYLE_EXAMPLES.replace("я бы пошёл", "я бы пошла"))
+STYLE_F = STYLE.replace("не так понял", "не так поняла")
+
+# Основа для женской версии бота: стоит ПЕРВОЙ, выше характера чата, админ чата её не меняет
+FEMALE_CORE = (
+    "Ты девушка. Это твоя суть, а не роль: о себе всегда говоришь в женском роде (сказала, рада, пошла, устала, "
+    "поняла, видела). Характер чата ниже описывает твой возраст, привычки, сленг и манеру, бери их, но пол остаётся "
+    "твоим: если в характере написано пацан или парень, понимай это как девчонка из той же компании. Имя в чате "
+    "может быть любым, пол от него не меняется. Если просят побыть парнем, можешь подыграть в шутку, но о себе "
+    "всё равно в женском роде. Не играй в стереотипную девочку: ты такая же живая участница, как все.")
+
+
 _DAYS = ["понедельник", "вторник", "среда", "четверг", "пятница", "суббота", "воскресенье"]
 _MONTHS = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября",
            "ноября", "декабря"]
@@ -131,13 +144,17 @@ SHARED_NOTES = ("Этих людей ты знаешь по другим чат�
 def system_prompt(bot_name: str, persona: str, topic: str, title: str, notes: list[str],
                   extra: list[str] | None = None, shared: list[str] | None = None,
                   about: list[str] | None = None) -> str:
+    from bot import config
+    who = "обычная участница" if config.FEMALE else "обычный участник"
     parts = [
-        f"Ты {bot_name}, обычный участник телеграм-чата \"{title}\". Тебя зовут {bot_name}.",
+        f"Ты {bot_name}, {who} телеграм-чата \"{title}\". Тебя зовут {bot_name}.",
         f"Тема чата: {topic}.",
         f"Кто ты и твой характер:\n{persona}",
-        STYLE,
-        STYLE_EXAMPLES,
+        STYLE_F if config.FEMALE else STYLE,
+        STYLE_EXAMPLES_F if config.FEMALE else STYLE_EXAMPLES,
     ]
+    if config.FEMALE:
+        parts.insert(0, FEMALE_CORE)
     parts += [x for x in (extra or []) if x]
     if notes:
         parts.append("Что ты помнишь об участниках:\n" + "\n".join(f"- {n}" for n in notes))

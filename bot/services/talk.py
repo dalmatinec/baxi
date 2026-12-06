@@ -114,11 +114,12 @@ async def context(chat) -> tuple[str, str]:
         shared = [f"{names[i]}: {n}" for i, n in other.items()]
     talk_texts = [r["text"] for r in rows if not r["is_bot"]][-8:]
     about = await about_people(chat, talk_texts, set(ids))
-    from bot.services import plans
+    from bot.services import b2b, plans
     system = prompts.system_prompt(chat["bot_name"], plans.persona(chat), chat["topic"],
                                    chat["title"] or "без названия", notes,
                                    (await rules(chat)) + [await chat_style(chat["chat_id"]),
-                                                          slang.hint([r["text"] for r in rows if not r["is_bot"]][-8:])],
+                                                          slang.hint([r["text"] for r in rows if not r["is_bot"]][-8:]),
+                                                          b2b.about_cached(chat["chat_id"])],
                                    shared, about)
     return system, prompts.format_history(rows, chat["bot_name"], config.CREATOR_IDS)
 
@@ -141,6 +142,8 @@ LAST_HUMAN: dict[int, float] = {}   # чат → когда последний �
 
 def mark_human(chat_id: int) -> None:
     LAST_HUMAN[chat_id] = time.time()
+    from bot.services import b2b
+    b2b.on_human(chat_id)   # написал человек: разговор ботов начинается заново
 
 
 SKIP = ""   # _ask вернул пустую строку: ответ повторяется даже со второй попытки, лучше промолчать
@@ -252,11 +255,17 @@ async def send_text(bot: Bot, chat, text_html: str, plain: str, reply_to: Messag
     """since: когда бот получил сообщение (часы сервера). Время Telegram в сообщении не берём: если часы сервера
     убежали вперёд, пауза пропадала совсем."""
     await typing(bot, chat["chat_id"], plain, since)
-    sent = await say(bot, chat["chat_id"], text_html, reply_to=reply_to, thread=thread)
+    from bot.services.out import AI_TEXT
+    token = AI_TEXT.set(True)   # это ответ нейросети: род не правим
+    try:
+        sent = await say(bot, chat["chat_id"], text_html, reply_to=reply_to, thread=thread)
+    finally:
+        AI_TEXT.reset(token)
     await remember_self(bot, chat, sent, plain, reply_name)
 
 
-async def ai_answer(bot: Bot, chat, message: Message, author: str, text: str, jump: bool) -> None:
+async def ai_answer(bot: Bot, chat, message: Message, author: str, text: str, jump: bool,
+                    no_voice: bool = False) -> None:
     """Ответ нейросети на сообщение. Не вышло (лимит, ошибка), отвечает фразой из базы."""
     got = time.time()   # пауза «читает, печатает» считается от этого момента
     rt = message.reply_to_message
@@ -264,7 +273,7 @@ async def ai_answer(bot: Bot, chat, message: Message, author: str, text: str, ju
     quoted = (rt.text or rt.caption or "") if rt and rt.from_user and rt.from_user.id == me_id else ""
     from bot.services import voice
     asked = voice.asks_voice(text or "")   # «скажи голосом», «кинь гс», «запиши голосовое»
-    as_voice = voice.plan_voice(chat, bool(message.voice) or asked)   # голосом: нейросеть сразу пишет текст для речи
+    as_voice = False if no_voice else voice.plan_voice(chat, bool(message.voice) or asked)   # голосом: сразу текст для речи
     split = not as_voice and random.random() < LIVE_SHARE and not prompts.is_greeting(text or "")
     voice_hint = (prompts.VOICE_HINT_ELEVEN if await voice.engine() == "eleven" else prompts.VOICE_HINT) if as_voice \
         else ""

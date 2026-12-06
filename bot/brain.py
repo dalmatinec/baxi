@@ -108,6 +108,7 @@ _COMMANDS = [
     ("stopcall", re.compile(r"^\s*(/stopcall|стоп\s+зазыв\w*|хватит\s+звать)(@\w+)?\s*[!.]*\s*$", re.I)),
     ("call", re.compile(r"^\s*(/call|зазывай|зазывала|зови\s+всех)(@\w+)?\s*[!.]*\s*$", re.I)),
     ("joke", re.compile(r"^\s*/joke(@\w+)?\s*$", re.I)),
+    ("help", re.compile(r"^\s*(/help|/start)(@\w+)?\s*$", re.I)),
     ("roast", re.compile(r"^\s*/roast(@\w+)?(\s+.{1,40})?\s*$", re.I)),
 ]
 

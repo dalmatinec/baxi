@@ -90,6 +90,9 @@ async def on_ask(message: Message, bot: Bot, chat_row=None) -> None:
     owner = bool(message.from_user and message.from_user.id in config.OWNER_IDS)
     if not owner and not await _chat_ok(message, chat_row):
         return
+    from bot.services import b2b
+    if not await b2b.my_turn(bot, message.chat.id, message.message_id):
+        return   # бот-друг в чате: расшифрует он
     rt = message.reply_to_message
     text = await _text_of(bot, rt)
     await say(bot, message.chat.id, f"📝 {_who(rt)}:\n<blockquote>{esc(text)}</blockquote>" if text else
@@ -102,7 +105,8 @@ async def after_voice(bot: Bot, chat_row, message: Message) -> None:
     """Вызывается после распознавания (middlewares): один раз рассказать о фишке и предложить кнопку."""
     chat_id = chat_row["chat_id"]
     try:
-        if chat_row["voice_auto"]:   # авторасшифровка: текстом на каждое голосовое
+        from bot.services import b2b
+        if chat_row["voice_auto"] and await b2b.my_turn(bot, chat_id, message.message_id):   # авторасшифровка
             text = voice.heard(chat_id, message.message_id)
             if text:
                 await bot.send_message(chat_id, f"📝 {_who(message)}:\n<blockquote>{esc(text)}</blockquote>",

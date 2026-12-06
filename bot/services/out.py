@@ -6,10 +6,12 @@ import contextvars
 from aiogram import Bot
 from aiogram.types import InlineKeyboardMarkup, LinkPreviewOptions, Message, ReplyParameters
 
-from bot.textutil import humanize
+from bot.textutil import feminize, humanize
 
 # внутри этого флага отправка идёт как есть: чужие рекламные посты и рассылки не трогаем
 RAW = contextvars.ContextVar("raw_send", default=False)
+# внутри этого флага уходит ответ нейросети: род не правим (она сама пишет в нужном роде)
+AI_TEXT = contextvars.ContextVar("ai_text", default=False)
 _TEXT_FIELDS = ("text", "caption", "title", "description", "error_message")
 
 
@@ -18,17 +20,20 @@ async def sanitize_requests(make_request, bot, method):
     из текстов, подписей, всплывашек, счетов и надписей на кнопках."""
     if RAW.get():
         return await make_request(bot, method)
+    from bot import config
+    fem = config.FEMALE and not AI_TEXT.get()
+    fix = (lambda t: feminize(humanize(t))) if fem else humanize
     updates = {}
     for field in _TEXT_FIELDS:
         value = getattr(method, field, None)
         if isinstance(value, str):
-            clean = humanize(value)
+            clean = fix(value)
             if clean != value:
                 updates[field] = clean
     markup = getattr(method, "reply_markup", None)
     rows = getattr(markup, "inline_keyboard", None)
     if rows:
-        new_rows = [[b.model_copy(update={"text": humanize(b.text)}) if humanize(b.text) != b.text else b for b in row]
+        new_rows = [[b.model_copy(update={"text": fix(b.text)}) if fix(b.text) != b.text else b for b in row]
                     for row in rows]
         if new_rows != rows:
             updates["reply_markup"] = InlineKeyboardMarkup(inline_keyboard=new_rows)

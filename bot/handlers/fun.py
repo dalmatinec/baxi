@@ -18,7 +18,8 @@ router = Router(name="fun")
 
 
 async def rep_filter(message: Message, chat_row=None, user_row=None) -> dict | bool:
-    if chat_row is None or user_row is None or not chat_row["rep"]:
+    from bot import config
+    if chat_row is None or user_row is None or not chat_row["rep"] or config.LITE:
         return False
     rt = real_reply(message)
     if not rt or not rt.from_user or rt.from_user.is_bot or rt.from_user.id == message.from_user.id:
@@ -42,7 +43,8 @@ async def on_rep(message: Message, bot: Bot, delta: int, target, user_row) -> No
 
 
 async def bday_filter(message: Message, chat_row=None, user_row=None) -> dict | bool:
-    if chat_row is None or user_row is None or not chat_row["bday"]:
+    from bot import config
+    if chat_row is None or user_row is None or not chat_row["bday"] or config.LITE:
         return False
     mmdd = parse_birthday(message.text or "")
     return {"mmdd": mmdd} if mmdd else False

@@ -64,6 +64,17 @@ QUIET_FACTOR = 0.1                      # (раньше «помолчи» сн�
 TOGGLES = {"greet": "Приветствия", "games": "Игры", "pairpoll": "Как вам пара", "results": "Итоги дня",
            "rep": "Репутация", "bday": "Дни рождения", "quiz": "Викторины", "qday": "Вопрос дня", "shop": "Деньги и Жизнь", "bets": "Ставки",
            "share_notes": "Общая память", "reactions": "Реакции", "ads": "Реклама"}
+# Облегчённая версия «для актива» (LITE): без игр, денег, итогов, пары, дней рождения, репутации и викторин
+LITE_OFF = {"games", "pairpoll", "results", "rep", "bday", "quiz", "shop", "bets"}
+
+
+def _lite() -> bool:
+    from bot import config
+    return config.LITE
+
+
+if _lite():
+    TOGGLES = {k: v for k, v in TOGGLES.items() if k not in LITE_OFF}
 CLIENT_TOGGLES = {k: v for k, v in TOGGLES.items() if k != "ads"}  # реклама только у владельца
 
 # Текстовые поля: колонка → (название, лимит, подсказка)

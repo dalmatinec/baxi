@@ -109,6 +109,13 @@ DEFAULT_COOLDOWN = _int("DEFAULT_COOLDOWN", 90)      # пауза между с�
 
 
 # main: твой основной бот (продаёт рекламу, аренду и white label). client: копия для клиента
+# Пол бота: основа, выше любого характера чата, меняется только в .env владельцем (админы чатов не видят).
+# m: мужской (Бакси), f: женский (Карамелька): нейросеть говорит о себе в женском роде, служебные фразы тоже.
+BOT_GENDER = "f" if os.getenv("BOT_GENDER", "m").strip().lower() in ("f", "ж", "female", "woman", "girl") else "m"
+FEMALE = BOT_GENDER == "f"
+# Облегчённая версия «для актива»: только общение, приветствия, вопрос дня, оживление, реакции, общение с ботами.
+# Без денег, игр, свадеб, ставок, итогов дня, пары дня, дней рождения, гороскопа и репутации.
+LITE = os.getenv("LITE", "0").strip().lower() in ("1", "yes", "on", "true")
 EDITION = os.getenv("EDITION", "main")
 IS_MAIN = EDITION == "main"
 INSTANCES_DIR = Path(os.getenv("INSTANCES_DIR", str(ROOT / "instances")))

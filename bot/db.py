@@ -501,14 +501,19 @@ async def _seed_phrases() -> None:
                                   ("о, {name}! рады видеть 👋",), ("о, свежие лица. {name}, привет!",)])
         await conn().execute("INSERT OR REPLACE INTO kv (key, value) VALUES ('phrases_clean3', '1')")
         await conn().commit()
-    async with conn().execute("SELECT value FROM kv WHERE key = 'seed_version'") as cur:
+    if config.FEMALE:   # женская версия: свой набор фраз и своя версия, мужские фразы не заливаем
+        from bot.phrases_seed_f import PHRASES, SEED_VERSION   # noqa: F811
+        key = "seed_version_f"
+    else:
+        key = "seed_version"
+    async with conn().execute("SELECT value FROM kv WHERE key = ?", (key,)) as cur:
         row = await cur.fetchone()
     if row and int(row[0] or 0) >= SEED_VERSION:
         return
     now = time.time()
     await conn().executemany("INSERT OR IGNORE INTO phrases (kind, content, created_at) VALUES (?, ?, ?)",
                              [(phrase_kind(cat), p, now) for cat, items in PHRASES.items() for p in items])
-    await conn().execute("INSERT OR REPLACE INTO kv (key, value) VALUES ('seed_version', ?)", (str(SEED_VERSION),))
+    await conn().execute("INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)", (key, str(SEED_VERSION)))
     await conn().commit()
 
 

@@ -24,10 +24,24 @@ TALK_REPLIES = ["о, наконец-то, я соскучился 😎", "всё
 
 
 @router.message(F.chat.type.in_(GROUPS), F.content_type.in_(TRACKED))
-async def on_message(message: Message, bot: Bot, chat_row=None, user_row=None) -> None:
+async def on_message(message: Message, bot: Bot, chat_row=None, user_row=None, friend_bot=None) -> None:
     if chat_row is None or user_row is None:
         return  # другой бот, канал или аноним-админ: молчим
     chat_id = message.chat.id
+    if friend_bot:   # бот-друг (Бакси, Карамелька): свои правила, чтобы не болтать бесконечно
+        if maint.is_on() or chat_row["quiet_until"] > time.time():
+            return
+        me = await bot.me()
+        rt = message.reply_to_message
+        aliases = brain.parse_aliases(chat_row["bot_name"], chat_row["aliases"])
+        addressed = brain.is_addressed(message.text or message.caption or "", me.username or "", aliases,
+                                       bool(rt and rt.from_user and rt.from_user.id == me.id))
+        from bot.services import b2b
+        try:
+            await b2b.handle(bot, chat_row, message, friend_bot, addressed)
+        except Exception:
+            log.exception("Бот-друг: не ответил в чате %s", chat_id)
+        return
     memory.maybe_update(chat_id, user_row)
 
     trig = await triggers.find(chat_id, message.text or "")
@@ -97,6 +111,8 @@ async def on_message(message: Message, bot: Bot, chat_row=None, user_row=None) -
 
     author = user_row["name"]
     intent = brain.detect_intent(text) if act is brain.Act.AI_REPLY else None
+    if config.LITE and intent == "quiz":
+        intent = None   # облегчённая версия: без викторин
     if intent == "quiz" and not (chat_row["games"] and chat_row["quiz"]):
         intent = None
     if intent in ("quiet", "talk"):

@@ -1,6 +1,6 @@
 """Общее для админки: главное меню, клавиатуры, показ экранов."""
 
-from aiogram import F, Router
+from aiogram import Bot, F, Router
 from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
@@ -141,7 +141,7 @@ async def menu_kb() -> InlineKeyboardMarkup:
          (f"📣 Реклама · {w['orders']}" if w["orders"] else "📣 Реклама", "sec:ads", "danger" if w["orders"] else None)],
         [("🧠 ИИ и голос", "aiv:menu"), ("🗂 Фразы, стикеры", "ph:menu")],
         [("🤖 ИИ и расход", "spend"), ("⚙️ Настройки", "cfg:menu")],
-        ([("💼 Клиенты", "cl:list", "success")] if config.IS_MAIN else [])
+        ([("💼 Клиенты", "cl:list", "success")] if config.IS_MAIN and not config.LITE else [])
         + ([("🛡 Моя защита", "cg:menu")] if config.CREATOR_IDS else []),
     ])
 
@@ -157,7 +157,7 @@ SECTIONS = {
         [("🧾 Заказы", "or:list"), ("📅 Аренды", "rent:list")],
         [("⭐ Донаты", "dn:top"), ("👛 Кошельки", "pay:info")],
         [("🛒 Товары за звёзды", "sh:menu"), ("🧾 Платежи и возвраты", "sh:pay")],
-        [("💵 Деньги и Жизнь: выдать, тесты", "eca:menu", "success")],
+        [] if config.LITE else [("💵 Деньги и Жизнь: выдать, тесты", "eca:menu", "success")],
     ]),
     "look": ("🎨 <b>Оформление</b>\n\nТо, что люди видят в личке, тексты бота в чатах, премиум-эмодзи и фразы.", [
         [("📄 Меню и экраны лички", "se:list", "primary"), ("✏️ Тексты бота в чатах", "cfg:tx")],
@@ -419,6 +419,7 @@ async def cb_ai_voice(cb: CallbackQuery, state: FSMContext) -> None:
                    "Голос включается в каждом чате отдельно: 💬 Чаты → чат → 🎙 Голос.",
                kb([[("🎛 Голоса", "ev:list"), ("🧪 Проверки", "chk:menu")],
                    [("🗣 Ударения", "say:list"), (f"⏳ Пауза: {await _delay_label()}", "dl:menu")],
+                   [("🤝 Боты-друзья", "fb:menu")],
                    [("🤖 Расход ИИ", "spend"), ("🎙 Расход голоса", "vspend:1")],
                    [("🎚 Частота и доля ИИ для всех чатов", "cfg:cap")],
                    [BACK_MENU]]))
@@ -873,6 +874,122 @@ async def on_manner_text(message: Message, state: FSMContext) -> None:
     await state.clear()
     await message.answer("✅ Сохранил. Работает сразу во всех чатах, где подача включена")
     await _manner_card(message, mid)
+
+
+class FriendEdit(StatesGroup):
+    add = State()
+    about = State()
+
+
+async def _friends_menu(target, bot) -> None:
+    """🤝 Боты-друзья: кого из ботов видим в группах и как с ними общаемся."""
+    from bot.services import b2b
+    c = await b2b.cfg()
+    items = await b2b.friends()
+    me = await bot.me()
+    lines = [f"🤖 @{esc(f.get('username') or '?')}" + ("" if f.get("id") else " · ещё не видела в чатах"
+                                                        if config.FEMALE else " · ещё не видел в чатах")
+             + (f"\n<i>{esc(short(f.get('about', ''), 120))}</i>" if f.get("about") else "") for f in items]
+    cap = "без лимита" if not c["day_cap"] else f"{c['day_cap']} в день"
+    text = ("🤝 <b>Боты-друзья</b>\n\n"
+            "Другие твои боты, которых этот бот видит в группах и с кем может болтать. Чужих ботов не видит.\n\n"
+            + ("\n".join(lines) if lines else "Пока никого.") +
+            f"\n\nОбщение: <b>{'вкл' if c['on'] else 'выкл'}</b> · разговор до <b>{c['turns']}</b> сообщений, "
+            f"на последнее реакция · пауза <b>{c['pause_min']} мин</b> · ответов <b>{cap}</b> на чат\n\n"
+            f"Мой юзернейм для другого бота: <code>@{esc(me.username or '')}</code>\n\n"
+            "<b>Чтобы видели друг друга</b>, у обоих ботов в @BotFather → Bot Settings: включить Bot-to-Bot "
+            "Communication и выключить Group Privacy, и сделать обоих админами в группе. Добавь друг друга сюда "
+            "в обоих ботах: тогда они ещё и здороваются, задают вопрос дня и отвечают на погоду по очереди")
+    rows = [[(f"🤖 @{(f.get('username') or '?')[:20]}", f"fb:i:{i}")] for i, f in enumerate(items)]
+    rows.append([("➕ Добавить бота", "fb:add", "success"), (f"{'✅' if c['on'] else '❌'} Общение", "fb:on")])
+    rows.append([(("✅ " if c["turns"] == v else "") + f"💬 До {v} сообщ.", f"fb:t:{v}") for v in b2b.TURN_STEPS])
+    rows.append([(("✅ " if c["pause_min"] == v else "") + f"⏸ {v} мин", f"fb:p:{v}") for v in b2b.PAUSE_STEPS])
+    caps = [(("✅ " if c["day_cap"] == v else "") + ("∞" if not v else str(v)) + " в день", f"fb:c:{v}")
+            for v in b2b.CAP_STEPS]
+    rows += [caps[:2], caps[2:]]
+    rows.append([("⬅️ ИИ и голос", "aiv:menu"), BACK_MENU])
+    await show(target, text, kb(rows))
+
+
+@router.callback_query(lambda c: (c.data or "").startswith("fb:"))
+async def cb_friends(cb: CallbackQuery, state: FSMContext, bot: Bot) -> None:
+    from bot.services import b2b
+    parts = cb.data.split(":")
+    op = parts[1]
+    await cb.answer()
+    if op == "menu":
+        await state.clear()
+        return await _friends_menu(cb, bot)
+    if op == "on":
+        await b2b.set_cfg(on=0 if (await b2b.cfg())["on"] else 1)
+    elif op in ("t", "p", "c"):
+        v = int(parts[2])
+        key, steps = {"t": ("turns", b2b.TURN_STEPS), "p": ("pause_min", b2b.PAUSE_STEPS),
+                      "c": ("day_cap", b2b.CAP_STEPS)}[op]
+        if v in steps:
+            await b2b.set_cfg(**{key: v})
+    elif op == "add":
+        await state.set_state(FriendEdit.add)
+        return await show(cb, "➕ Пришли юзернейм бота-друга, например <code>@baksi_bot</code>. Его юзернейм "
+                              "показан в его админке в этом же разделе.", kb([[("Отмена", "fb:menu")]]))
+    elif op in ("i", "a", "d", "dd"):
+        i = int(parts[2])
+        items = await b2b.friends()
+        if not 0 <= i < len(items):
+            return await _friends_menu(cb, bot)
+        f = items[i]
+        if op == "a":
+            await state.set_state(FriendEdit.about)
+            await state.update_data(fb_i=i)
+            return await show(cb, f"✏️ Кто для тебя @{esc(f.get('username', ''))}? Одной-двумя фразами, например: "
+                                  "это Бакси, мой друг из Алматы, мы любим подкалывать друг друга",
+                              kb([[("Отмена", f"fb:i:{i}")]]))
+        if op == "d":
+            return await show(cb, f"🗑 Убрать @{esc(f.get('username', ''))} из друзей? Этот бот перестанет его видеть",
+                              kb([[("🗑 Да, убрать", f"fb:dd:{i}", "danger"), ("Отмена", f"fb:i:{i}")]]))
+        if op == "dd":
+            items.pop(i)
+            await b2b.save_friends(items)
+            return await _friends_menu(cb, bot)
+        return await show(cb, f"🤖 <b>@{esc(f.get('username', ''))}</b>\n"
+                              f"ID: {f.get('id') or 'узнаю, когда он напишет в общем чате'}\n\n"
+                              f"<b>Кто он для тебя:</b> {esc(f.get('about') or 'не указано')}",
+                          kb([[("✏️ Кто он для тебя", f"fb:a:{i}"), ("🗑 Убрать", f"fb:d:{i}", "danger")],
+                              [("⬅️ Боты-друзья", "fb:menu")]]))
+    await _friends_menu(cb, bot)
+
+
+@router.message(FriendEdit.add, F.text)
+async def on_friend_add(message: Message, state: FSMContext, bot: Bot) -> None:
+    import re as _re
+
+    from bot.services import b2b
+    m = _re.match(r"^@?([A-Za-z][A-Za-z0-9_]{3,31})(?:\s+(\d{5,15}))?$", message.text.strip())
+    if not m:
+        return await message.answer("Нужен юзернейм бота, например @baksi_bot")
+    me = await bot.me()
+    if m.group(1).lower() == (me.username or "").lower():
+        return await message.answer("Это я сам. Нужен юзернейм другого бота")
+    items = [f for f in await b2b.friends() if f.get("username", "").lower() != m.group(1).lower()]
+    items.append({"username": m.group(1), "id": int(m.group(2)) if m.group(2) else 0, "about": ""})
+    await b2b.save_friends(items)
+    await state.clear()
+    await message.answer(f"✅ Добавил @{esc(m.group(1))}. Теперь напиши, кто он для тебя: открой его в списке",
+                         parse_mode="HTML")
+    await _friends_menu(message, bot)
+
+
+@router.message(FriendEdit.about, F.text)
+async def on_friend_about(message: Message, state: FSMContext, bot: Bot) -> None:
+    from bot.services import b2b
+    i = (await state.get_data()).get("fb_i", -1)
+    items = await b2b.friends()
+    await state.clear()
+    if 0 <= i < len(items):
+        items[i]["about"] = message.text.strip()[:300]
+        await b2b.save_friends(items)
+        await message.answer("✅ Сохранил")
+    await _friends_menu(message, bot)
 
 
 @router.callback_query(lambda c: c.data == "ev:list")

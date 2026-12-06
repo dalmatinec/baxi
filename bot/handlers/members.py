@@ -33,6 +33,9 @@ async def on_join(message: Message, bot: Bot, chat_row=None) -> None:
             continue
         if not chat_row["greet"]:
             continue
+        from bot.services import b2b
+        if not await b2b.my_turn(bot, message.chat.id, user.id):
+            continue   # бот-друг в чате: здороваемся по очереди, этого встречает он
         try:
             async with talk.chat_lock(message.chat.id):
                 await talk.greet(bot, chat_row, user.id, name, thread=talk.thread_of(message))

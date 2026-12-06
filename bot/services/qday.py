@@ -57,6 +57,9 @@ async def tick(bot: Bot) -> None:
         if not chat["qday"] or chat["last_qday"] == today:
             continue
         await db.update_chat(chat["chat_id"], last_qday=today)
+        from bot.services import b2b
+        if not await b2b.my_turn(bot, chat["chat_id"], now.toordinal()):
+            continue   # в чате есть бот-друг: вопрос дня задаём по очереди, сегодня его день
         if sum((await db.days_totals(chat["chat_id"], recent)).values()) < 5:
             continue  # чат почти мёртвый, не спамим
         try:
@@ -82,8 +85,11 @@ async def revive_tick(bot: Bot) -> None:
         if not last or not minutes * 60 < t - last < 12 * 3600 or chat["last_revive"] > last:
             continue  # ещё не тихо, давно мёртвый чат или в эту тишину уже оживляли
         await db.update_chat(chat["chat_id"], last_revive=t)
+        from bot.services import b2b
+        if not await b2b.my_turn(bot, chat["chat_id"], datetime.now(config.TZ).toordinal() + 1):
+            continue   # бот-друг в чате: оживляет тот, кто сегодня не задаёт вопрос дня
         roll = random.random()
-        if roll < 0.2 and chat["games"] and chat["quiz"]:
+        if roll < 0.2 and chat["games"] and chat["quiz"] and not config.LITE:
             text = "скучно сидим... кто за викторину? пишите /quiz 🧠"
         elif roll < 0.4:
             text = "❓ " + (await db.random_phrase("qday") or "как у кого день?")

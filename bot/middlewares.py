@@ -80,7 +80,12 @@ class GroupTracker(BaseMiddleware):
             data["chat_row"] = chat
             ai.CURRENT_CHAT.set(chat)  # для тарифа: бесплатным чатам нейросеть не отвечает
             user = event.from_user
-            if user and not user.is_bot and not event.sender_chat and event.content_type in TRACKED:
+            friend = None
+            if user and user.is_bot and user.id != data["bot"].id:   # бот-друг (Bot-to-Bot): видим как участника
+                from bot.services import b2b
+                friend = await b2b.friend_of(user)
+                data["friend_bot"] = friend
+            if user and (not user.is_bot or friend) and not event.sender_chat and event.content_type in TRACKED:
                 name = full_name(user.first_name, user.last_name, user.username)
                 data["user_row"] = await db.touch_user(event.chat.id, user.id, name, user.username or "")
                 reply_name, reply_user_id = "", 0
@@ -91,7 +96,7 @@ class GroupTracker(BaseMiddleware):
                     reply_name = chat["bot_name"] if rt.from_user.id == bot.id else \
                         full_name(rt.from_user.first_name, rt.from_user.last_name, rt.from_user.username)
                 text = describe(event)
-                if event.content_type == "voice":
+                if event.content_type == "voice" and not friend:
                     from bot.services import voice
                     if voice.enabled(chat):   # 🎙 включён: голосовое становится текстом для памяти и ответа
                         heard = await voice.hear(data["bot"], event)
@@ -101,15 +106,16 @@ class GroupTracker(BaseMiddleware):
                             await after_voice(data["bot"], chat, event)
                 await db.add_history(event.chat.id, event.message_id, user.id, name, text, reply_name,
                                      reply_user_id=reply_user_id)
-                from bot.services import talk as _talk
-                _talk.mark_human(event.chat.id)
-                await db.add_daily(event.chat.id, user.id, name, is_mat(event.text or event.caption or ""))
-                from bot.economy import hooks  # опыт и монеты за сообщение (не чаще 2 раз в минуту)
-                await hooks.on_group_message(data["bot"], chat, event, name)
-                # ответили «ахаха» на чужое сообщение: автору плюс в «самого смешного»
-                if (rt and rt.from_user and not rt.from_user.is_bot and rt.from_user.id != user.id
-                        and (is_laugh(event.text or "") or (event.sticker and event.sticker.emoji in LAUGH_EMOJI))):
-                    await db.add_laugh(event.chat.id, rt.from_user.id, reply_name)
+                if not friend:   # бот-друг: в памяти переписки есть, но людей, итоги и монеты не трогает
+                    from bot.services import talk as _talk
+                    _talk.mark_human(event.chat.id)
+                    await db.add_daily(event.chat.id, user.id, name, is_mat(event.text or event.caption or ""))
+                    from bot.economy import hooks  # опыт и монеты за сообщение (не чаще 2 раз в минуту)
+                    await hooks.on_group_message(data["bot"], chat, event, name)
+                    # ответили «ахаха» на чужое сообщение: автору плюс в «самого смешного»
+                    if (rt and rt.from_user and not rt.from_user.is_bot and rt.from_user.id != user.id
+                            and (is_laugh(event.text or "") or (event.sticker and event.sticker.emoji in LAUGH_EMOJI))):
+                        await db.add_laugh(event.chat.id, rt.from_user.id, reply_name)
         except Exception:
             log.exception("Не удалось записать сообщение в базу")
         return await handler(event, data)

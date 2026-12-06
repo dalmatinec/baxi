@@ -19,7 +19,8 @@ log = logging.getLogger(__name__)
 
 def enabled(chat) -> bool:
     """Экономика в чате включена тумблером «Монеты и Жизнь» (колонка shop в настройках чата)."""
-    return bool(chat and chat["shop"])
+    from bot import config
+    return bool(chat and chat["shop"]) and not config.LITE
 
 
 async def on_group_message(bot: Bot, chat, message: Message, name: str) -> None:

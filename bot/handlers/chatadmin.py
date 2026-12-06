@@ -206,9 +206,11 @@ def _activity(c, owner: bool = False) -> tuple[str, list]:
             f"🌙 Тихие часы: <b>{quiet_text(c['quiet_from'], c['quiet_to'])}</b>\n"
             f"<i>ночью сам не пишу, но отвечаю, если позвать</i>\n"
             f"🌙 Оживлять тишину: <b>{revive}</b>\n"
-            f"<i>днём, если в чате тихо, бот вкинет шутку, вопрос или позовёт на викторину</i>\n"
-            f"😏 Юмор: <b>{presets.HUMOR.get(c['humor'], '')}</b>\n"
-            f"🕚 Итоги дня: <b>{results}</b>\n\n"
+            + ("<i>днём, если в чате тихо, вкину шутку или вопрос</i>\n" if config.LITE else
+               "<i>днём, если в чате тихо, бот вкинет шутку, вопрос или позовёт на викторину</i>\n")
+            + f"😏 Юмор: <b>{presets.HUMOR.get(c['humor'], '')}</b>\n"
+            + ("\n" if config.LITE else f"🕚 Итоги дня: <b>{results}</b>\n\n")
+            + 
             "<i>Если меня зовут по имени или отвечают мне, отвечаю всегда.</i>")
     steps = [(i, v) for i, v in enumerate(presets.CHANCE_STEPS) if v <= cap_chance + 1e-9]
     rows = [[_opt("выкл" if v == 0 else pct(v), f"mc:v:{cid}:chance:{i}", abs(min(c["chance"], cap_chance) - v) < 1e-6)
@@ -220,8 +222,9 @@ def _activity(c, owner: bool = False) -> tuple[str, list]:
     rows.append([_opt("🌙 выкл" if m == 0 else f"{m} мин", f"mc:v:{cid}:rv:{m}", c["revive"] == m)
                  for m in presets.REVIVE_MINUTES])
     rows.append([_opt(label, f"mc:v:{cid}:humor:{k}", c["humor"] == k) for k, label in presets.HUMOR.items()])
-    rows.append([_opt(f"{h}:00", f"mc:v:{cid}:rh:{h}", bool(c["results"]) and c["results_hour"] == h)
-                 for h in (21, 22, 23)] + [_opt("Выкл", f"mc:v:{cid}:rh:0", not c["results"])])
+    if not config.LITE:
+        rows.append([_opt(f"{h}:00", f"mc:v:{cid}:rh:{h}", bool(c["results"]) and c["results_hour"] == h)
+                     for h in (21, 22, 23)] + [_opt("Выкл", f"mc:v:{cid}:rh:0", not c["results"])])
     return text, rows
 
 
@@ -232,7 +235,7 @@ async def section(target, chat_id: int, sec: str) -> None:
     if sec == "who":
         text = (f"🎭 <b>Личность</b>\n\n<b>Имя:</b> {esc(c['bot_name'])}\n"
                 f"<b>Ещё откликается на:</b> {esc(c['aliases']) or 'нет'}\n\n"
-                f"<b>Кто он и характер:</b>\n<blockquote expandable>{esc(short(c['persona'], 2500))}</blockquote>\n"
+                f"<b>{'Кто она' if config.FEMALE else 'Кто он'} и характер:</b>\n<blockquote expandable>{esc(short(c['persona'], 2500))}</blockquote>\n"
                 f"<b>Тема чата:</b>\n<blockquote>{esc(short(c['topic'], 600))}</blockquote>\n"
                 "<i>Характер можно писать длинно и подробно: кто он, где находится, как общается. "
                 "Чем подробнее, тем живее бот.</i>")
@@ -251,12 +254,14 @@ async def section(target, chat_id: int, sec: str) -> None:
                              f"mc:lock:{cid}")])
         rows.append(back)
     elif sec == "fx":
-        text = (f"🎲 <b>Фишки в {esc(c['title'] or '')}</b>\n\nНажми, чтобы включить или выключить.\n\n"
-                f"🧠 Вопросов в викторине: <b>{c['quiz_count']}</b>")
+        text = (f"🎲 <b>Фишки в {esc(c['title'] or '')}</b>\n\nНажми, чтобы включить или выключить."
+                + ("" if config.LITE else f"\n\n🧠 Вопросов в викторине: <b>{c['quiz_count']}</b>"))
         items = list(CLIENT_TOGGLES.items())
         rows = [[(f"{'✅' if c[f] else '❌'} {label}", f"mc:t:{cid}:{f}") for f, label in items[i:i + 2]]
                 for i in range(0, len(items), 2)]
-        rows.append([_opt(f"🧠 {n} вопросов", f"mc:v:{cid}:qc:{n}", c["quiz_count"] == n) for n in presets.QUIZ_COUNTS])
+        if not config.LITE:
+            rows.append([_opt(f"🧠 {n} вопросов", f"mc:v:{cid}:qc:{n}", c["quiz_count"] == n)
+                         for n in presets.QUIZ_COUNTS])
         from bot.services import voice
         if c["voice"] and voice.available():
             lo, hi = voice.every_range(c)

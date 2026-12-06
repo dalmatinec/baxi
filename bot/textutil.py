@@ -111,6 +111,45 @@ def typed_tags(html: str) -> str:
     return _TYPED_TAG.sub(lambda m: f"<{m.group(1)}{m.group(2).lower()}>", html)
 
 
+# Служебные фразы бота в мужском роде → женский (BOT_GENDER=f). Только явные «я сделал»: с заглавной буквы
+# в начале фразы или после «я». Ответы нейросети не трогаем (out.AI_TEXT), она и так пишет в женском роде.
+_FEM_VERBS = ("сохранил записал отправил добавил удалил переименовал убрал поставил включил выключил понял запомнил "
+              "отпустил снял сбросил проверил расшифровал принял получил подключил выдал вернул обновил разобрал "
+              "нашёл перевёл забыл услышал увидел заметил закрепил создал передал открыл закрыл исправил подготовил "
+              "соскучился притих рад готов согласен уверен занят должен смог мог пропустил").split()
+_FEM_MAP = {"нашёл": "нашла", "перевёл": "перевела", "рад": "рада", "готов": "готова", "согласен": "согласна",
+            "уверен": "уверена", "занят": "занята", "должен": "должна", "смог": "смогла", "мог": "могла",
+            "соскучился": "соскучилась", "притих": "притихла"}
+_FEM_START = re.compile(r"(^|[\n.!?]\s*|[^\w\s<>&;]\s*)(" + "|".join(v.capitalize() for v in _FEM_VERBS) + r")\b")
+_FEM_AFTER_I = re.compile(r"\b([Яя]|[Яя] уже|[Яя] не|[Яя] тоже|[Яя] так|[Яя] всё) (" + "|".join(_FEM_VERBS) + r")\b")
+_FEM_SKIP = re.compile(r"(<blockquote[^>]*>.*?</blockquote>|<code>.*?</code>|<pre>.*?</pre>|<a [^>]*>.*?</a>)", re.S)
+_FEM_PHRASES = {"не разобрал,": "не разобрала,", "сам не": "сама не", "Сам влезаю": "Сама влезаю",
+                "я сам.": "я сама."}
+_FEM_LEAD = re.compile(r"^(\W*)(" + "|".join(_FEM_VERBS) + r")\b")   # «понял, час молчу» в начале сообщения
+
+
+def _fem(word: str) -> str:
+    low = word.lower()
+    out = _FEM_MAP.get(low, low + "а")
+    return out.capitalize() if word[0].isupper() else out
+
+
+def feminize(text: str) -> str:
+    """Служебный текст бота в женском роде: «✅ Сохранил» → «✅ Сохранила», «я понял» → «я поняла»."""
+    if not text:
+        return text
+    parts = _FEM_SKIP.split(text)   # цитаты, код и имена-ссылки не трогаем: там чужие слова
+    for i in range(0, len(parts), 2):
+        t = _FEM_START.sub(lambda m: m.group(1) + _fem(m.group(2)), parts[i])
+        if i == 0:
+            t = _FEM_LEAD.sub(lambda m: m.group(1) + _fem(m.group(2)), t)
+        t = _FEM_AFTER_I.sub(lambda m: m.group(1) + " " + _fem(m.group(2)), t)
+        for a, b in _FEM_PHRASES.items():
+            t = t.replace(a, b)
+        parts[i] = t
+    return "".join(parts)
+
+
 def humanize(text: str) -> str:
     """Убирает то, что выдаёт нейросеть: длинные тире, кавычки-ёлочки, многоточие одним символом."""
     return (text or "").translate(_HUMANIZE).replace("…", "...")

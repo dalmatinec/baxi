@@ -357,7 +357,7 @@ async def tick(bot: Bot) -> None:
     if now.minute in (0, 30):
         trim_memory()
     results_off = await db.kv_get("results_off") == "1"   # владелец выключил итоги дня во всех чатах
-    for chat in await db.list_chats():
+    for chat in await db.list_chats() if not config.LITE else []:   # облегчённая: без итогов, пары, др
         ai.CURRENT_CHAT.set(chat)
         try:
             if (chat["results"] and not results_off and now.hour == chat["results_hour"]
@@ -389,7 +389,8 @@ async def tick(bot: Bot) -> None:
         log.exception("Вопрос дня: ошибка в расписании")
     from bot.economy import hooks as economy
     try:
-        await economy.tick(bot)  # брошенные кости, призы недели
+        if not config.LITE:
+            await economy.tick(bot)  # брошенные кости, призы недели
     except Exception:
         log.exception("Экономика: ошибка в расписании")
     try:
@@ -399,7 +400,8 @@ async def tick(bot: Bot) -> None:
         log.exception("Создатель: юзернеймы не обновились")
     try:
         from bot.services import tips
-        await tips.tick(bot)    # подсказки Бакси в живых чатах
+        if not config.LITE:      # подсказки рассказывают про деньги и игры: в облегчённой версии их нет
+            await tips.tick(bot)    # подсказки Бакси в живых чатах
     except Exception:
         log.exception("Подсказки: ошибка в расписании")
     await stars.expire_titles(bot)

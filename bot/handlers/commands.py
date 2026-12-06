@@ -14,12 +14,26 @@ from bot.services.out import say
 
 log = logging.getLogger(__name__)
 router = Router(name="commands")
+LITE_HELP = ("💬 <b>{name} тут для общения</b>\n\n"
+             "Пиши мне по имени или отвечай на мои сообщения, я всегда отвечу. Иногда {self_} влезаю в разговор, "
+             "встречаю новичков, кидаю вопрос дня и оживляю тишину\n\n"
+             "<b>Команды</b>\n"
+             "/text ответом на голосовое: расшифрую\n"
+             "/autotext: расшифровывать все голосовые\n"
+             "погода Алматы · курсы\n"
+             "помолчи: притихну на час, /talk: снова говорю\n\n"
+             "Админам: /settings настройки, /call зазывала")
 
 
 async def command_filter(message: Message, chat_row=None) -> dict | bool:
     if chat_row is None:
         return False
     name = brain.detect_command(message.text or "")
+    from bot import config
+    if config.LITE and name in ("results", "pair"):
+        return False   # облегчённая версия: без итогов и пары дня
+    if name == "help" and not config.LITE:
+        return False   # у полной версии своя справка /baksi (games.py)
     return {"command": name} if name else False
 
 
@@ -28,7 +42,11 @@ async def on_command(message: Message, bot: Bot, command: str, chat_row) -> None
     chat_id = message.chat.id
     admin = await perms.is_admin(bot, message)
     try:
-        if command == "results":
+        if command == "help":
+            from bot import config
+            await say(bot, chat_id, LITE_HELP.format(name=chat_row["bot_name"],
+                                                     self_="сама" if config.FEMALE else "сам"), reply_to=message)
+        elif command == "results":
             await _results(bot, message, chat_row, admin)
         elif command == "settings":
             if not admin:
