@@ -105,7 +105,11 @@ async def render(bot: Bot, key: str, user: User | None) -> tuple[str, str, Inlin
                 break
         button_rows = button_rows[:cut] + added + button_rows[cut:]
     if key == "start" and user and user.id in config.OWNER_IDS:
-        button_rows.append([InlineKeyboardButton(text="⚙️ Админка", callback_data="menu")])
+        admin = InlineKeyboardButton(text="⚙️ Админка", callback_data="menu")
+        if button_rows and len(button_rows[-1]) == 1:   # рядом с одиночной кнопкой (Поддержка), а не отдельной строкой
+            button_rows[-1] = button_rows[-1] + [admin]
+        else:
+            button_rows.append([admin])
     return text, screen["photo"], InlineKeyboardMarkup(inline_keyboard=button_rows)
 
 

@@ -51,6 +51,8 @@ def defaults() -> dict[str, dict]:
                                 "⚙️ <b>Админ чата?</b> Имя, характер, частоту, тихие часы и фишки настраиваешь сам: "
                                 "/mychats в личке или /settings в чате.\n\nВсе команды в чате: /help")
         data["start"]["buttons"] = [b for b in data["start"]["buttons"] if b.get("action") not in ("screen:wl",)]
+        for b in data["start"]["buttons"]:   # компактно: Реклама и Что я умею в один ряд, Поддержка ниже
+            b["row"] = {"screen:add": 0, "screen:ads": 1, "screen:help": 1, "act:support": 2}.get(b["action"], b["row"])
     if config.FEMALE:
         data["start"]["photo"] = ""   # аватарка по умолчанию от Бакси (кот): своя ставится в админке
     return data
