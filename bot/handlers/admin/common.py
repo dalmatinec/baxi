@@ -666,7 +666,9 @@ ELEVEN_SAMPLE = ("Привет, мои хорошие! Соскучилась п
                  "Салам! Ну что, опять без меня всё обсудили? [laughs] Ладно, рассказывайте, что у вас нового.")
 
 
-OZV_SAMPLE = ("Можно доколупаться? Ты чего тут сидишь, как подснежник, весну ждёшь? Давай, пирожок, "
+OZV_SAMPLE_F = ("Так, солнышки мои, докладывайте обстановку! Сидите тут, как снежинки, весну ждёте? Переходим к "
+                "самому интересному пункту повестки: кто сегодня меня порадует?")
+OZV_SAMPLE = OZV_SAMPLE_F if config.FEMALE else ("Можно доколупаться? Ты чего тут сидишь, как подснежник, весну ждёшь? Давай, пирожок, "
               "вываливай суть происходящего, мы подошли к самому интересному разделу данной ситуации.")
 
 
@@ -746,9 +748,8 @@ async def cb_eleven_card(cb: CallbackQuery) -> None:
 
 async def _manner_sample(mid: str) -> str:
     """Фраза для ▶️ Послушать в этой подаче: у Озвучки готовая, у своих нейросеть пишет по тексту подачи."""
-    from bot import prompts
     from bot.services import voice
-    if mid == "ozv" and await voice.manner_text("ozv") == prompts.MANNER_OZV:
+    if mid == "ozv" and await voice.manner_text("ozv") == voice.default_ozv()["text"]:
         return OZV_SAMPLE
     text = await voice.manner_text(mid)
     if text and ai.enabled():

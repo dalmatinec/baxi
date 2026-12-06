@@ -353,13 +353,20 @@ def calm_tags(text: str, chat_id: int = 0) -> str:
 # ---------- 🎭 подачи: как Бакси говорит (поверх характера чата). Хранятся в kv «manners» ----------
 # {id: {"name", "text"}}; «ozv» (Озвучка) встроенная: текст можно менять и вернуть как было, удалить нельзя.
 
-async def manners() -> dict[str, dict]:
+def default_ozv() -> dict:
+    """Встроенная подача: у Бакси угарная озвучка пранков, у женской версии игривая и без грубости."""
     from bot import prompts
+    if config.FEMALE:
+        return {"name": "Озорница", "text": prompts.MANNER_OZV_F}
+    return {"name": "Озвучка", "text": prompts.MANNER_OZV}
+
+
+async def manners() -> dict[str, dict]:
     try:
         saved = json.loads(await db.kv_get("manners", "{}") or "{}")
     except ValueError:
         saved = {}
-    out = {"ozv": {"name": "Озвучка", "text": prompts.MANNER_OZV}}
+    out = {"ozv": default_ozv()}
     for mid, m in saved.items():
         if isinstance(m, dict) and m.get("text"):
             out[mid] = {"name": (m.get("name") or out.get(mid, {}).get("name") or "Подача")[:30], "text": m["text"]}
@@ -377,8 +384,7 @@ async def save_manner(mid: str, name: str | None = None, text: str | None = None
     if mid == "ozv" and text == "":
         saved.pop("ozv", None)
         if name is not None:
-            from bot import prompts
-            saved["ozv"] = {"name": name, "text": prompts.MANNER_OZV}
+            saved["ozv"] = {"name": name, "text": default_ozv()["text"]}
     else:
         saved[mid] = item
     await db.kv_set("manners", json.dumps(saved, ensure_ascii=False))
