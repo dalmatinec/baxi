@@ -505,6 +505,18 @@ async def _seed_phrases() -> None:
     if config.FEMALE:   # женская версия: свой набор фраз и своя версия, мужские фразы не заливаем
         from bot.phrases_seed_f import PHRASES, SEED_VERSION   # noqa: F811
         key = "seed_version_f"
+        async with conn().execute("SELECT value FROM kv WHERE key = 'phrases_nocomma_f'") as cur:
+            nocomma = await cur.fetchone()
+        if not nocomma:   # стартовые фразы раньше были с запятыми: заменяем на новые, без дублей
+            for cat, items in PHRASES.items():
+                for p in items:
+                    await conn().execute("UPDATE OR IGNORE phrases SET content = ? WHERE kind = ? AND content != ? "
+                                         "AND REPLACE(REPLACE(content, ', ', ' '), ',', '') = ?",
+                                         (p, phrase_kind(cat), p, p))
+                    await conn().execute("DELETE FROM phrases WHERE kind = ? AND content != ? AND content LIKE '%,%' "
+                                         "AND REPLACE(REPLACE(content, ', ', ' '), ',', '') = ?", (phrase_kind(cat), p, p))
+            await conn().execute("INSERT OR REPLACE INTO kv (key, value) VALUES ('phrases_nocomma_f', '1')")
+            await conn().commit()
     else:
         key = "seed_version"
     async with conn().execute("SELECT value FROM kv WHERE key = ?", (key,)) as cur:
