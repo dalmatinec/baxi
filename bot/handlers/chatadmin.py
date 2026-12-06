@@ -205,7 +205,8 @@ def _activity(c, owner: bool = False) -> tuple[str, list]:
             f"⏱ Пауза между влезаниями: <b>{c['cooldown']} сек</b>\n"
             f"🌙 Тихие часы: <b>{quiet_text(c['quiet_from'], c['quiet_to'])}</b>\n"
             f"<i>ночью сам не пишу, но отвечаю, если позвать</i>\n"
-            f"🌙 Оживлять тишину: <b>{revive}</b>\n"
+            f"🌙 Оживлять тишину: <b>{revive}</b>"
+            + (f", чем: <b>{presets.REVIVE_MODES.get(c['revive_mode'] or 'phrase', '')}</b>\n" if c["revive"] else "\n")
             + ("<i>днём, если в чате тихо, вкину шутку или вопрос</i>\n" if config.LITE else
                "<i>днём, если в чате тихо, бот вкинет шутку, вопрос или позовёт на викторину</i>\n")
             + f"😏 Юмор: <b>{presets.HUMOR.get(c['humor'], '')}</b>\n"
@@ -221,6 +222,9 @@ def _activity(c, owner: bool = False) -> tuple[str, list]:
                       (a, b) == (c["quiet_from"], c["quiet_to"])) for i, (a, b) in enumerate(presets.QUIET_OPTIONS)])
     rows.append([_opt("🌙 выкл" if m == 0 else f"{m} мин", f"mc:v:{cid}:rv:{m}", c["revive"] == m)
                  for m in presets.REVIVE_MINUTES])
+    if c["revive"]:
+        rows.append([_opt(label, f"mc:v:{cid}:rm:{k}", (c["revive_mode"] or "phrase") == k)
+                     for k, label in presets.REVIVE_MODES.items()])
     rows.append([_opt(label, f"mc:v:{cid}:humor:{k}", c["humor"] == k) for k, label in presets.HUMOR.items()])
     if not config.LITE:
         rows.append([_opt(f"{h}:00", f"mc:v:{cid}:rh:{h}", bool(c["results"]) and c["results_hour"] == h)
@@ -450,6 +454,8 @@ async def cb_value(cb: CallbackQuery, bot: Bot) -> None:
             await db.update_chat(cid, quiet_from=a, quiet_to=b)
         elif key == "rv" and int(val) in presets.REVIVE_MINUTES:
             await db.update_chat(cid, revive=int(val))
+        elif key == "rm" and val in presets.REVIVE_MODES:
+            await db.update_chat(cid, revive_mode=val)
         elif key == "humor" and int(val) in presets.HUMOR:
             await db.update_chat(cid, humor=int(val))
         elif key == "rh":

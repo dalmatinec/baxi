@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 
 from aiogram import Bot
 
-from bot import ai, config, db
+from bot import ai, config, db, prompts
 from bot.services import talk
 from bot.services.out import say
 from bot.textutil import esc
@@ -68,6 +68,31 @@ async def tick(bot: Bot) -> None:
             log.info("Вопрос дня в %s не отправился: %s", chat["chat_id"], exc)
 
 
+async def _revive_ai(bot: Bot, chat, minutes: int) -> bool:
+    """Оживить чат нейросетью: в своём характере и по теме, глядя на последние сообщения. Чат без ИИ
+    (бесплатный, лимит кончился): False, тогда оживляем заготовкой."""
+    from bot.services.out import AI_TEXT
+    ai.CURRENT_CHAT.set(chat)
+    system, history = await talk.context(chat)
+    task = (f"Переписка в чате:\n{history}\n\nВ чате тихо уже {minutes} минут. "
+            f"{'Сама' if config.FEMALE else 'Сам'}, без обращения к тебе, "
+            "вкинь одну короткую живую реплику, чтобы люди снова заговорили: вопрос к чату, наблюдение, шутку или "
+            "тему по теме чата, можно зацепиться за то, о чём говорили раньше. Не пиши, что тихо или скучно, "
+            "не здоровайся, не зови всех подряд. Одна-две фразы.")
+    answer = await ai.chat([{"role": "system", "content": system}, {"role": "user", "content": task}],
+                           max_tokens=120, kind="event")
+    text = prompts.clean_reply(answer or "", chat["bot_name"])
+    if not text:
+        return False
+    token = AI_TEXT.set(True)
+    try:
+        sent = await say(bot, chat["chat_id"], esc(text))
+    finally:
+        AI_TEXT.reset(token)
+    await talk.remember_self(bot, chat, sent, text)
+    return True
+
+
 async def revive_tick(bot: Bot) -> None:
     """Оживить чат: днём, если в чате тихо дольше заданного (10-60 минут), бот вкидывает что-то одно:
     фразу из «Оживить чат», вопрос из базы или зовёт на викторину. Один раз на каждую тишину."""
@@ -88,6 +113,13 @@ async def revive_tick(bot: Bot) -> None:
         from bot.services import b2b
         if not await b2b.my_turn(bot, chat["chat_id"], datetime.now(config.TZ).toordinal() + 1):
             continue   # бот-друг в чате: оживляет тот, кто сегодня не задаёт вопрос дня
+        mode = chat["revive_mode"] if "revive_mode" in chat.keys() else "phrase"
+        if mode == "ai" or (mode == "mix" and random.random() < 0.5):
+            try:
+                if await _revive_ai(bot, chat, int((t - last) // 60)):
+                    continue
+            except Exception as exc:
+                log.info("Оживить чат нейросетью %s не вышло: %s", chat["chat_id"], exc)
         roll = random.random()
         if roll < 0.2 and chat["games"] and chat["quiz"] and not config.LITE:
             text = "скучно сидим... кто за викторину? пишите /quiz 🧠"
