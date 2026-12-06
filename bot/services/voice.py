@@ -325,17 +325,73 @@ def calm_tags(text: str, chat_id: int = 0) -> str:
     return " ".join(out.split())
 
 
-MANNERS = {"": "Обычная", "ozv": "Озвучка"}
+# ---------- 🎭 подачи: как Бакси говорит (поверх характера чата). Хранятся в kv «manners» ----------
+# {id: {"name", "text"}}; «ozv» (Озвучка) встроенная: текст можно менять и вернуть как было, удалить нельзя.
+
+async def manners() -> dict[str, dict]:
+    from bot import prompts
+    try:
+        saved = json.loads(await db.kv_get("manners", "{}") or "{}")
+    except ValueError:
+        saved = {}
+    out = {"ozv": {"name": "Озвучка", "text": prompts.MANNER_OZV}}
+    for mid, m in saved.items():
+        if isinstance(m, dict) and m.get("text"):
+            out[mid] = {"name": (m.get("name") or out.get(mid, {}).get("name") or "Подача")[:30], "text": m["text"]}
+    return out
+
+
+async def save_manner(mid: str, name: str | None = None, text: str | None = None) -> None:
+    """Создать или поменять подачу. text='' у встроенной Озвучки: вернуть стандартный текст."""
+    try:
+        saved = json.loads(await db.kv_get("manners", "{}") or "{}")
+    except ValueError:
+        saved = {}
+    cur = (await manners()).get(mid, {"name": "Подача", "text": ""})
+    item = {"name": name if name is not None else cur["name"], "text": text if text is not None else cur["text"]}
+    if mid == "ozv" and text == "":
+        saved.pop("ozv", None)
+        if name is not None:
+            from bot import prompts
+            saved["ozv"] = {"name": name, "text": prompts.MANNER_OZV}
+    else:
+        saved[mid] = item
+    await db.kv_set("manners", json.dumps(saved, ensure_ascii=False))
+
+
+async def delete_manner(mid: str) -> None:
+    """Удалить свою подачу (Озвучку нельзя). У голосов с этой подачей станет Обычная."""
+    if mid == "ozv":
+        return
+    try:
+        saved = json.loads(await db.kv_get("manners", "{}") or "{}")
+    except ValueError:
+        saved = {}
+    saved.pop(mid, None)
+    await db.kv_set("manners", json.dumps(saved, ensure_ascii=False))
+    voices = await eleven_voices()
+    for v in voices:
+        if v.get("manner") == mid:
+            v["manner"] = ""
+    await db.kv_set("eleven_voices", json.dumps(voices, ensure_ascii=False))
+
+
+async def manner_name(mid: str) -> str:
+    return (await manners()).get(mid, {}).get("name", "Обычная") if mid else "Обычная"
+
+
+async def manner_text(mid: str) -> str:
+    return (await manners()).get(mid, {}).get("text", "")
 
 
 async def manner() -> tuple[str, bool]:
-    """Подача основного голоса ElevenLabs: ('ozv', и в тексте ли) или ('', False). Задаётся в карточке голоса.
+    """Подача основного голоса ElevenLabs: (id подачи, и в тексте ли) или ('', False). Задаётся в карточке голоса.
     Действует только в чатах, где админ включил 🎭 Подача (по умолчанию выключено)."""
     if await engine() != "eleven":
         return "", False
     vid, _ = await eleven_current()
     v = next((x for x in await eleven_voices() if x["id"] == vid), None)
-    if not v or v.get("manner") not in MANNERS or not v.get("manner"):
+    if not v or not v.get("manner") or v["manner"] not in await manners():
         return "", False
     return v["manner"], bool(v.get("text"))
 

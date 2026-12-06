@@ -274,7 +274,7 @@ async def section(target, chat_id: int, sec: str) -> None:
                           f"mc:t:{cid}:voice_auto")])
             kind, in_text = await voice.manner()
             if kind:   # кнопка есть, только когда у голоса Бакси задана подача
-                text += (f"\n🎭 Подача {voice.MANNERS[kind]}: <b>{'включена' if c['manner'] else 'выключена'}</b>, "
+                text += (f"\n🎭 Подача {await voice.manner_name(kind)}: <b>{'включена' if c['manner'] else 'выключена'}</b>, "
                          + ("в голосовых и в тексте" if in_text else "только в голосовых"))
                 rows.append([(f"🎭 Подача: {'✅ вкл' if c['manner'] else '❌ выкл'}", f"mc:t:{cid}:manner")])
         else:

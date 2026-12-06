@@ -391,7 +391,7 @@ async def cb_ai_voice(cb: CallbackQuery, state: FSMContext) -> None:
         vid, model = await voice.eleven_current()
         name = next((v["name"] for v in await voice.eleven_voices() if v["id"] == vid), "голос не выбран")
         kind, _ = await voice.manner()
-        voice_line = (f"✅ ElevenLabs · {esc(name)} · 🎭 {voice.MANNERS[kind]} · "
+        voice_line = (f"✅ ElevenLabs · {esc(name)} · 🎭 {await voice.manner_name(kind)} · "
                       f"{'v4 Turbo' if model.endswith('turbo') else 'v4'}, запасной: Яндекс")
     else:
         voice_line = (f"✅ Яндекс, голос <code>{esc(cur['voice'])}</code> · {esc(cur['role'] or 'обычный')} · "
@@ -646,7 +646,7 @@ async def _eleven_list(target) -> None:
     voices = await voice.eleven_voices()
     vid, model = await voice.eleven_current()
     eng = await voice.engine()
-    lines = [("✅ " if v["id"] == vid else "▫️ ") + esc(v["name"]) + f" · 🎭 {voice.MANNERS.get(v.get('manner', ''), 'Обычная')}"
+    lines = [("✅ " if v["id"] == vid else "▫️ ") + esc(v["name"]) + f" · 🎭 {esc(await voice.manner_name(v.get('manner', '')))}"
              for v in voices]
     key = "ключ есть ✅" if config.ELEVENLABS_API_KEY else "❌ нет ELEVENLABS_API_KEY в .env"
     btns = [(("✅ " if v["id"] == vid else "") + v["name"][:24], f"ev:c:{i}") for i, v in enumerate(voices)]
@@ -654,7 +654,8 @@ async def _eleven_list(target) -> None:
     rows = [btns[i:i + 2] for i in range(0, len(btns), 2)]
     rows += [[(("✓ " if model == "eleven_v4" else "") + "v4 (живее)", "ev:m:eleven_v4"),
               (("✓ " if model == "eleven_v4_turbo" else "") + "v4 Turbo (дешевле)", "ev:m:eleven_v4_turbo")],
-             [(f"🔁 Озвучка: {'ElevenLabs' if eng == 'eleven' else 'Яндекс'}", "ev:eng"), ("🎛 Голоса Яндекса", "chk:pick")],
+             [("🎭 Подачи", "mn:list"), ("🎛 Голоса Яндекса", "chk:pick")],
+             [(f"🔁 Озвучка: {'ElevenLabs' if eng == 'eleven' else 'Яндекс'}", "ev:eng")],
              [("⬅️ ИИ и голос", "aiv:menu"), BACK_MENU]]
     await show(target, f"🎛 <b>Голоса</b> · ElevenLabs {key}\n\n" + ("\n".join(lines) or "Голосов пока нет") +
                "\n\nЖми на голос: послушать, сделать основным, подача. Основной голос один на все чаты",
@@ -669,19 +670,23 @@ async def _eleven_card(target, i: int) -> None:
         return await _eleven_list(target)
     v = voices[i]
     vid, _ = await voice.eleven_current()
-    kind = v.get("manner", "")
+    all_m = await voice.manners()
+    kind = v.get("manner", "") if v.get("manner", "") in all_m else ""
     main = v["id"] == vid
     text = (f"🎤 <b>{esc(v['name'])}</b>\n\nОсновной: {'✅ да' if main else 'нет'}\n"
-            f"🎭 Подача: <b>{voice.MANNERS.get(kind, 'Обычная')}</b>")
+            f"🎭 Подача: <b>{esc(await voice.manner_name(kind))}</b>")
     if kind:
         text += f"\n💬 В тексте: <b>{'вкл' if v.get('text') else 'выкл'}</b>"
         text += ("\n\nПодача работает, когда голос основной, и только в чатах, где админ включил "
                  "🎭 Подача в настройках (по умолчанию выключена)")
     rows = [[("▶️ Послушать", f"ev:p:{i}"), ("· основной ·" if main else "✅ Сделать основным", f"ev:s:{i}")],
-            [(("✅ " if not kind else "") + "🎭 Обычная", f"ev:mn:{i}:-"),
-             (("✅ " if kind == "ozv" else "") + "🎭 Озвучка", f"ev:mn:{i}:ozv")]]
+            ]
+    opts = [(("✅ " if not kind else "") + "🎭 Обычная", f"ev:mn:{i}:-")]
+    opts += [(("✅ " if kind == mid else "") + "🎭 " + m["name"], f"ev:mn:{i}:{mid}") for mid, m in all_m.items()]
+    rows += [opts[j:j + 2] for j in range(0, len(opts), 2)]
     if kind:
         rows.append([(f"💬 И в тексте: {'вкл' if v.get('text') else 'выкл'}", f"ev:tx:{i}")])
+    rows.append([("✏️ Подачи: текст, свои", "mn:list")])
     rows.append([("🗑 Удалить", f"ev:d:{i}", "danger"), ("⬅️ Голоса", "ev:list")])
     await show(target, text, kb(rows))
 
@@ -699,7 +704,7 @@ async def cb_eleven_card(cb: CallbackQuery) -> None:
         return await _eleven_list(cb)
     if parts[1] == "mn":
         kind = "" if parts[3] == "-" else parts[3]
-        if kind in voice.MANNERS:
+        if not kind or kind in await voice.manners():
             voices[i]["manner"] = kind
             await db.kv_set("eleven_voices", json.dumps(voices, ensure_ascii=False))
     elif parts[1] == "tx":
@@ -707,6 +712,133 @@ async def cb_eleven_card(cb: CallbackQuery) -> None:
         await db.kv_set("eleven_voices", json.dumps(voices, ensure_ascii=False))
     await cb.answer()
     await _eleven_card(cb, i)
+
+
+async def _manner_sample(mid: str) -> str:
+    """Фраза для ▶️ Послушать в этой подаче: у Озвучки готовая, у своих нейросеть пишет по тексту подачи."""
+    from bot import prompts
+    from bot.services import voice
+    if mid == "ozv" and await voice.manner_text("ozv") == prompts.MANNER_OZV:
+        return OZV_SAMPLE
+    text = await voice.manner_text(mid)
+    if text and ai.enabled():
+        answer = await ai.chat([{"role": "user", "content":
+                                 f"{text}\n\nСкажи в этой подаче короткое приветствие чату, одну-две фразы, "
+                                 "как будто зашёл в разговор. Без эмодзи, без кавычек."}],
+                               max_tokens=120, kind="check")
+        if answer:
+            return answer.strip()[:300]
+    return ELEVEN_SAMPLE
+
+
+class MannerEdit(StatesGroup):
+    name = State()
+    text = State()
+
+
+async def _manners_list(target) -> None:
+    from bot.services import voice
+    all_m = await voice.manners()
+    voices = await voice.eleven_voices()
+    lines = []
+    for mid, m in all_m.items():
+        used = [v["name"] for v in voices if v.get("manner") == mid]
+        lines.append(f"🎭 <b>{esc(m['name'])}</b>" + (f" · у голоса {esc(', '.join(used))}" if used else ""))
+    btns = [("🎭 " + m["name"][:24], f"mn:i:{mid}") for mid, m in all_m.items()] + [("➕ Новая подача", "mn:add")]
+    rows = [btns[j:j + 2] for j in range(0, len(btns), 2)] + [[("⬅️ Голоса", "ev:list"), BACK_MENU]]
+    await show(target, "🎭 <b>Подачи</b>\n\nПодача это как Бакси говорит: слова, обороты, манера. Характер чата "
+                       "остаётся, подача ложится поверх. Выбирается в карточке голоса, в чате её включает админ.\n\n"
+                       + "\n".join(lines), kb(rows))
+
+
+async def _manner_card(target, mid: str) -> None:
+    from bot.services import voice
+    m = (await voice.manners()).get(mid)
+    if not m:
+        return await _manners_list(target)
+    rows = [[("✏️ Текст", f"mn:t:{mid}"), ("✏️ Название", f"mn:n:{mid}")]]
+    rows.append([("↩️ Как было", f"mn:r:{mid}")] if mid == "ozv" else [("🗑 Удалить", f"mn:d:{mid}", "danger")])
+    rows.append([("⬅️ Подачи", "mn:list"), BACK_MENU])
+    await show(target, f"🎭 <b>{esc(m['name'])}</b> · {len(m['text'])} символов\n\n"
+                       f"<blockquote expandable>{esc(m['text'])}</blockquote>\n\n"
+                       "Это текст, который получает нейросеть. Пиши как инструкцию: как говорить, какие приёмы, "
+                       "примеры словечек, чего избегать", kb(rows))
+
+
+@router.callback_query(lambda c: (c.data or "").startswith("mn:"))
+async def cb_manners(cb: CallbackQuery, state: FSMContext) -> None:
+    from bot.services import voice
+    parts = cb.data.split(":")
+    op, mid = parts[1], (parts[2] if len(parts) > 2 else "")
+    await cb.answer()
+    if op == "list":
+        await state.clear()
+        return await _manners_list(cb)
+    if op == "i":
+        await state.clear()
+        return await _manner_card(cb, mid)
+    if op == "add":
+        await state.set_state(MannerEdit.name)
+        await state.update_data(manner_id="")
+        return await show(cb, "➕ Как назвать новую подачу? Например: Гопник, Диктор новостей, Бабушка",
+                          kb([[("Отмена", "mn:list")]]))
+    if op == "n":
+        await state.set_state(MannerEdit.name)
+        await state.update_data(manner_id=mid)
+        return await show(cb, "✏️ Новое название подачи?", kb([[("Отмена", f"mn:i:{mid}")]]))
+    if op == "t":
+        await state.set_state(MannerEdit.text)
+        await state.update_data(manner_id=mid)
+        return await show(cb, "✏️ Пришли новый текст подачи целиком, до 3000 символов. Пиши как инструкцию: "
+                              "как Бакси говорит, какие приёмы и словечки, чего избегать",
+                          kb([[("Отмена", f"mn:i:{mid}")]]))
+    if op == "r" and mid == "ozv":
+        await voice.save_manner("ozv", text="")
+        return await _manner_card(cb, "ozv")
+    if op == "d":
+        return await show(cb, "🗑 Удалить подачу? У голосов с ней станет Обычная",
+                          kb([[("🗑 Да, удалить", f"mn:dd:{mid}", "danger"), ("Отмена", f"mn:i:{mid}")]]))
+    if op == "dd":
+        await voice.delete_manner(mid)
+        return await _manners_list(cb)
+
+
+@router.message(MannerEdit.name, F.text)
+async def on_manner_name(message: Message, state: FSMContext) -> None:
+    import uuid
+
+    from bot.services import voice
+    name = message.text.strip()[:30]
+    if len(name) < 2:
+        return await message.answer("Название от 2 символов, пришли ещё раз")
+    mid = (await state.get_data()).get("manner_id") or ""
+    if mid:
+        await voice.save_manner(mid, name=name)
+        await state.clear()
+        await message.answer("✅ Переименовал")
+        return await _manner_card(message, mid)
+    mid = "m" + uuid.uuid4().hex[:6]
+    await state.update_data(manner_id=mid, manner_name=name)
+    await state.set_state(MannerEdit.text)
+    await message.answer(f"Теперь текст подачи {esc(name)}: как Бакси говорит, какие приёмы и словечки, чего "
+                         "избегать. До 3000 символов", parse_mode="HTML", reply_markup=kb([[("Отмена", "mn:list")]]))
+
+
+@router.message(MannerEdit.text, F.text)
+async def on_manner_text(message: Message, state: FSMContext) -> None:
+    from bot.services import voice
+    text = message.text.strip()
+    if not 30 <= len(text) <= 3000:
+        return await message.answer("Нужно от 30 до 3000 символов, пришли ещё раз")
+    data = await state.get_data()
+    mid = data.get("manner_id") or ""
+    if not mid:
+        await state.clear()
+        return await _manners_list(message)
+    await voice.save_manner(mid, name=data.get("manner_name"), text=text)
+    await state.clear()
+    await message.answer("✅ Сохранил. Работает сразу во всех чатах, где подача включена")
+    await _manner_card(message, mid)
 
 
 @router.callback_query(lambda c: c.data == "ev:list")
@@ -756,7 +888,8 @@ async def cb_eleven_voice(cb: CallbackQuery) -> None:
         await cb.answer("убрал")
     else:
         await cb.answer("озвучиваю…")
-        audio = await voice.synth(OZV_SAMPLE if v.get("manner") == "ozv" else ELEVEN_SAMPLE, voice=v["id"], use="eleven")
+        sample = await _manner_sample(v.get("manner", "")) if v.get("manner") else ELEVEN_SAMPLE
+        audio = await voice.synth(sample, voice=v["id"], use="eleven")
         if not audio:
             return await cb.message.answer("ElevenLabs не ответил ❌ Проверь ключ, Voice ID и кредиты. "
                                            "Логи: journalctl -u linkhub -n 50 | grep -i eleven")
