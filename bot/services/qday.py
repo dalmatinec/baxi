@@ -48,6 +48,8 @@ async def post(bot: Bot, chat) -> None:
 
 
 async def tick(bot: Bot) -> None:
+    if config.LITE:
+        return   # облегчённая версия: без вопроса дня
     now = datetime.now(config.TZ)
     if now.hour < HOUR:
         return
@@ -123,7 +125,7 @@ async def revive_tick(bot: Bot) -> None:
         roll = random.random()
         if roll < 0.2 and chat["games"] and chat["quiz"] and not config.LITE:
             text = "скучно сидим... кто за викторину? пишите /quiz 🧠"
-        elif roll < 0.4:
+        elif roll < 0.4 and not config.LITE:
             text = "❓ " + (await db.random_phrase("qday") or "как у кого день?")
         else:
             text = await db.random_phrase("quiet") or "чего притихли? 👀"

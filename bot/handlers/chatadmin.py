@@ -288,7 +288,8 @@ async def section(target, chat_id: int, sec: str) -> None:
                 rows.append([(f"🎭 Подача: {'✅ вкл' if c['manner'] else '❌ выкл'}", f"mc:t:{cid}:manner")])
         else:
             rows.append([("🎙 Голос Бакси (платно)", f"mc:vp:{cid}")])
-        rows.append([("❓ Свои вопросы дня", f"mc:s:{cid}:qday")])
+        if not config.LITE:
+            rows.append([("❓ Свои вопросы дня", f"mc:s:{cid}:qday")])
         rows.append(back)
     elif sec == "rules":
         text = (f"🛡 <b>Правила</b>\n\n"

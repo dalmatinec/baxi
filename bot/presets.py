@@ -67,7 +67,7 @@ TOGGLES = {"greet": "Приветствия", "games": "Игры", "pairpoll": "
            "rep": "Репутация", "bday": "Дни рождения", "quiz": "Викторины", "qday": "Вопрос дня", "shop": "Деньги и Жизнь", "bets": "Ставки",
            "share_notes": "Общая память", "reactions": "Реакции", "ads": "Реклама"}
 # Облегчённая версия «для актива» (LITE): без игр, денег, итогов, пары, дней рождения, репутации и викторин
-LITE_OFF = {"games", "pairpoll", "results", "rep", "bday", "quiz", "shop", "bets"}
+LITE_OFF = {"games", "pairpoll", "results", "rep", "bday", "quiz", "shop", "bets", "qday"}
 
 
 def _lite() -> bool:

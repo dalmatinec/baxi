@@ -28,7 +28,8 @@ async def _menu(target) -> None:
             "задаёт вопрос дня. Чем больше фраз, тем живее бот и меньше расход.\n\n"
             f"Всего фраз: <b>{total}</b> · стикеров: <b>{n.get('sticker', 0)}</b> · гифок: <b>{n.get('gif', 0)}</b>\n\n"
             "Выбери категорию 👇")
-    items = list(CATS.items())
+    from bot import config
+    items = [(k, v) for k, v in CATS.items() if not (config.LITE and k == "qday")]
     rows = [[(f"{name} · {n.get(_kind(cat), 0)}", f"ph:c:{cat}:0") for cat, (name, _) in items[i:i + 2]]
             for i in range(0, len(items), 2)]
     rows.append([(f"🖼 Стикеры · {n.get('sticker', 0)}", "ph:v:sticker:0"), (f"🎞 Гифки · {n.get('gif', 0)}", "ph:v:gif:0")])
