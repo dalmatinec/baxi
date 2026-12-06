@@ -756,7 +756,14 @@ async def _manner_card(target, mid: str) -> None:
     m = (await voice.manners()).get(mid)
     if not m:
         return await _manners_list(target)
-    rows = [[("✏️ Текст", f"mn:t:{mid}"), ("✏️ Название", f"mn:n:{mid}")]]
+    vid, _ = await voice.eleven_current()
+    main = next((v for v in await voice.eleven_voices() if v["id"] == vid), None)
+    on = bool(main and main.get("manner") == mid)
+    rows = []
+    if main:
+        rows.append([(f"✅ Стоит у голоса {main['name'][:20]}" if on else f"🎤 Включить для {main['name'][:20]}",
+                      f"mn:use:{mid}", "success" if not on else None)])
+    rows.append([("✏️ Текст", f"mn:t:{mid}"), ("✏️ Название", f"mn:n:{mid}")])
     rows.append([("↩️ Как было", f"mn:r:{mid}")] if mid == "ozv" else [("🗑 Удалить", f"mn:d:{mid}", "danger")])
     rows.append([("⬅️ Подачи", "mn:list"), BACK_MENU])
     await show(target, f"🎭 <b>{esc(m['name'])}</b> · {len(m['text'])} символов\n\n"
@@ -792,6 +799,15 @@ async def cb_manners(cb: CallbackQuery, state: FSMContext) -> None:
         return await show(cb, "✏️ Пришли новый текст подачи целиком, до 3000 символов. Пиши как инструкцию: "
                               "как Бакси говорит, какие приёмы и словечки, чего избегать",
                           kb([[("Отмена", f"mn:i:{mid}")]]))
+    if op == "use":   # поставить эту подачу основному голосу
+        import json
+        vid, _ = await voice.eleven_current()
+        voices = await voice.eleven_voices()
+        for v in voices:
+            if v["id"] == vid:
+                v["manner"] = mid
+        await db.kv_set("eleven_voices", json.dumps(voices, ensure_ascii=False))
+        return await _manner_card(cb, mid)
     if op == "r" and mid == "ozv":
         await voice.save_manner("ozv", text="")
         return await _manner_card(cb, "ozv")
