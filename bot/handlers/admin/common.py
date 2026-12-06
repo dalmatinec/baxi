@@ -492,7 +492,9 @@ async def cb_check_menu(cb: CallbackQuery, state: FSMContext) -> None:
                    [("⬅️ ИИ и голос", "aiv:menu"), BACK_MENU]]))
 
 
-SAMPLE = "Салам! Ну что, опять без меня всё обсудили? Ладно, рассказывайте, что у вас нового."
+SAMPLE = ("Привет, мои хорошие! Соскучилась по вам. Рассказывайте, что у вас нового, я вся во внимании."
+          if config.FEMALE else
+          "Салам! Ну что, опять без меня всё обсудили? Ладно, рассказывайте, что у вас нового.")
 VOICE_TITLES = {"jane": "Джейн", "zhanar_ru": "Жанар (с местным акцентом)", "zamira_ru": "Замира",
                 "yulduz_ru": "Юлдуз", "dasha": "Даша", "masha": "Маша", "lera": "Лера",
                 "marina": "Марина", "julia": "Юлия", "omazh": "Омаж", "saule_ru": "Сауле (с местным акцентом)",
@@ -555,7 +557,8 @@ async def cb_check_tts(cb: CallbackQuery) -> None:
     if not voice.available():
         return await cb.answer("нет YANDEX_API_KEY в .env", show_alert=True)
     await cb.answer("озвучиваю…")
-    audio = await voice.synth("Салам, я Бакси. Проверка связи: голос работает, можно болтать.")
+    audio = await voice.synth(f"Привет, я {config.DEFAULT_NAME or 'тут'}. Проверка связи: голос работает, можно болтать."
+                              if config.FEMALE else "Салам, я Бакси. Проверка связи: голос работает, можно болтать.")
     if not audio:
         return await cb.message.answer("🗣 Яндекс не ответил ❌\nЛоги: journalctl -u linkhub -n 50 | grep -i озвуч",
                                        reply_markup=kb([CHECK_BACK]))
@@ -658,7 +661,9 @@ class ElevenAdd(StatesGroup):
     voice = State()
 
 
-ELEVEN_SAMPLE = "Салам! Ну что, опять без меня всё обсудили? [laughs] Ладно, рассказывайте, что у вас нового."
+ELEVEN_SAMPLE = ("Привет, мои хорошие! Соскучилась по вам. [curious] Рассказывайте, что у вас нового, я вся во "
+                 "внимании." if config.FEMALE else
+                 "Салам! Ну что, опять без меня всё обсудили? [laughs] Ладно, рассказывайте, что у вас нового.")
 
 
 OZV_SAMPLE = ("Можно доколупаться? Ты чего тут сидишь, как подснежник, весну ждёшь? Давай, пирожок, "

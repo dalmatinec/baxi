@@ -97,7 +97,10 @@ async def cmd_voicetest(message: Message, bot: Bot, state: FSMContext) -> None:
     await state.clear()
     if not voice.available():
         return await message.answer("🎙 Ключа нет: добавь YANDEX_API_KEY в .env на сервере и перезапусти бота")
-    text = (message.text or "").partition(" ")[2].strip() or "Салам, я Бакси. Теперь умею говорить голосом, так что держитесь."
+    from bot import config
+    default = (f"Привет, я {config.DEFAULT_NAME or 'тут'}. Теперь умею говорить голосом, так что слушайте внимательно."
+               if config.FEMALE else "Салам, я Бакси. Теперь умею говорить голосом, так что держитесь.")
+    text = (message.text or "").partition(" ")[2].strip() or default
     audio = await voice.synth(text)
     if not audio:
         return await message.answer("🎙 Яндекс не ответил. Смотри логи: journalctl -u linkhub -n 50 | grep -i озвуч")
