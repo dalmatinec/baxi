@@ -59,9 +59,6 @@ async def tick(bot: Bot) -> None:
         if not chat["qday"] or chat["last_qday"] == today:
             continue
         await db.update_chat(chat["chat_id"], last_qday=today)
-        from bot.services import b2b
-        if not await b2b.my_turn(bot, chat["chat_id"], now.toordinal()):
-            continue   # в чате есть бот-друг: вопрос дня задаём по очереди, сегодня его день
         if sum((await db.days_totals(chat["chat_id"], recent)).values()) < 5:
             continue  # чат почти мёртвый, не спамим
         try:
@@ -114,7 +111,7 @@ async def revive_tick(bot: Bot) -> None:
         await db.update_chat(chat["chat_id"], last_revive=t)
         from bot.services import b2b
         if not await b2b.my_turn(bot, chat["chat_id"], datetime.now(config.TZ).toordinal() + 1):
-            continue   # бот-друг в чате: оживляет тот, кто сегодня не задаёт вопрос дня
+            continue   # бот-друг в чате: оживляем по очереди, через день
         mode = chat["revive_mode"] if "revive_mode" in chat.keys() else "phrase"
         if mode == "ai" or (mode == "mix" and random.random() < 0.5):
             try:
