@@ -10,7 +10,8 @@ def setup() -> Router:
     root = Router(name="root")
     full = not config.LITE   # облегчённая версия «для актива»: без денег, игр и гороскопа
     routers = [admin.router, members.router, owner_chat.router, voicetext.router,
-               economy.router if full else None, weather.router, horo.router if full else None, commands.router,
+               economy.router if full else None, weather.router if full else None, horo.router if full else None,
+               commands.router,
                fun.router, games.router if full else None, group.router, stars.router, adshop.router,
                chatadmin.router, chatwizard.router, private.router]
     root.include_routers(*[r for r in routers if r is not None])

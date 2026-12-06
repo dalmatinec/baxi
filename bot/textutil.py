@@ -150,6 +150,36 @@ def feminize(text: str) -> str:
     return "".join(parts)
 
 
+# «Бакси» → своё имя бота (config.SELF_NAMES) с падежом по предлогу перед ним
+_SELF_CASE = {"у": 1, "для": 1, "от": 1, "без": 1, "до": 1, "из": 1, "около": 1, "нет": 1,
+              "к": 2, "по": 2, "про": 3, "на": 3, "в": 3, "через": 3, "с": 4, "со": 4, "над": 4, "под": 4,
+              "перед": 4, "за": 4, "между": 4, "о": 5, "об": 5, "при": 5}
+# после этих слов имя в родительном («голос Карамельки») или дательном («напиши Карамельке»)
+_SELF_GEN_AFTER = {"голос", "голоса", "голосом", "подсказки", "подсказка", "стиле", "стиль", "настроек", "настройки",
+                   "бэкапы", "бэкапа", "бэкап", "гороскоп", "ответом", "имя", "характер", "фразы", "админка",
+                   "профиль", "расход", "память", "заготовки", "подача"}
+_SELF_DAT_AFTER = {"напиши", "ответь", "скажи", "пиши", "передай", "дай", "покажи"}
+_SELF_RE = re.compile(r"(?:(\b[А-Яа-яЁё]+)\s+)?\bБакси\b")
+
+
+def rename_self(text: str, names: list[str]) -> str:
+    """Служебный текст другой копии бота: «у Бакси» → «у Карамельки», «Бакси скажет» → «Карамелька скажет».
+    Цитаты, код и ссылки не трогаем."""
+    if not text or not names or "Бакси" not in text:
+        return text
+
+    def repl(m: re.Match) -> str:
+        prep = m.group(1) or ""
+        low = prep.lower()
+        case = _SELF_CASE.get(low, 1 if low in _SELF_GEN_AFTER else 2 if low in _SELF_DAT_AFTER else 0)
+        return (prep + " " if prep else "") + names[case]
+
+    parts = _FEM_SKIP.split(text)
+    for i in range(0, len(parts), 2):
+        parts[i] = _SELF_RE.sub(repl, parts[i])
+    return "".join(parts)
+
+
 def humanize(text: str) -> str:
     """Убирает то, что выдаёт нейросеть: длинные тире, кавычки-ёлочки, многоточие одним символом."""
     return (text or "").translate(_HUMANIZE).replace("…", "...")

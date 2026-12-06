@@ -6,7 +6,7 @@ import contextvars
 from aiogram import Bot
 from aiogram.types import InlineKeyboardMarkup, LinkPreviewOptions, Message, ReplyParameters
 
-from bot.textutil import feminize, humanize
+from bot.textutil import feminize, humanize, rename_self
 
 # внутри этого флага отправка идёт как есть: чужие рекламные посты и рассылки не трогаем
 RAW = contextvars.ContextVar("raw_send", default=False)
@@ -21,8 +21,13 @@ async def sanitize_requests(make_request, bot, method):
     if RAW.get():
         return await make_request(bot, method)
     from bot import config
-    fem = config.FEMALE and not AI_TEXT.get()
-    fix = (lambda t: feminize(humanize(t))) if fem else humanize
+    own = not AI_TEXT.get()
+    fem = config.FEMALE and own
+    names = config.SELF_NAMES if own else []
+
+    def fix(t: str) -> str:
+        t = rename_self(humanize(t), names)
+        return feminize(t) if fem else t
     updates = {}
     for field in _TEXT_FIELDS:
         value = getattr(method, field, None)
