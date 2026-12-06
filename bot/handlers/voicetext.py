@@ -13,9 +13,10 @@ import re
 import time
 
 from aiogram import Bot, F, Router
+from aiogram.filters import StateFilter
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message, ReplyParameters
 
-from bot import db
+from bot import config, db
 from bot.middlewares import GROUPS
 from bot.services import perms, voice
 from bot.services.out import say
@@ -42,7 +43,11 @@ async def _chat_ok(message: Message, chat_row) -> bool:
 
 
 async def _text_of(bot: Bot, msg: Message) -> str:
-    return voice.heard(msg.chat.id, msg.message_id) or await voice.hear(bot, msg)
+    return voice.heard(msg.chat.id, msg.message_id) or await voice.hear_any(bot, msg)
+
+
+def _has_sound(message: Message) -> bool:
+    return voice.media_of(message.reply_to_message) is not None
 
 
 def _who(msg: Message) -> str:
@@ -79,9 +84,11 @@ async def on_auto(message: Message, bot: Bot, chat_row=None) -> None:
               reply_to=message)
 
 
-@router.message(F.chat.type.in_(GROUPS), F.text.regexp(ASK), F.reply_to_message.voice)
+@router.message(F.chat.type.in_(GROUPS), F.text.regexp(ASK), _has_sound)
 async def on_ask(message: Message, bot: Bot, chat_row=None) -> None:
-    if not await _chat_ok(message, chat_row):
+    """«текст» ответом на голосовое, MP3, видео или кружок. Владельцу можно в любом чате, даже где голос выключен."""
+    owner = bool(message.from_user and message.from_user.id in config.OWNER_IDS)
+    if not owner and not await _chat_ok(message, chat_row):
         return
     rt = message.reply_to_message
     text = await _text_of(bot, rt)
@@ -150,3 +157,27 @@ async def on_button(cb: CallbackQuery, bot: Bot) -> None:
                             "📝 не разобрал, что там сказали 🤷", parse_mode="HTML")
     except Exception:
         pass
+
+
+# ---------- владелец в личке: прислал аудио, MP3, видео или голосовое → расшифровка ----------
+
+def _owner_dm(message: Message) -> bool:
+    return bool(message.from_user and message.from_user.id in config.OWNER_IDS
+                and voice.media_of(message) is not None)
+
+
+@router.message(F.chat.type == "private", StateFilter(None), _owner_dm)
+async def on_owner_file(message: Message, bot: Bot) -> None:
+    if not voice.can_hear():
+        return await message.answer("📝 Расшифровка не настроена: нужен ключ Яндекса в .env")
+    wait = await message.answer("📝 Расшифровываю, длинное может занять минуту...")
+    text = await voice.hear_any(bot, message, max_seconds=voice.OWNER_MAX_SECONDS)
+    try:
+        await wait.delete()
+    except Exception:
+        pass
+    if not text:
+        return await message.answer("📝 Не получилось. Бывает, если файл длиннее 15 минут, в нём нет речи "
+                                    "или на сервере нет ffmpeg (apt install -y ffmpeg)")
+    for i in range(0, len(text), 3500):   # длинный текст частями
+        await message.answer(f"<blockquote expandable>{esc(text[i:i + 3500])}</blockquote>", parse_mode="HTML")

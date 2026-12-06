@@ -451,9 +451,9 @@ def _audio_chunks(raw: str) -> list[str]:
 
 # ---------- слышит ----------
 
-async def recognize(audio: bytes, seconds: int, chat_id: int = 0) -> str:
+async def recognize(audio: bytes, seconds: int, chat_id: int = 0, max_seconds: int = 0) -> str:
     """Текст голосового или '' (не вышло, слишком длинное, лимит на сегодня)."""
-    if not can_hear() or not audio or seconds > config.VOICE_MAX_SECONDS:
+    if not can_hear() or not audio or seconds > (max_seconds or config.VOICE_MAX_SECONDS):
         return ""
     if chat_id and await count_today(chat_id, "stt") >= config.VOICE_DAY_HEARD:
         return ""
@@ -470,7 +470,7 @@ async def recognize(audio: bytes, seconds: int, chat_id: int = 0) -> str:
             log.warning("Распознавание: %s %s", resp.status_code, resp.text[:300])
             return ""
         op = resp.json().get("id")
-        text = await _wait_result(op) if op else ""
+        text = await _wait_result(op, timeout=max(25, seconds * 0.6)) if op else ""
     except Exception as exc:
         log.warning("Распознавание не получилось: %s", exc)
         return ""
@@ -521,6 +521,68 @@ async def hear(bot, message) -> str:
         log.warning("Голосовое не скачалось: %s", exc)
         return ""
     text = await recognize(audio, v.duration, message.chat.id)
+    if text:
+        if len(HEARD) > 500:
+            HEARD.clear()
+        HEARD[(message.chat.id, message.message_id)] = text
+    return text
+
+
+OWNER_MAX_SECONDS = 15 * 60   # владельцу в личке расшифровываем файлы до 15 минут
+
+
+def media_of(message):
+    """Что можно расшифровать в сообщении: (file_id, секунд или 0, это уже OGG Opus) или None.
+    Голосовое, аудио (MP3 и т.п.), видео, кружок, файл со звуком или видео."""
+    if not message:
+        return None
+    if message.voice:
+        return message.voice.file_id, message.voice.duration, True
+    for kind in ("audio", "video", "video_note"):
+        obj = getattr(message, kind, None)
+        if obj:
+            return obj.file_id, getattr(obj, "duration", 0) or 0, False
+    doc = message.document
+    if doc and (doc.mime_type or "").split("/")[0] in ("audio", "video"):
+        return doc.file_id, 0, False
+    return None
+
+
+async def to_opus(data: bytes) -> bytes | None:
+    """Любой звук или видео → OGG Opus моно для распознавания (нужен ffmpeg на сервере)."""
+    import shutil
+    if not shutil.which("ffmpeg"):
+        log.warning("Расшифровка файла: на сервере нет ffmpeg (apt install -y ffmpeg)")
+        return None
+    proc = await asyncio.create_subprocess_exec(
+        "ffmpeg", "-loglevel", "error", "-i", "pipe:0", "-vn", "-ac", "1", "-ar", "48000", "-c:a", "libopus",
+        "-b:a", "32k", "-f", "ogg", "pipe:1", stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE)
+    out, _ = await proc.communicate(data)
+    return out if out.startswith(b"OggS") else None
+
+
+async def hear_any(bot, message, max_seconds: int = 0) -> str:
+    """Голосовое, MP3, видео или файл → текст. '' если нечего, не вышло или длиннее лимита."""
+    found = media_of(message)
+    if not found:
+        return ""
+    file_id, seconds, is_opus = found
+    limit = max_seconds or config.VOICE_MAX_SECONDS
+    if seconds and seconds > limit:
+        return ""
+    try:
+        file = await bot.get_file(file_id)
+        data = await bot.download_file(file.file_path)
+        audio = data.read() if hasattr(data, "read") else bytes(data)
+    except Exception as exc:
+        log.warning("Файл для расшифровки не скачался: %s", exc)
+        return ""
+    if not is_opus:
+        audio = await to_opus(audio)
+        if not audio:
+            return ""
+        seconds = seconds or int(len(audio) * 8 / 32000) + 1   # 32 кбит/с: длительность по размеру
+    text = await recognize(audio, seconds, message.chat.id, max_seconds=limit)
     if text:
         if len(HEARD) > 500:
             HEARD.clear()
