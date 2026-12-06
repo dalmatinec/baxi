@@ -523,6 +523,9 @@ async def _seed_phrases() -> None:
         row = await cur.fetchone()
     if row and int(row[0] or 0) >= SEED_VERSION:
         return
+    if config.FEMALE:   # фразы, похожие на Бакси: убираем, на их месте свои (свои фразы владельца не трогаем)
+        from bot.phrases_seed_f import DROPPED as DROPPED_F
+        await conn().executemany("DELETE FROM phrases WHERE content = ?", [(p,) for p in DROPPED_F])
     now = time.time()
     await conn().executemany("INSERT OR IGNORE INTO phrases (kind, content, created_at) VALUES (?, ?, ?)",
                              [(phrase_kind(cat), p, now) for cat, items in PHRASES.items() for p in items])
