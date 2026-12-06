@@ -493,7 +493,9 @@ async def cb_check_menu(cb: CallbackQuery, state: FSMContext) -> None:
 
 
 SAMPLE = "Салам! Ну что, опять без меня всё обсудили? Ладно, рассказывайте, что у вас нового."
-VOICE_TITLES = {"anton": "Антон", "kirill": "Кирилл", "alexander": "Александр", "zahar": "Захар", "ermil": "Ермил",
+VOICE_TITLES = {"alena": "Алёна", "jane": "Джейн", "dasha": "Даша", "masha": "Маша", "lera": "Лера",
+                "marina": "Марина", "julia": "Юлия", "omazh": "Омаж", "saule_ru": "Сауле (с местным акцентом)",
+                "anton": "Антон", "kirill": "Кирилл", "alexander": "Александр", "zahar": "Захар", "ermil": "Ермил",
                 "filipp": "Филипп", "madi_ru": "Мади (с местным акцентом)"}
 
 
@@ -512,7 +514,10 @@ async def cb_voice_pick(cb: CallbackQuery) -> None:
     rows += [row] if row else []
     await show(cb, "🎛 <b>Голос Бакси</b>\n\nЖми на голос: пришлю пример. Под примером можно поменять амплуа и скорость "
                    "и сделать голос основным.\n\n💡 Живее всего обычно звучат Антон и Кирилл с амплуа good и "
-                   "скоростью 1.1. Захар и Ермил старее, звучат ровнее.",
+                   "скоростью 1.1. Захар и Ермил старее, звучат ровнее." if not config.FEMALE else
+               "🎛 <b>Голос</b>\n\nЖми на голос: пришлю пример. Под примером можно поменять амплуа и скорость "
+               "и сделать голос основным.\n\n💡 Живее всего обычно звучат Алёна, Даша и Маша с амплуа good или "
+               "friendly и скоростью 1.1.",
                kb(rows + [[("⬅️ Голоса", "ev:list")]]))
 
 
@@ -527,7 +532,7 @@ async def cb_voice_try(cb: CallbackQuery) -> None:
     role = "" if role == "-" else role
     if op == "s":
         await voice.save_settings(v, role, speed)
-        return await cb.answer(f"✅ Теперь Бакси говорит голосом {VOICE_TITLES.get(v, v)}", show_alert=True)
+        return await cb.answer(f"✅ Теперь говорю голосом {VOICE_TITLES.get(v, v)}", show_alert=True)
     await cb.answer("озвучиваю…")
     audio = await voice.synth(SAMPLE, voice=v, role=role, speed=speed)
     if not audio:

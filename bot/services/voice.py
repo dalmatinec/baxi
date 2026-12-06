@@ -169,6 +169,11 @@ async def pronounce(text: str) -> str:
 # голоса, которые можно выбрать в админке (русские мужские, API v3 Казахстан): голос → амплуа
 VOICES = {"anton": ["neutral", "good"], "kirill": ["neutral", "good", "strict"], "alexander": ["neutral", "good"],
           "zahar": ["neutral", "good"], "ermil": ["neutral", "good"], "filipp": [], "madi_ru": []}
+if config.FEMALE:   # женская версия бота: русские женские голоса Яндекса
+    VOICES = {"alena": ["neutral", "good"], "jane": ["neutral", "good", "evil"], "dasha": ["neutral", "good", "friendly"],
+              "masha": ["good", "strict", "friendly"], "lera": ["neutral", "friendly"],
+              "marina": ["neutral", "whisper", "friendly"], "julia": ["neutral", "strict"], "omazh": ["neutral", "evil"],
+              "saule_ru": ["neutral", "strict", "whisper"]}
 SPEEDS = ["1.0", "1.1", "1.2", "1.3"]
 _settings: dict | None = None
 
