@@ -269,6 +269,10 @@ async def ai_answer(bot: Bot, chat, message: Message, author: str, text: str, ju
     voice_hint = (prompts.VOICE_HINT_ELEVEN if await voice.engine() == "eleven" else prompts.VOICE_HINT) if as_voice \
         else ""
     tail = ("\n" + prompts.SPLIT_HINT) if split else ("\n" + voice_hint) if as_voice else ""
+    if "manner" in chat.keys() and chat["manner"]:   # 🎭 подача основного голоса, если админ чата включил
+        kind, in_text = await voice.manner()
+        if kind == "ozv" and (as_voice or in_text):
+            tail += "\n" + prompts.MANNER_OZV
     if jump:
         make = lambda history: prompts.jump_task(history, author, text or "[без текста]") + tail  # noqa: E731
     else:

@@ -272,6 +272,11 @@ async def section(target, chat_id: int, sec: str) -> None:
                           f"mc:t:{cid}:voice_hint")])
             rows.append([(f"{'✅' if c['voice_auto'] else '❌'} 📝 Расшифровывать все голосовые",
                           f"mc:t:{cid}:voice_auto")])
+            kind, in_text = await voice.manner()
+            if kind:   # кнопка есть, только когда у голоса Бакси задана подача
+                text += (f"\n🎭 Подача {voice.MANNERS[kind]}: <b>{'включена' if c['manner'] else 'выключена'}</b>, "
+                         + ("в голосовых и в тексте" if in_text else "только в голосовых"))
+                rows.append([(f"🎭 Подача: {'✅ вкл' if c['manner'] else '❌ выкл'}", f"mc:t:{cid}:manner")])
         else:
             rows.append([("🎙 Голос Бакси (платно)", f"mc:vp:{cid}")])
         rows.append([("❓ Свои вопросы дня", f"mc:s:{cid}:qday")])
@@ -394,7 +399,7 @@ async def cb_lock(cb: CallbackQuery) -> None:
     await db.update_chat(cid, act_locked=0 if chat["act_locked"] else 1)
     await cb.answer("🔒 Закреплено: админы чата не поменяют" if not chat["act_locked"] else "🔓 Админы снова могут менять")
     await section(cb, cid, "act")
-TOGGLE_FIELDS = set(CLIENT_TOGGLES) | {"protect_admins", "voice_hint", "voice_auto"}
+TOGGLE_FIELDS = set(CLIENT_TOGGLES) | {"protect_admins", "voice_hint", "voice_auto", "manner"}
 
 
 @router.callback_query(F.data.startswith(("mc:c:", "mc:t:")))

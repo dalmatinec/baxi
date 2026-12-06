@@ -374,7 +374,7 @@ class VoiceCheck(StatesGroup):
     wait = State()
 
 
-CHECK_BACK = [("⬅️ ИИ и голос", "aiv:menu")]
+CHECK_BACK = [("⬅️ Проверки", "chk:menu")]
 
 
 @router.callback_query(lambda c: c.data == "aiv:menu")
@@ -390,18 +390,17 @@ async def cb_ai_voice(cb: CallbackQuery, state: FSMContext) -> None:
     if eng == "eleven":
         vid, model = await voice.eleven_current()
         name = next((v["name"] for v in await voice.eleven_voices() if v["id"] == vid), "голос не выбран")
-        voice_line = f"✅ ElevenLabs, {esc(name)} · {'v4 Turbo' if model.endswith('turbo') else 'v4'}, запасной: Яндекс"
+        kind, _ = await voice.manner()
+        voice_line = (f"✅ ElevenLabs · {esc(name)} · 🎭 {voice.MANNERS[kind]} · "
+                      f"{'v4 Turbo' if model.endswith('turbo') else 'v4'}, запасной: Яндекс")
     else:
         voice_line = (f"✅ Яндекс, голос <code>{esc(cur['voice'])}</code> · {esc(cur['role'] or 'обычный')} · "
                       f"скорость {esc(cur['speed'])}" if voice.available() else "❌ нет ключей в .env")
     await show(cb, "🧠 <b>ИИ и голос</b>\n\n"
                    f"🤖 Нейросеть: {ai_line}\n🎙 Голос: {voice_line}\n\n"
                    "Голос включается в каждом чате отдельно: 💬 Чаты → чат → 🎙 Голос.",
-               kb([[(f"🎙 Озвучка: {'ElevenLabs' if eng == 'eleven' else 'Яндекс'}", "ev:eng"),
-                    ("🎛 Голоса ElevenLabs", "ev:list")],
-                   [("🧪 Проверить ИИ", "chk:ai"), ("🎛 Голоса Яндекса", "chk:pick")],
-                   [("🗣 Произношение и ударения", "say:list"), (f"⏳ Пауза: {await _delay_label()}", "dl:menu")],
-                   [("🗣 Озвучить фразу", "chk:tts"), ("👂 Распознать голосовое", "chk:stt")],
+               kb([[("🎛 Голоса", "ev:list"), ("🧪 Проверки", "chk:menu")],
+                   [("🗣 Ударения", "say:list"), (f"⏳ Пауза: {await _delay_label()}", "dl:menu")],
                    [("🤖 Расход ИИ", "spend"), ("🎙 Расход голоса", "vspend:1")],
                    [("🎚 Частота и доля ИИ для всех чатов", "cfg:cap")],
                    [BACK_MENU]]))
@@ -452,7 +451,7 @@ async def cb_check_ai(cb: CallbackQuery) -> None:
     else:
         why = "лимит на сегодня или пауза" if ai.LAST_FAIL == "limit" else "сервис не ответил или ошибка ключа"
         text = f"🤖 <b>Нейросеть не ответила</b> ❌\nПричина: {why} ({took:.1f} с).\nЛоги: journalctl -u linkhub -n 50"
-    await show(cb, text, kb([[("🔁 Ещё раз", "chk:ai"), ("⬅️ ИИ и голос", "aiv:menu")]]))
+    await show(cb, text, kb([[("🔁 Ещё раз", "chk:ai"), ("⬅️ Проверки", "chk:menu")]]))
 
 
 @router.callback_query(lambda c: c.data == "chk:menu")
@@ -464,12 +463,13 @@ async def cb_check_menu(cb: CallbackQuery, state: FSMContext) -> None:
     status = (f"ключ есть ✅, голос Бакси: <code>{esc(cur['voice'])}</code> · {esc(cur['role'] or 'обычный')} · "
               f"скорость {esc(cur['speed'])}"
               if voice.available() else "ключа нет ❌: добавь YANDEX_API_KEY в .env и перезапусти бота")
-    await show(cb, f"🧪 <b>Проверка голоса</b>\n{status}\n\n"
-                   "🗣 <b>Озвучка</b>: Захар скажет тестовую фразу голосовым.\n"
+    await show(cb, f"🧪 <b>Проверки</b>\nЯндекс: {status}\n\n"
+                   "🤖 <b>ИИ</b>: короткий запрос к нейросети, покажу ответ и сколько думала.\n"
+                   "🗣 <b>Озвучка</b>: тестовая фраза голосовым.\n"
                    "👂 <b>Распознавание</b>: пришли голосовое, верну текст, который услышал.\n\n"
-                   "Своя фраза для озвучки: /voicetest твой текст",
-               kb([[("🗣 Озвучить фразу", "chk:tts"), ("👂 Распознать моё голосовое", "chk:stt")],
-                   [("🎛 Выбрать голос Бакси", "chk:pick")],
+                   "Своя фраза для озвучки: /voicetest твой текст. MP3 и видео можно просто прислать мне в личку",
+               kb([[("🤖 Проверить ИИ", "chk:ai"), ("🗣 Озвучить фразу", "chk:tts")],
+                   [("👂 Распознать голосовое", "chk:stt")],
                    [("⬅️ ИИ и голос", "aiv:menu"), BACK_MENU]]))
 
 
@@ -494,7 +494,7 @@ async def cb_voice_pick(cb: CallbackQuery) -> None:
     await show(cb, "🎛 <b>Голос Бакси</b>\n\nЖми на голос: пришлю пример. Под примером можно поменять амплуа и скорость "
                    "и сделать голос основным.\n\n💡 Живее всего обычно звучат Антон и Кирилл с амплуа good и "
                    "скоростью 1.1. Захар и Ермил старее, звучат ровнее.",
-               kb(rows + [[("⬅️ ИИ и голос", "aiv:menu")]]))
+               kb(rows + [[("⬅️ Голоса", "ev:list")]]))
 
 
 @router.callback_query(lambda c: c.data.startswith("chk:p:") or c.data.startswith("chk:s:"))
@@ -545,7 +545,7 @@ async def cb_check_stt(cb: CallbackQuery, state: FSMContext) -> None:
         return await cb.answer("нет YANDEX_API_KEY в .env", show_alert=True)
     await state.set_state(VoiceCheck.wait)
     await show(cb, "👂 Пришли сюда голосовое (до 2 минут), верну текст, который услышал.",
-               kb([[("Отмена", "aiv:menu")]]))
+               kb([[("Отмена", "chk:menu")]]))
 
 
 @router.message(VoiceCheck.wait, F.voice)
@@ -636,21 +636,77 @@ class ElevenAdd(StatesGroup):
 ELEVEN_SAMPLE = "Салам! Ну что, опять без меня всё обсудили? [laughs] Ладно, рассказывайте, что у вас нового."
 
 
+OZV_SAMPLE = ("Можно доколупаться? Ты чего тут сидишь, как подснежник, весну ждёшь? Давай, пирожок, "
+              "вываливай суть происходящего, мы подошли к самому интересному разделу данной ситуации.")
+
+
 async def _eleven_list(target) -> None:
+    """🎛 Голоса: список голосов ElevenLabs (жмёшь на голос, открывается карточка), модель, движок, Яндекс."""
     from bot.services import voice
     voices = await voice.eleven_voices()
     vid, model = await voice.eleven_current()
-    lines = [("✅ " if v["id"] == vid else "▫️ ") + esc(v["name"]) for v in voices]
+    eng = await voice.engine()
+    lines = [("✅ " if v["id"] == vid else "▫️ ") + esc(v["name"]) + f" · 🎭 {voice.MANNERS.get(v.get('manner', ''), 'Обычная')}"
+             for v in voices]
     key = "ключ есть ✅" if config.ELEVENLABS_API_KEY else "❌ нет ELEVENLABS_API_KEY в .env"
-    rows = [[(f"▶️ {v['name'][:20]}", f"ev:p:{i}"), ("✅ Основной" if v["id"] != vid else "· основной ·", f"ev:s:{i}"),
-             ("🗑", f"ev:d:{i}")] for i, v in enumerate(voices)]
-    rows += [[("➕ Добавить голос", "ev:add", "success")],
-             [(("✓ " if model == "eleven_v4" else "") + "v4 (живее)", "ev:m:eleven_v4"),
-              (("✓ " if model == "eleven_v4_turbo" else "") + "v4 Turbo (вдвое дешевле)", "ev:m:eleven_v4_turbo")],
+    btns = [(("✅ " if v["id"] == vid else "") + v["name"][:24], f"ev:c:{i}") for i, v in enumerate(voices)]
+    btns.append(("➕ Добавить голос", "ev:add"))
+    rows = [btns[i:i + 2] for i in range(0, len(btns), 2)]
+    rows += [[(("✓ " if model == "eleven_v4" else "") + "v4 (живее)", "ev:m:eleven_v4"),
+              (("✓ " if model == "eleven_v4_turbo" else "") + "v4 Turbo (дешевле)", "ev:m:eleven_v4_turbo")],
+             [(f"🔁 Озвучка: {'ElevenLabs' if eng == 'eleven' else 'Яндекс'}", "ev:eng"), ("🎛 Голоса Яндекса", "chk:pick")],
              [("⬅️ ИИ и голос", "aiv:menu"), BACK_MENU]]
-    await show(target, f"🎛 <b>Голоса ElevenLabs</b> · {key}\n\n" + ("\n".join(lines) or "Голосов пока нет") +
-               "\n\n▶️ пример фразой Бакси, ✅ сделать основным. Добавить: в ElevenLabs открой голос → Voice ID.",
+    await show(target, f"🎛 <b>Голоса</b> · ElevenLabs {key}\n\n" + ("\n".join(lines) or "Голосов пока нет") +
+               "\n\nЖми на голос: послушать, сделать основным, подача. Основной голос один на все чаты",
                kb(rows))
+
+
+async def _eleven_card(target, i: int) -> None:
+    """Карточка голоса: послушать, основной, подача (только в голосовых или и в тексте), удалить."""
+    from bot.services import voice
+    voices = await voice.eleven_voices()
+    if not 0 <= i < len(voices):
+        return await _eleven_list(target)
+    v = voices[i]
+    vid, _ = await voice.eleven_current()
+    kind = v.get("manner", "")
+    main = v["id"] == vid
+    text = (f"🎤 <b>{esc(v['name'])}</b>\n\nОсновной: {'✅ да' if main else 'нет'}\n"
+            f"🎭 Подача: <b>{voice.MANNERS.get(kind, 'Обычная')}</b>")
+    if kind:
+        text += f"\n💬 В тексте: <b>{'вкл' if v.get('text') else 'выкл'}</b>"
+        text += ("\n\nПодача работает, когда голос основной, и только в чатах, где админ включил "
+                 "🎭 Подача в настройках (по умолчанию выключена)")
+    rows = [[("▶️ Послушать", f"ev:p:{i}"), ("· основной ·" if main else "✅ Сделать основным", f"ev:s:{i}")],
+            [(("✅ " if not kind else "") + "🎭 Обычная", f"ev:mn:{i}:-"),
+             (("✅ " if kind == "ozv" else "") + "🎭 Озвучка", f"ev:mn:{i}:ozv")]]
+    if kind:
+        rows.append([(f"💬 И в тексте: {'вкл' if v.get('text') else 'выкл'}", f"ev:tx:{i}")])
+    rows.append([("🗑 Удалить", f"ev:d:{i}", "danger"), ("⬅️ Голоса", "ev:list")])
+    await show(target, text, kb(rows))
+
+
+@router.callback_query(lambda c: c.data.startswith(("ev:c:", "ev:mn:", "ev:tx:")))
+async def cb_eleven_card(cb: CallbackQuery) -> None:
+    import json
+
+    from bot.services import voice
+    parts = cb.data.split(":")
+    i = int(parts[2])
+    voices = await voice.eleven_voices()
+    if not 0 <= i < len(voices):
+        await cb.answer()
+        return await _eleven_list(cb)
+    if parts[1] == "mn":
+        kind = "" if parts[3] == "-" else parts[3]
+        if kind in voice.MANNERS:
+            voices[i]["manner"] = kind
+            await db.kv_set("eleven_voices", json.dumps(voices, ensure_ascii=False))
+    elif parts[1] == "tx":
+        voices[i]["text"] = not voices[i].get("text")
+        await db.kv_set("eleven_voices", json.dumps(voices, ensure_ascii=False))
+    await cb.answer()
+    await _eleven_card(cb, i)
 
 
 @router.callback_query(lambda c: c.data == "ev:list")
@@ -669,7 +725,7 @@ async def cb_eleven_engine(cb: CallbackQuery, state: FSMContext) -> None:
         return await cb.answer("Яндекса нет: нет YANDEX_API_KEY в .env", show_alert=True)
     await db.kv_set("voice_engine", "yandex" if now == "eleven" else "eleven")
     await cb.answer("🎙 Озвучка: " + ("Яндекс" if now == "eleven" else "ElevenLabs"))
-    await cb_ai_voice(cb, state)
+    await _eleven_list(cb)
 
 
 @router.callback_query(lambda c: c.data.startswith("ev:m:"))
@@ -693,19 +749,20 @@ async def cb_eleven_voice(cb: CallbackQuery) -> None:
     if op == "s":
         await db.kv_set("eleven_voice", v["id"])
         await cb.answer(f"✅ Основной голос: {v['name']}")
+        return await _eleven_card(cb, i)
     elif op == "d":
         voices.pop(i)
         await db.kv_set("eleven_voices", json.dumps(voices, ensure_ascii=False))
         await cb.answer("убрал")
     else:
         await cb.answer("озвучиваю…")
-        audio = await voice.synth(ELEVEN_SAMPLE, voice=v["id"], use="eleven")
+        audio = await voice.synth(OZV_SAMPLE if v.get("manner") == "ozv" else ELEVEN_SAMPLE, voice=v["id"], use="eleven")
         if not audio:
             return await cb.message.answer("ElevenLabs не ответил ❌ Проверь ключ, Voice ID и кредиты. "
                                            "Логи: journalctl -u linkhub -n 50 | grep -i eleven")
         return await cb.message.answer_voice(BufferedInputFile(audio, "eleven.ogg"), caption=f"🎙 {v['name']}",
                                              reply_markup=kb([[("✅ Сделать основным", f"ev:s:{i}", "success"),
-                                                               ("⬅️ Голоса", "ev:list")]]))
+                                                               ("⬅️ К голосу", f"ev:c:{i}")]]))
     await _eleven_list(cb)
 
 
@@ -732,7 +789,8 @@ async def on_eleven_add(message: Message, state: FSMContext) -> None:
     if len(voices) == 1:
         await db.kv_set("eleven_voice", vid)
     await state.clear()
-    await message.answer(f"✅ Добавил голос {esc(name)}. Жми ▶️, чтобы послушать", parse_mode="HTML")
+    await message.answer(f"✅ Добавил голос {esc(name)}. Жми на него, чтобы послушать и выбрать подачу",
+                         parse_mode="HTML")
     await _eleven_list(message)
 
 

@@ -325,6 +325,21 @@ def calm_tags(text: str, chat_id: int = 0) -> str:
     return " ".join(out.split())
 
 
+MANNERS = {"": "Обычная", "ozv": "Озвучка"}
+
+
+async def manner() -> tuple[str, bool]:
+    """Подача основного голоса ElevenLabs: ('ozv', и в тексте ли) или ('', False). Задаётся в карточке голоса.
+    Действует только в чатах, где админ включил 🎭 Подача (по умолчанию выключено)."""
+    if await engine() != "eleven":
+        return "", False
+    vid, _ = await eleven_current()
+    v = next((x for x in await eleven_voices() if x["id"] == vid), None)
+    if not v or v.get("manner") not in MANNERS or not v.get("manner"):
+        return "", False
+    return v["manner"], bool(v.get("text"))
+
+
 def eleven_text(text: str) -> str:
     """Для ElevenLabs: теги эмоций оставляем, остальное как для обычной озвучки, без значков ударения."""
     parts = re.split(f"({TAG.pattern})", text or "")
