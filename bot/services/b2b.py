@@ -6,8 +6,11 @@ Telegram показывает ботам сообщения других бот�
 владельца (/admin → 🧠 ИИ и голос → 🤝 Боты-друзья), хранится в kv «friend_bots».
 
 Защита от бесконечного диалога (kv «b2b_cfg», меняется в той же админке):
-- отвечаем другу, если он ответил нам, назвал по имени, или иногда сами (30%);
-- разговор между ботами не длиннее N сообщений (по умолчанию 3), на последнее ставим реакцию, потом пауза;
+- отвечаем другу, если он ответил нам или назвал по имени; сами влезаем к нему, только если в Активности чата
+  включено «🤖 Влезать к ботам» (10% или 30%, по умолчанию выкл);
+- разговор между ботами не длиннее N сообщений (по умолчанию 2), на последнее ставим реакцию, потом пауза 30 мин;
+- люди пишут 10 сообщений в минуту и больше: боты между собой не болтают, только реакция;
+- когда друг в чате, каждый бот сам встревает в разговор людей вдвое реже (вместе как один бот);
 - не больше K ответов другу в день на чат; только пока в чате есть живые люди (писали за полчаса);
 - другу только текстом, голосом нет; в чатах без ИИ только реакции.
 Чтобы не дублировать друг друга (приветствия, вопрос дня, погода, расшифровка): my_turn() по очереди."""
@@ -20,11 +23,11 @@ from aiogram import Bot
 
 from bot import db
 
-DEFAULTS = {"on": 1, "turns": 3, "pause_min": 15, "day_cap": 100}
+DEFAULTS = {"on": 1, "turns": 2, "pause_min": 30, "day_cap": 100}
 TURN_STEPS = (2, 3, 5)
-PAUSE_STEPS = (5, 15, 30)
+PAUSE_STEPS = (15, 30, 60)
+BUSY_PER_MIN = 10                  # люди пишут столько в минуту и больше: боты между собой не болтают, только реакция
 CAP_STEPS = (30, 100, 300, 0)      # 0: без лимита
-JUMP_CHANCE = 0.3                  # отвечаем другу, даже если он писал не нам
 HUMANS_ACTIVE = 30 * 60            # «живые люди в чате»: писали за последние полчаса
 CONV_IDLE = 10 * 60                # тишина между ботами дольше: разговор начинается заново
 PRESENT_TTL = 3600
@@ -43,6 +46,13 @@ async def load() -> None:
         saved = json.loads(await db.kv_get("b2b_cfg", "{}") or "{}")
     except ValueError:
         saved = {}
+    if saved and not saved.get("v2"):   # старые значения по умолчанию (3 сообщения, 15 минут): на новые
+        if saved.get("turns") == 3:
+            saved["turns"] = DEFAULTS["turns"]
+        if saved.get("pause_min") in (5, 15):
+            saved["pause_min"] = DEFAULTS["pause_min"]
+        saved["v2"] = 1
+        await db.kv_set("b2b_cfg", json.dumps(saved))
     _cfg = {**DEFAULTS, **{k: v for k, v in saved.items() if k in DEFAULTS}}
     try:
         _friends = json.loads(await db.kv_get("friend_bots", "[]") or "[]")
@@ -64,7 +74,7 @@ async def cfg() -> dict:
 async def set_cfg(**changes) -> None:
     await _ensure()
     _cfg.update({k: v for k, v in changes.items() if k in DEFAULTS})
-    await db.kv_set("b2b_cfg", json.dumps(_cfg))
+    await db.kv_set("b2b_cfg", json.dumps({**_cfg, "v2": 1}))
 
 
 async def friends() -> list[dict]:
@@ -125,6 +135,11 @@ async def my_turn(bot: Bot, chat_id: int, key: int) -> bool:
     return (key % 2 == 0) == first
 
 
+async def has_friends() -> bool:
+    await _ensure()
+    return bool(_friends)
+
+
 def on_human(chat_id: int) -> None:
     """Написал человек: разговор ботов начинается заново."""
     c = _conv.get(chat_id)
@@ -159,10 +174,16 @@ async def handle(bot: Bot, chat_row, message, friend: dict, addressed: bool) -> 
         if addressed and random.random() < 0.5:
             await reactions.react(bot, chat_row, message)
         return
-    if not addressed and random.random() >= JUMP_CHANCE:
-        return
+    jump = (chat_row["b2b_jump"] if "b2b_jump" in chat_row.keys() else 0) / 100
+    if not addressed and random.random() >= jump:
+        return   # друг писал не нам: влезаем, только если в Активности чата это включено
     if now - talk.LAST_HUMAN.get(chat_id, 0) > HUMANS_ACTIVE:
         return   # в чате нет живых людей: боты сами с собой не болтают
+    ids = [f["id"] for f in _friends if f.get("id")] + [bot.id]
+    busy = await db.human_message_count(chat_id, now - 60, ids) >= BUSY_PER_MIN
+    rt = message.reply_to_message
+    if conv["n"] == 0 and rt and rt.from_user and rt.from_user.id == bot.id:
+        conv["n"] = 1   # друг ответил на наше сообщение: оно тоже часть разговора
     conv["n"] += 1
     conv["last"] = now
     day = db.today()
@@ -171,7 +192,7 @@ async def handle(bot: Bot, chat_row, message, friend: dict, addressed: bool) -> 
         count = 0
     capped = bool(c["day_cap"]) and count >= c["day_cap"]
     no_ai = not ai.enabled() or (ai.gate is not None and not ai.gate(chat_row))
-    if conv["n"] >= c["turns"] or capped or no_ai:
+    if conv["n"] >= c["turns"] or capped or no_ai or busy:   # люди активно болтают: только реакция
         await reactions.react(bot, chat_row, message)   # последнее слово: реакция, без ИИ и без заготовок
         conv["n"], conv["pause_until"] = 0, now + c["pause_min"] * 60
         return

@@ -80,6 +80,9 @@ async def on_message(message: Message, bot: Bot, chat_row=None, user_row=None, f
             return  # тихие часы: сам не влезает, но на обращения отвечает
     from bot.services import plans
     chance, ai_share = plans.effective(chat_row)   # потолки владельца: админ чата выше не поставит
+    from bot.services import b2b
+    if await b2b.has_friends() and await b2b.present(bot, chat_id):
+        chance /= 2   # в чате ещё и бот-друг: каждый встревает вдвое реже, вместе как один бот
     if not addressed and chat_row["quiet_until"] > now:
         await reactions.maybe(bot, chat_row, message)   # «помолчи»: сам не пишет совсем, только иногда реакция,
         return                                          # на обращения по имени отвечает как обычно

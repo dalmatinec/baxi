@@ -249,6 +249,14 @@ async def section(target, chat_id: int, sec: str) -> None:
     elif sec == "act":
         owner = getattr(getattr(target, "from_user", None), "id", 0) in config.OWNER_IDS
         text, rows = _activity(c, owner)
+        from bot.services import b2b
+        if await b2b.has_friends():   # у владельца есть боты-друзья: можно разрешить влезать в их сообщения
+            jump = c["b2b_jump"] or 0
+            text += (f"\n\n🤖 Влезать к другим ботам: <b>{'выкл' if not jump else f'{jump}%'}</b>\n"
+                     "<i>если в чате есть другой мой бот: отвечать ему, даже когда он пишет не мне. "
+                     "На прямые обращения отвечаю всегда</i>")
+            rows.append([_opt("🤖 выкл" if v == 0 else f"🤖 {v}%", f"mc:v:{cid}:bj:{v}", jump == v)
+                         for v in presets.B2B_JUMP_STEPS])
         if c["act_locked"] and not owner:   # закреплено владельцем: показываем значения, без кнопок частоты
             text += f"\n\n{LOCKED}"
             rows = [r for r in rows if not any(":chance:" in b[1] or ":ai_share" in b[1] or ":cooldown" in b[1]
@@ -457,6 +465,8 @@ async def cb_value(cb: CallbackQuery, bot: Bot) -> None:
             await db.update_chat(cid, revive=int(val))
         elif key == "rm" and val in presets.REVIVE_MODES:
             await db.update_chat(cid, revive_mode=val)
+        elif key == "bj" and int(val) in presets.B2B_JUMP_STEPS:
+            await db.update_chat(cid, b2b_jump=int(val))
         elif key == "humor" and int(val) in presets.HUMOR:
             await db.update_chat(cid, humor=int(val))
         elif key == "rh":
