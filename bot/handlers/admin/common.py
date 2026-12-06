@@ -353,7 +353,20 @@ async def cb_voice_spend(cb: CallbackQuery) -> None:
     usd = config.KZT_PER_USD
     lines = [f"• {esc(short(chats.get(cid) or str(cid), 28))}: <b>{k:.0f} ₸</b> · {n} запр." for cid, k, n in data["chats"]]
     period = "сегодня" if days == 1 else f"за {days} дней"
-    text = (f"🎙 <b>Голос, {period}</b>\n"
+    credits = ""
+    if config.ELEVENLABS_API_KEY:
+        cr = await voice.eleven_credits()
+        if cr and cr["limit"]:
+            from datetime import datetime
+            left = max(0, cr["limit"] - cr["used"])
+            reset = datetime.fromtimestamp(cr["reset"], config.TZ).strftime("%d.%m") if cr["reset"] else "?"
+            credits = (f"💳 <b>ElevenLabs, весь аккаунт</b>: потрачено {cr['used']:,} из {cr['limit']:,} кредитов, "
+                       f"осталось <b>{left:,}</b> ({left * 100 // cr['limit']}%), обновятся {reset}. "
+                       f"Хватит примерно на {left // 120:,} коротких голосовых\n\n").replace(",", " ")
+        else:
+            credits = ("💳 ElevenLabs: остаток не получил. Проверь, что у ключа есть право User: read "
+                       "(elevenlabs.io → API Keys), или смотри на сайте: профиль → Subscription\n\n")
+    text = (f"🎙 <b>Голос, {period}</b>\n{credits}"
             f"Голос: <code>{esc(config.VOICE_NAME)}</code> · "
             + ("ключ есть ✅" if voice.available() else "ключа нет: YANDEX_API_KEY в .env") + "\n\n"
             f"🗣 Озвучка ElevenLabs: <b>{ek:.0f} ₸</b> (${ek / usd:.3f}) · {en} шт.\n"

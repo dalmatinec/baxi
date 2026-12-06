@@ -301,6 +301,25 @@ async def eleven_current() -> tuple[str, str]:
     return vid, await db.kv_get("eleven_model") or "eleven_v4"
 
 
+async def eleven_credits() -> dict | None:
+    """Остаток кредитов ElevenLabs прямо из аккаунта: {'used', 'limit', 'reset', 'tier'} или None
+    (нет ключа, у ключа нет права читать аккаунт, сеть). У ключа должно быть право User: read."""
+    if not config.ELEVENLABS_API_KEY:
+        return None
+    try:
+        resp = await _http().get("https://api.elevenlabs.io/v1/user/subscription",
+                                 headers={"xi-api-key": config.ELEVENLABS_API_KEY})
+        if resp.status_code != 200:
+            log.info("ElevenLabs: остаток не отдал: %s %s", resp.status_code, resp.text[:200])
+            return None
+        d = resp.json()
+        return {"used": int(d.get("character_count") or 0), "limit": int(d.get("character_limit") or 0),
+                "reset": int(d.get("next_character_count_reset_unix") or 0), "tier": d.get("tier") or ""}
+    except Exception as exc:
+        log.info("ElevenLabs: остаток не получил: %s", exc)
+        return None
+
+
 def calm_tags(text: str, chat_id: int = 0) -> str:
     """Страховка к подсказке: не больше одного тега эмоции на ответ, смех не два голосовых подряд в чате,
     ухмылки вроде [chuckles] вырезаем, смех только настоящий [laughs]."""
