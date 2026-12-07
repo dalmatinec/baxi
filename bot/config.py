@@ -121,7 +121,14 @@ LITE = os.getenv("LITE", "0").strip().lower() in ("1", "yes", "on", "true")
 SELF_NAMES = [x.strip() for x in os.getenv("SELF_NAMES", "").split(",") if x.strip()]
 if len(SELF_NAMES) != 6:
     SELF_NAMES = []
-# Команда «что я умею» в чатах: у Бакси /baksi, у Карамельки /kara (HELP_CMD=kara в её .env)
+# Как ещё её зовут, кроме основного имени (Нэлли, Неля): откликается на них там, где у неё имя по умолчанию
+NAME_ALIASES = os.getenv("NAME_ALIASES", "")
+# Что сказать, когда спрашивают имя: «можно просто Неля» → «Тебя зовут Нелли, можно просто Неля»
+NAME_NOTE = os.getenv("NAME_NOTE", "").strip()
+# Бот сменил имя: старое имя во всех падежах через запятую. При запуске один раз переименует чаты,
+# где стояло старое имя по умолчанию, и заменит его в характере, заметках и истории
+RENAME_FROM = [x.strip() for x in os.getenv("RENAME_FROM", "").split(",") if x.strip()]
+# Команда «что я умею» в чатах: у Бакси /baksi, у второй версии своя (HELP_CMD=nelly в её .env)
 HELP_CMD = os.getenv("HELP_CMD", "baksi").strip().lstrip("/") or "baksi"
 EDITION = os.getenv("EDITION", "main")
 IS_MAIN = EDITION == "main"

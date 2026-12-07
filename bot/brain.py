@@ -21,6 +21,8 @@ _WORD = re.compile(r"[\wё]+", re.I)
 def parse_aliases(bot_name: str, aliases: str) -> list[str]:
     """Имя бота и доп. имена через запятую: «Марат, маратик, мара» → ['марат', 'маратик', 'мара']."""
     items = [bot_name] + aliases.split(",")
+    if config.NAME_ALIASES and bot_name.strip().lower() == (config.DEFAULT_NAME or "").lower():
+        items += config.NAME_ALIASES.split(",")   # Нэлли, Неля: как её ещё зовут, если имя в чате не меняли
     out = []
     for item in items:
         item = item.strip().lower().replace("ё", "е")

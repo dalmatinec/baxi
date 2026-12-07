@@ -549,6 +549,33 @@ async def ensure_chat(chat_id: int, title: str) -> aiosqlite.Row:
     return await get_chat(chat_id)
 
 
+async def rename_default(old_forms: list[str], new_name: str) -> int:
+    """Бот сменил имя (Карамелька → Нелли): один раз переименовать чаты со старым именем по умолчанию,
+    убрать старое имя из доп. имён, заменить его в характере, заметках о людях и истории.
+    Чаты, где админ дал боту своё имя, не трогаем. Возвращает, сколько чатов переименовано."""
+    flag = "renamed_from:" + old_forms[0]
+    if await kv_get(flag):
+        return 0
+    async with conn().execute("SELECT chat_id, aliases FROM chats WHERE bot_name = ?", (old_forms[0],)) as cur:
+        rows = await cur.fetchall()
+    first = old_forms[0].lower().replace("ё", "е")
+    stem = first[:max(4, len(first) - 3)]   # «карамел»: и падежи, и ласковые (карамелечка) тоже старые
+    for chat_id, aliases in rows:
+        keep = [a.strip() for a in (aliases or "").split(",")
+                if a.strip() and not a.strip().lower().replace("ё", "е").startswith(stem)]
+        await conn().execute("UPDATE chats SET bot_name = ?, aliases = ? WHERE chat_id = ?",
+                             (new_name, ", ".join(keep), chat_id))
+        await conn().execute("UPDATE history SET name = ? WHERE chat_id = ? AND is_bot = 1", (new_name, chat_id))
+    for form in sorted(old_forms, key=len, reverse=True):   # длинные падежи первыми: «Карамелькой» раньше «Карамельк»
+        for low in (form, form.lower()):
+            await conn().execute("UPDATE chats SET persona = REPLACE(persona, ?, ?)", (low, new_name))
+            await conn().execute("UPDATE users SET notes = REPLACE(notes, ?, ?)", (low, new_name))
+            await conn().execute("UPDATE history SET reply_name = ? WHERE reply_name = ?", (new_name, low))
+    await conn().commit()
+    await kv_set(flag, new_name)
+    return len(rows)
+
+
 async def fix_legacy_name(new_name: str) -> int:
     """Чаты, где бот так и остался «Маратом» по умолчанию, переименовать в имя из профиля бота
     и стереть заметки, где это имя могло прилипнуть к людям. Возвращает, сколько чатов поправлено."""

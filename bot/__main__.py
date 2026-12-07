@@ -59,6 +59,10 @@ async def main() -> None:
         fixed = await db.fix_legacy_name(config.DEFAULT_NAME)
         if fixed:
             log.info("Переименовал бота из «%s» в «%s» в %s чатах", config.LEGACY_NAME, config.DEFAULT_NAME, fixed)
+    if config.RENAME_FROM and config.DEFAULT_NAME:
+        renamed = await db.rename_default(config.RENAME_FROM, config.DEFAULT_NAME)
+        if renamed:
+            log.info("Переименовал бота из «%s» в «%s» в %s чатах", config.RENAME_FROM[0], config.DEFAULT_NAME, renamed)
     log.info("Бот @%s запущен. ИИ: %s", me.username,
              "включён" if ai.enabled() else "выключен (нет AI_API_KEY)")
     await set_commands(bot)

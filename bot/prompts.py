@@ -161,7 +161,8 @@ def system_prompt(bot_name: str, persona: str, topic: str, title: str, notes: li
     from bot import config
     who = "обычная участница" if config.FEMALE else "обычный участник"
     parts = [
-        f"Ты {bot_name}, {who} телеграм-чата \"{title}\". Тебя зовут {bot_name}.",
+        f"Ты {bot_name}, {who} телеграм-чата \"{title}\". Тебя зовут {bot_name}"
+        + (f", {config.NAME_NOTE}." if config.NAME_NOTE and bot_name == config.DEFAULT_NAME else "."),
         f"Тема чата: {topic}.",
         f"Кто ты и твой характер:\n{persona}",
         STYLE_F if config.FEMALE else STYLE,
