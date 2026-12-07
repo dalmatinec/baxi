@@ -76,7 +76,7 @@ async def on_message(message: Message, bot: Bot, chat_row=None, user_row=None, f
     if (reply_to_bot or addressed) and not maint.is_on():
         emoji = reactions.closer(bare)
         if emoji or (reply_to_bot and reactions.short_thanks_or_laugh(text)):
-            await reactions.react(bot, chat_row, message, emoji, force=True)
+            await reactions.react(bot, chat_row, message, emoji)   # лимит выбран: просто молчим
             return
         # не пинг-понг: бот уже дважды подряд ответил этому человеку, а тот пишет коротко и без вопросов
         key = (chat_id, user_row["user_id"])
@@ -87,7 +87,8 @@ async def on_message(message: Message, bot: Bot, chat_row=None, user_row=None, f
             recent = [t for t in _pingpong.get(key, []) if now_t - t < PINGPONG_WINDOW]
             if len(recent) >= 2:
                 _pingpong[key] = []
-                await reactions.react(bot, chat_row, message, force=True)
+                if random.random() < 0.5:
+                    await reactions.react(bot, chat_row, message)   # иначе просто молчит
                 return
             _pingpong[key] = recent + [now_t]
 

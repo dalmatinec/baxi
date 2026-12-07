@@ -4,7 +4,7 @@
   - на «спасибо» или смех ответом на его сообщение: реакция вместо текстового ответа (если сообщение короткое);
   - иногда на обычные сообщения, когда сам не отвечает (около 4%);
   - когда хотел ответить, но ответ вышел бы повтором.
-Ограничения: не больше 4 реакций в час на чат, одному человеку не две подряд. Выключается в Фишках («Реакции»).
+Ограничения: не больше 4 реакций в час на чат (с ботом-другом 2), одному человеку не две подряд, и это на все реакции. Выключается в Фишках («Реакции»).
 Какую ставит: смех → 😁, спасибо, любовь, комплимент → ❤, остальное → 👍."""
 
 import logging
@@ -37,11 +37,17 @@ def choose(text: str) -> str:
     return LIKE
 
 
-def allowed(chat_id: int, user_id: int, now: float | None = None) -> bool:
+def allowed(chat_id: int, user_id: int, now: float | None = None, per_hour: int = PER_HOUR) -> bool:
     now = now or time.time()
     recent = [t for t in _times.get(chat_id, []) if now - t < 3600]
     _times[chat_id] = recent
-    return len(recent) < PER_HOUR and _last_user.get(chat_id) != user_id
+    return len(recent) < per_hour and _last_user.get(chat_id) != user_id
+
+
+async def _friend_here(bot: Bot, chat_id: int) -> bool:
+    """В чате ещё и бот-друг: реакции делим пополам, чтобы вдвоём не ставили их вдвое чаще."""
+    from bot.services import b2b
+    return await b2b.has_friends() and bool(await b2b.present(bot, chat_id))
 
 
 # Короткий ответ, которым человек закрывает тему: «мхм», «ок», «согласен», «да да ты права», «+», одни эмодзи.
@@ -69,18 +75,22 @@ def closer(text: str) -> str | None:
         return OK
     from bot import config
     return random.choice([LIKE, DEAL, LOVE] if config.FEMALE else [LIKE, DEAL])
+
+
+def short_thanks_or_laugh(text: str) -> bool:
     """Короткое «спасибо», «ахах», «красава»: на такое человек ставит реакцию, а не пишет ответ."""
     t = (text or "").strip()
     return 0 < len(t.split()) <= 4 and choose(t) in (LOVE, LAUGH)
 
 
-async def react(bot: Bot, chat, message: Message, emoji: str | None = None, force: bool = False) -> bool:
+async def react(bot: Bot, chat, message: Message, emoji: str | None = None) -> bool:
     """Поставить реакцию, если в чате разрешено и лимит не выбран. True, если поставил.
-    force: вместо ответа текстом (закрытие темы), лимит в час не считаем."""
+    Лимит общий для всех реакций, и на закрытие темы тоже: выбран, значит бот просто молчит."""
     if not chat["reactions"] or not message.from_user:
         return False
     chat_id, user_id = message.chat.id, message.from_user.id
-    if not force and not allowed(chat_id, user_id):
+    per_hour = PER_HOUR // 2 if await _friend_here(bot, chat_id) else PER_HOUR
+    if not allowed(chat_id, user_id, per_hour=per_hour):
         return False
     emoji = emoji or choose(message.text or message.caption or "")
     try:
@@ -94,4 +104,8 @@ async def react(bot: Bot, chat, message: Message, emoji: str | None = None, forc
 
 
 async def maybe(bot: Bot, chat, message: Message, chance: float = CHANCE) -> bool:
-    return random.random() < chance and await react(bot, chat, message)
+    if random.random() >= chance:
+        return False
+    if await _friend_here(bot, message.chat.id) and random.random() < 0.5:
+        return False   # вдвоём с другом: каждый ставит случайные реакции вдвое реже
+    return await react(bot, chat, message)

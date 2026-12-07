@@ -171,9 +171,7 @@ async def handle(bot: Bot, chat_row, message, friend: dict, addressed: bool) -> 
     if now - conv["last"] > CONV_IDLE:
         conv["n"] = 0
     if now < conv["pause_until"]:
-        if addressed and random.random() < 0.5:
-            await reactions.react(bot, chat_row, message)
-        return
+        return   # пауза после разговора: ни ответов, ни реакций
     jump = (chat_row["b2b_jump"] if "b2b_jump" in chat_row.keys() else 0) / 100
     if not addressed and random.random() >= jump:
         return   # друг писал не нам: влезаем, только если в Активности чата это включено
@@ -193,7 +191,8 @@ async def handle(bot: Bot, chat_row, message, friend: dict, addressed: bool) -> 
     capped = bool(c["day_cap"]) and count >= c["day_cap"]
     no_ai = not ai.enabled() or (ai.gate is not None and not ai.gate(chat_row))
     if conv["n"] >= c["turns"] or capped or no_ai or busy:   # люди активно болтают: только реакция
-        await reactions.react(bot, chat_row, message)   # последнее слово: реакция, без ИИ и без заготовок
+        if random.random() < 0.3:   # последнее слово: изредка реакция, обычно просто молчим
+            await reactions.react(bot, chat_row, message)
         conv["n"], conv["pause_until"] = 0, now + c["pause_min"] * 60
         return
     lock = talk.chat_lock(chat_id)
