@@ -1,7 +1,7 @@
 from aiogram import Router
 
 from bot.handlers import (adshop, admin, chatadmin, chatwizard, commands, economy, fun, games, group, members,
-                          horo, owner_chat, private, stars, voicetext, weather)
+                          horo, owner_chat, private, rand, stars, voicetext, weather)
 
 
 def _from_human(message) -> bool:
@@ -15,7 +15,7 @@ def setup() -> Router:
     full = not config.LITE   # облегчённая версия «для актива»: без денег, игр и гороскопа
     routers = [admin.router, members.router, owner_chat.router, voicetext.router,
                economy.router if full else None, weather.router if full else None, horo.router if full else None,
-               commands.router,
+               commands.router, rand.router if full else None,
                fun.router, games.router if full else None, group.router, stars.router, adshop.router,
                chatadmin.router, chatwizard.router, private.router]
     for r in routers:   # игры, деньги, погода, команды: только для людей. Сообщения ботов (и бота-друга) видит
