@@ -911,7 +911,7 @@ async def _friends_menu(target, bot) -> None:
             f"Мой юзернейм для другого бота: <code>@{esc(me.username or '')}</code>\n\n"
             "<b>Чтобы видели друг друга</b>, у обоих ботов в @BotFather → Bot Settings: включить Bot-to-Bot "
             "Communication и выключить Group Privacy, и сделать обоих админами в группе. Добавь друг друга сюда "
-            "в обоих ботах: тогда они ещё и здороваются, задают вопрос дня и отвечают на погоду по очереди")
+            "в обоих ботах: тогда они ещё и здороваются, оживляют тишину и расшифровывают голосовые по очереди. Погода, курсы и игры от друга не зависят")
     rows = [[(f"🤖 @{(f.get('username') or '?')[:20]}", f"fb:i:{i}")] for i, f in enumerate(items)]
     rows.append([("➕ Добавить бота", "fb:add", "success"), (f"{'✅' if c['on'] else '❌'} Общение", "fb:on")])
     rows.append([(("✅ " if c["turns"] == v else "") + f"💬 До {v} сообщ.", f"fb:t:{v}") for v in b2b.TURN_STEPS])

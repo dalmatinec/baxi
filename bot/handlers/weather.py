@@ -50,9 +50,6 @@ def _filter(message: Message, chat_row=None) -> dict | bool:
 
 @router.message(F.text, _filter)
 async def on_weather(message: Message, bot: Bot, city: str, explicit: bool) -> None:
-    from bot.services import b2b
-    if message.chat.type != "private" and not await b2b.my_turn(bot, message.chat.id, message.message_id):
-        return   # бот-друг в чате: отвечает на погоду он
     html = await weather.weather_html(city)
     if html is None:
         if not explicit and city:
@@ -90,7 +87,5 @@ def _rates_filter(message: Message, chat_row=None) -> bool:
 
 @router.message(F.text, _rates_filter)
 async def on_rates(message: Message, bot: Bot) -> None:
-    from bot.services import b2b, rates
-    if message.chat.type != "private" and not await b2b.my_turn(bot, message.chat.id, message.message_id):
-        return   # бот-друг в чате: курсы покажет он
+    from bot.services import rates
     await say(bot, message.chat.id, await rates.rates_html(), reply_to=message)
