@@ -167,6 +167,20 @@ def _media(photo: str) -> tuple[str, str]:
 
 
 async def send_screen(bot: Bot, chat_id: int, text: str, photo: str, markup) -> None:
+    """Экран с картинкой. Картинка не отправилась (file_id от другого бота после смены токена или удалён):
+    шлём экран текстом, чтобы /start и меню всё равно работали. Картинку тогда заново ставят в админке."""
+    try:
+        await _send_screen(bot, chat_id, text, photo, markup)
+    except Exception as exc:
+        if not photo:
+            raise
+        log.warning("Картинка экрана не отправилась (%s): шлю текстом. Поставь её заново в админке", exc)
+        if photo.startswith("asset:"):
+            await db.kv_set("fid_" + photo, "")   # запомненный file_id от прежнего бота: в следующий раз из файла
+        await bot.send_message(chat_id, text, parse_mode="HTML", reply_markup=markup, link_preview_options=NO_PREVIEW)
+
+
+async def _send_screen(bot: Bot, chat_id: int, text: str, photo: str, markup) -> None:
     kind, file_id = _media(photo or "")
     if photo and kind != "photo":   # видео или гифка на экране
         send = bot.send_video if kind == "video" else bot.send_animation
