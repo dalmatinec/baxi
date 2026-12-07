@@ -149,11 +149,12 @@ def mark_human(chat_id: int) -> None:
 SKIP = ""   # _ask вернул пустую строку: ответ повторяется даже со второй попытки, лучше промолчать
 
 
-async def _ask(chat, make_task, incoming: str | None = None) -> str | None:
+async def _ask(chat, make_task, incoming: str | None = None, must: bool = False) -> str | None:
     """make_task получает историю чата текстом и возвращает задание для нейросети.
     incoming задан (ответ человеку или влезание в разговор): включаются фильтры. Срезаем «салам бро», если не
     здоровались; лишнее имя; хвост после третьей запятой. Повтор своих прошлых ответов или эхо сленга собеседника:
-    одна перегенерация с подсказкой; если снова повтор, возвращаем SKIP (бот молчит). None: нейросеть не ответила."""
+    одна перегенерация с подсказкой; если снова повтор, возвращаем SKIP (бот молчит). None: нейросеть не ответила.
+    must: к боту обратились (тегнули, позвали, ответили реплаем): отвечаем всегда, даже если похоже на прошлое."""
     system, history = await context(chat)
     task = prompts.now_line() + "\n" + make_task(history)
     if incoming is None:
@@ -185,7 +186,7 @@ async def _ask(chat, make_task, incoming: str | None = None) -> str | None:
         if not text or not (repeat or echo):
             break
         if attempt == 1:
-            if repeat:
+            if repeat and not must:
                 log.info("Чат %s: ответ повторяется, молчу: %s", chat["chat_id"], text[:80])
                 return SKIP
             break
@@ -286,7 +287,7 @@ async def ai_answer(bot: Bot, chat, message: Message, author: str, text: str, ju
         make = lambda history: prompts.jump_task(history, author, text or "[без текста]") + tail  # noqa: E731
     else:
         make = lambda history: prompts.reply_task(history, author, text or "[без текста]", quoted) + tail  # noqa: E731
-    reply = await _ask(chat, make, incoming=text or "")
+    reply = await _ask(chat, make, incoming=text or "", must=not jump)
     creator = bool(message.from_user and message.from_user.id in config.CREATOR_IDS)
     if reply == SKIP:
         from bot.services import reactions

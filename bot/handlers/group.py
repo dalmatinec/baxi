@@ -15,8 +15,6 @@ from bot.services.out import say
 
 log = logging.getLogger(__name__)
 router = Router(name="group")
-_pingpong: dict[tuple[int, int], list[float]] = {}   # (чат, человек) → когда бот отвечал ему на короткие реплики
-PINGPONG_WINDOW = 5 * 60
 spam_guard = brain.RateLimit(limit=5, window=60)
 
 QUIET_REPLIES = ["ладно, на час притихну 🤐 позовёте по имени, отвечу",
@@ -78,19 +76,6 @@ async def on_message(message: Message, bot: Bot, chat_row=None, user_row=None, f
         if emoji or (reply_to_bot and reactions.short_thanks_or_laugh(text)):
             await reactions.react(bot, chat_row, message, emoji)   # лимит выбран: просто молчим
             return
-        # не пинг-понг: бот уже дважды подряд ответил этому человеку, а тот пишет коротко и без вопросов
-        key = (chat_id, user_row["user_id"])
-        now_t = time.time()
-        if "?" in text or len(text.split()) > 6:
-            _pingpong.pop(key, None)
-        else:
-            recent = [t for t in _pingpong.get(key, []) if now_t - t < PINGPONG_WINDOW]
-            if len(recent) >= 2:
-                _pingpong[key] = []
-                if random.random() < 0.5:
-                    await reactions.react(bot, chat_row, message)   # иначе просто молчит
-                return
-            _pingpong[key] = recent + [now_t]
 
     now = time.time()
     if not addressed:
