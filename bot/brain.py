@@ -56,6 +56,15 @@ def is_addressed(text: str, bot_username: str, aliases: list[str], reply_to_bot:
     return mentions_name(text, aliases)
 
 
+def strip_aliases(text: str, aliases: list[str]) -> str:
+    """Текст без обращения к боту: «Карамелька ок» → «ок», «@bot согласен» → «согласен»."""
+    t = re.sub(r"@\w+", " ", text or "")
+    for a in sorted(aliases, key=len, reverse=True):
+        if a:
+            t = re.sub(r"(?<!\w)" + re.escape(a) + r"\w{0,3}(?!\w)", " ", t, flags=re.I)
+    return " ".join(t.replace(",", " ").split())
+
+
 def decide(addressed: bool, now: float, last_jump: float, cooldown: int,
            chance: float, ai_share: float, rnd: random.Random | None = None) -> Act:
     rnd = rnd or random

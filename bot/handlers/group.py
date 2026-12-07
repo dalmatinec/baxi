@@ -15,6 +15,8 @@ from bot.services.out import say
 
 log = logging.getLogger(__name__)
 router = Router(name="group")
+_pingpong: dict[tuple[int, int], list[float]] = {}   # (чат, человек) → когда бот отвечал ему на короткие реплики
+PINGPONG_WINDOW = 5 * 60
 spam_guard = brain.RateLimit(limit=5, window=60)
 
 QUIET_REPLIES = ["ладно, на час притихну 🤐 позовёте по имени, отвечу",
@@ -68,10 +70,26 @@ async def on_message(message: Message, bot: Bot, chat_row=None, user_row=None, f
         if await creator.guard(bot, chat_row, message, user_row, text):
             return
 
-    # «спасибо» или «ахах» в ответ на сообщение бота: как человек, ставим реакцию вместо текста
-    if reply_to_bot and reactions.short_thanks_or_laugh(text) and not maint.is_on():
-        if await reactions.react(bot, chat_row, message):
+    # «спасибо», «ахах» или закрытие темы («ок», «согласен», «ты права») боту: как человек, реакция вместо текста.
+    # Реакции в чате выключены: просто молчим, разговор на этом закончен
+    bare = brain.strip_aliases(text, aliases) if addressed and not reply_to_bot else text
+    if (reply_to_bot or addressed) and not maint.is_on():
+        emoji = reactions.closer(bare)
+        if emoji or (reply_to_bot and reactions.short_thanks_or_laugh(text)):
+            await reactions.react(bot, chat_row, message, emoji, force=True)
             return
+        # не пинг-понг: бот уже дважды подряд ответил этому человеку, а тот пишет коротко и без вопросов
+        key = (chat_id, user_row["user_id"])
+        now_t = time.time()
+        if "?" in text or len(text.split()) > 6:
+            _pingpong.pop(key, None)
+        else:
+            recent = [t for t in _pingpong.get(key, []) if now_t - t < PINGPONG_WINDOW]
+            if len(recent) >= 2:
+                _pingpong[key] = []
+                await reactions.react(bot, chat_row, message, force=True)
+                return
+            _pingpong[key] = recent + [now_t]
 
     now = time.time()
     if not addressed:
