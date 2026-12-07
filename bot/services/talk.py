@@ -287,7 +287,8 @@ async def ai_answer(bot: Bot, chat, message: Message, author: str, text: str, ju
         make = lambda history: prompts.jump_task(history, author, text or "[без текста]") + tail  # noqa: E731
     else:
         make = lambda history: prompts.reply_task(history, author, text or "[без текста]", quoted) + tail  # noqa: E731
-    reply = await _ask(chat, make, incoming=text or "", must=not jump)
+    from_bot = bool(message.from_user and message.from_user.is_bot)   # бот-друг: повторы между ботами не пропускаем
+    reply = await _ask(chat, make, incoming=text or "", must=not jump and not from_bot)
     creator = bool(message.from_user and message.from_user.id in config.CREATOR_IDS)
     if reply == SKIP:
         from bot.services import reactions
