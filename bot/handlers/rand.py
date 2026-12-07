@@ -51,9 +51,8 @@ async def on_rand(message: Message, bot: Bot, chat_row=None) -> None:
     if not chat_row or not chat_row["rand"] or not await can_roll(bot, message):
         raise SkipHandler   # выключено или пишет не админ: обычная болтовня
     top = parse(message.text)
-    if top < 2:
-        await say(bot, message.chat.id, "🎲 Укажи число от 2, например: рандом 30", reply_to=message)
-        return
+    if top < 1:
+        raise SkipHandler   # рандом 0: не розыгрыш
     if top > MAX:
         await say(bot, message.chat.id, f"🎲 Максимум {MAX}, например: рандом 100", reply_to=message)
         return
