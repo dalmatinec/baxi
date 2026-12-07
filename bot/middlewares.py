@@ -87,7 +87,8 @@ class GroupTracker(BaseMiddleware):
                 data["friend_bot"] = friend
             if user and (not user.is_bot or friend) and not event.sender_chat and event.content_type in TRACKED:
                 name = full_name(user.first_name, user.last_name, user.username)
-                data["user_row"] = await db.touch_user(event.chat.id, user.id, name, user.username or "")
+                if not friend:   # бот-друг не участник: ни в топах, ни в паре дня, ни в играх и экономике
+                    data["user_row"] = await db.touch_user(event.chat.id, user.id, name, user.username or "")
                 reply_name, reply_user_id = "", 0
                 rt = real_reply(event)
                 if rt and rt.from_user:

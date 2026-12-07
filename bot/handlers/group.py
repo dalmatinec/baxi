@@ -27,7 +27,7 @@ TALK_REPLIES = ["о, наконец-то, я соскучился 😎", "всё
 
 @router.message(F.chat.type.in_(GROUPS), F.content_type.in_(TRACKED))
 async def on_message(message: Message, bot: Bot, chat_row=None, user_row=None, friend_bot=None) -> None:
-    if chat_row is None or user_row is None:
+    if chat_row is None or (user_row is None and not friend_bot):
         return  # другой бот, канал или аноним-админ: молчим
     chat_id = message.chat.id
     if friend_bot:   # бот-друг (Бакси, Карамелька): свои правила, чтобы не болтать бесконечно

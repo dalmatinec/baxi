@@ -4,6 +4,10 @@ from bot.handlers import (adshop, admin, chatadmin, chatwizard, commands, econom
                           horo, owner_chat, private, stars, voicetext, weather)
 
 
+def _from_human(message) -> bool:
+    return not (message.from_user and message.from_user.is_bot)
+
+
 def setup() -> Router:
     """Порядок важен: сначала админка и служебные события, потом игры, потом обычная болтовня."""
     from bot import config
@@ -14,5 +18,8 @@ def setup() -> Router:
                commands.router,
                fun.router, games.router if full else None, group.router, stars.router, adshop.router,
                chatadmin.router, chatwizard.router, private.router]
+    for r in routers:   # игры, деньги, погода, команды: только для людей. Сообщения ботов (и бота-друга) видит
+        if r is not None and r is not group.router:   # только болтовня, там у бота-друга свои правила
+            r.message.filter(_from_human)
     root.include_routers(*[r for r in routers if r is not None])
     return root

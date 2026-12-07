@@ -451,6 +451,8 @@ async def connect() -> None:
     await _db.execute("PRAGMA synchronous=NORMAL")
     await _db.executescript(SCHEMA)
     await _migrate()
+    # другие боты (бот-друг) не участники: из топов, пары дня, репутации и игр. Юзернейм на «bot» бывает только у ботов
+    await _db.execute("DELETE FROM users WHERE lower(username) LIKE '%bot'")
     await _db.commit()
     await _seed_phrases()
 
