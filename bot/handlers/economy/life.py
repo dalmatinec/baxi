@@ -145,8 +145,9 @@ async def family_text(user_id: int, name: str = "", chat_id: int = 0) -> str:
     if not chat_id:
         return f"👨‍👩‍👧 <b>Семья</b> · {who}\n\n" + "\n".join(await family_all_lines(user_id))
     fam = await life.family(user_id, chat_id, name)
+    from bot.handlers.economy.common import married_elsewhere
     marriage = (f"{life.married_word(esc(fam.spouse['name']))} · {life.days_since(fam.since)} дн." if fam.spouse
-                else "Не в браке")
+                else await married_elsewhere(user_id, chat_id))
     house = f"{fam.house['emoji']} {fam.house['name']}" if fam.house else "Без дома"
     kids = "\n".join(esc(life.kid_line(k)) for k in fam.kids) or "Детей пока нет"
     animals = "\n".join(esc(life.animal_line(a)) for a in fam.animals) or "Животных пока нет"
