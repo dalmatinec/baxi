@@ -53,6 +53,10 @@ YANDEX_FOLDER_ID = os.getenv("YANDEX_FOLDER_ID", "").strip()
 YANDEX_SEARCH_URL = os.getenv("YANDEX_SEARCH_URL", "https://searchapi.api.yandexcloud.kz/v2/web/search").strip()
 YANDEX_IAM_URL = os.getenv("YANDEX_IAM_URL", "https://iam.api.yandexcloud.kz/iam/v1/tokens").strip()
 YANDEX_SEARCH_KEY_FILE = os.getenv("YANDEX_SEARCH_KEY_FILE", "").strip()
+# где спрашивать готовность отложенного поиска (по очереди, первый ответивший)
+YANDEX_OPERATION_URLS = [u.strip() for u in os.getenv(
+    "YANDEX_OPERATION_URLS", "https://operation.api.yandexcloud.kz/operations,"
+    "https://searchapi.api.yandexcloud.kz/operations").split(",") if u.strip()]
 ELEVENLABS_API_KEY = os.getenv("ELEVENLABS_API_KEY", "").strip()   # основной голос (живее), Яндекс запасной
 ELEVEN_USD_PER_1K = {"eleven_v4": 0.08, "eleven_v4_turbo": 0.04}     # цена за 1000 символов, для расхода
 VOICE_NAME = os.getenv("VOICE_NAME", "anton")            # голос Бакси (выбирается и в админке)

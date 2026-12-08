@@ -201,16 +201,59 @@ async def yandex(query: str) -> list[dict] | None:
     body = {"query": {"searchType": "SEARCH_TYPE_RU", "queryText": query[:400]},
             "groupSpec": {"groupsOnPage": "5"},
             "folderId": await folder(), "responseFormat": "FORMAT_XML"}
+    global _async_only
     try:
-        resp = await _http().post(URL, json=body, headers={"Authorization": auth})
-        if resp.status_code != 200:
-            log.warning("Поиск Яндекса ответил %s: %s", resp.status_code, resp.text[:300])
-            return None
-        raw = base64.b64decode(resp.json().get("rawData", "")).decode("utf-8", "replace")
-        return parse_xml(raw)
+        if not _async_only:
+            resp = await _http().post(URL, json=body, headers={"Authorization": auth})
+            if resp.status_code == 404:   # в облаке Казахстан обычного (синхронного) поиска по REST может не быть
+                log.info("Обычный поиск Яндекса ответил 404, перехожу на отложенный: %s", resp.text[:200])
+                _async_only = True
+            elif resp.status_code != 200:
+                log.warning("Поиск Яндекса ответил %s: %s", resp.status_code, resp.text[:300])
+                return None
+            else:
+                return parse_xml(base64.b64decode(resp.json().get("rawData", "")).decode("utf-8", "replace"))
+        raw = await _search_async(body, auth)
+        return parse_xml(raw) if raw is not None else None
     except (httpx.HTTPError, ValueError, ElementTree.ParseError) as exc:
         log.warning("Поиск Яндекса недоступен: %s", exc)
         return None
+
+
+_async_only = False
+ASYNC_WAIT = 25   # сек: дольше ответ в чате ждать нельзя
+
+
+async def _search_async(body: dict, auth: str) -> str | None:
+    """Отложенный поиск: создать операцию и ждать готовности. Возвращает XML или None."""
+    import asyncio
+    url = URL.rsplit("/", 1)[0] + "/searchAsync"
+    resp = await _http().post(url, json=body, headers={"Authorization": auth})
+    if resp.status_code != 200:
+        log.warning("Отложенный поиск Яндекса ответил %s: %s", resp.status_code, resp.text[:300])
+        return None
+    op = resp.json()
+    op_id = op.get("id")
+    started = time.time()
+    while not op.get("done"):
+        if not op_id or time.time() - started > ASYNC_WAIT:
+            log.warning("Отложенный поиск Яндекса не успел за %s сек", ASYNC_WAIT)
+            return None
+        await asyncio.sleep(1.5)
+        op = None
+        for base in config.YANDEX_OPERATION_URLS:
+            r = await _http().get(f"{base}/{op_id}", headers={"Authorization": auth})
+            if r.status_code == 200:
+                op = r.json()
+                break
+            log.info("Операция поиска %s: %s %s", base, r.status_code, r.text[:150])
+        if op is None:
+            return None
+    if op.get("error"):
+        log.warning("Отложенный поиск Яндекса с ошибкой: %s", str(op["error"])[:300])
+        return None
+    raw = (op.get("response") or {}).get("rawData", "")
+    return base64.b64decode(raw).decode("utf-8", "replace") if raw else None
 
 
 async def search(query: str) -> tuple[list[dict] | None, bool]:
