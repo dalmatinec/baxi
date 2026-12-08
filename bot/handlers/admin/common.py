@@ -429,7 +429,9 @@ async def _search_screen(target) -> None:
     from bot.services import websearch as ws
     cfg, u, month = await ws.settings(), await ws.usage(), await ws.month_total()
     today = u.get("total", 0)
-    key = ("✅" if ws.available() else "❌ добавь YANDEX_SEARCH_KEY и YANDEX_FOLDER_ID в .env и перезапусти бота")
+    fold = await ws.folder()
+    key = ("✅" if ws.available() else "❌ нет, нажми 🔑 Ключ") + (f" · каталог <code>{esc(fold)}</code>" if fold
+                                                                 else " · каталог не указан")
     on = lambda v: "✅" if v else "❌"   # noqa: E731
     await show(target, "🌐 <b>Поиск в интернете</b>\n\n"
                        f"Поиск: {'✅ включён во всех чатах' if cfg['on'] else '❌ выключен'}\n"
@@ -444,7 +446,65 @@ async def _search_screen(target) -> None:
                kb([[(f"{on(cfg['on'])} Поиск", "ws:on"), (f"🔔 Уведомления: {on(cfg['notify'])}", "ws:nt")],
                    [(f"👤 Человек: {cfg['user_day']}", "ws:c:user_day"), (f"💬 Чат: {cfg['chat_day']}", "ws:c:chat_day")],
                    [(f"🤖 Бот: {cfg['bot_day']}", "ws:c:bot_day"), ("🧪 Проверить", "ws:test")],
-                   [("⬅️ ИИ и голос", "aiv:menu"), BACK_MENU]]))
+                   [("🔑 Ключ", "ws:key"), ("⬅️ ИИ и голос", "aiv:menu")]]))
+
+
+class SearchKey(StatesGroup):
+    file = State()
+    folder = State()
+
+
+@router.callback_query(lambda c: c.data == "ws:key")
+async def cb_search_key(cb: CallbackQuery, state: FSMContext) -> None:
+    await state.set_state(SearchKey.file)
+    await cb.answer()
+    await show(cb, "🔑 <b>Ключ для поиска</b>\n\n"
+                   "В консоли Яндекса: сервисный аккаунт → Создать новый ключ → <b>Создать авторизованный ключ</b> "
+                   "→ Создать → Скачать файл. Пришли этот файл (.json) сюда документом.\n\n"
+                   "Я сохраню его только на сервере, а твоё сообщение с файлом сразу удалю.",
+               kb([[("Отмена", "ws:menu")]]))
+
+
+@router.message(SearchKey.file, F.document)
+async def on_search_key_file(message: Message, bot: Bot, state: FSMContext) -> None:
+    from io import BytesIO
+
+    from bot.services import websearch as ws
+    doc = message.document
+    if doc.file_size and doc.file_size > 64 * 1024:
+        return await message.answer("Это не похоже на ключ: файл слишком большой. Нужен .json авторизованного ключа.")
+    buf = BytesIO()
+    await bot.download(doc, destination=buf)
+    try:
+        await message.delete()
+    except Exception:
+        pass
+    data = ws.check_key(buf.getvalue())
+    if not data:
+        return await message.answer("Это не авторизованный ключ. Нужен .json, в котором есть id, service_account_id "
+                                    "и private_key. Пришли ещё раз или нажми Отмена.",
+                                    reply_markup=kb([[("Отмена", "ws:menu")]]))
+    ws.save_key(data)
+    if await ws.folder():
+        await state.clear()
+        return await message.answer("✅ Ключ сохранён на сервере, сообщение с файлом удалил.",
+                                    reply_markup=kb([[("🧪 Проверить", "ws:test"), ("⬅️ Поиск", "ws:menu")]]))
+    await state.set_state(SearchKey.folder)
+    await message.answer("✅ Ключ сохранён, сообщение с файлом удалил.\n\nТеперь пришли ID каталога: это часть "
+                         "адреса в консоли после folders/, 20 букв и цифр.", reply_markup=kb([[("Отмена", "ws:menu")]]))
+
+
+@router.message(SearchKey.folder, F.text)
+async def on_search_folder(message: Message, state: FSMContext) -> None:
+    import re as _re
+    fid = (message.text or "").strip().split("folders/")[-1].split("/")[0].split("?")[0]
+    if not _re.fullmatch(r"[a-z0-9]{20}", fid):
+        return await message.answer("Не похоже на ID каталога: нужно 20 латинских букв и цифр, например "
+                                    "ao7ecr4rfr7a0t123456. Можно прислать весь адрес из консоли.")
+    await db.kv_set("search_folder", fid)
+    await state.clear()
+    await message.answer(f"✅ Каталог <code>{esc(fid)}</code> сохранён.", parse_mode="HTML",
+                         reply_markup=kb([[("🧪 Проверить", "ws:test"), ("⬅️ Поиск", "ws:menu")]]))
 
 
 @router.callback_query(lambda c: c.data == "ws:menu" or c.data in ("ws:on", "ws:nt") or c.data.startswith("ws:c:"))
@@ -468,13 +528,13 @@ async def cb_search(cb: CallbackQuery) -> None:
 @router.callback_query(lambda c: c.data == "ws:test")
 async def cb_search_test(cb: CallbackQuery) -> None:
     from bot.services import websearch as ws
-    if not ws.available():
-        return await cb.answer("Нет ключа: добавь YANDEX_SEARCH_KEY и YANDEX_FOLDER_ID в .env", show_alert=True)
+    if not await ws.ready():
+        return await cb.answer("Нет ключа или каталога: нажми 🔑 Ключ", show_alert=True)
     await cb.answer("Ищу...")
     query = "кто фаворит Лиги чемпионов " + str(__import__("datetime").date.today().year)
     found = await ws.yandex(query)
     if found is None:
-        text = "🧪 Яндекс не ответил ❌\nСмотри логи: journalctl -u linkhub -n 30"
+        text = "🧪 Яндекс не ответил ❌\nНа сервере: journalctl -u linkhub -n 30 --no-pager | grep -i -E \"iam|поиск\""
     else:
         await ws._count(0, 0)
         text = (f"🧪 Запрос: <code>{esc(query)}</code>\n\n" + "\n\n".join(

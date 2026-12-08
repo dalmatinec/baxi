@@ -5,7 +5,7 @@
 свежий факт. Сам влезая в разговор, не ищет. Включается в админке владельца сразу для всех чатов.
 Лимиты в день: на человека, на чат и на весь бот (в админке). Одинаковый запрос 3 часа берётся из памяти.
 Лимит кончился: отвечает без поиска, а в характере правило не выдумывать свежие факты.
-Ключ: YANDEX_SEARCH_KEY (API-ключ сервисного аккаунта) и YANDEX_FOLDER_ID в .env. Цена: около 2.4 ₸ за запрос."""
+Ключ: авторизованный ключ сервисного аккаунта (JSON) через админку, или YANDEX_SEARCH_KEY в .env. Цена: около 2.4 ₸ за запрос."""
 
 import base64
 import json
@@ -31,10 +31,89 @@ STEPS = {"user_day": (3, 5, 10, 20), "chat_day": (10, 20, 30, 50, 100), "bot_day
 
 _cache: dict[str, tuple[float, list[dict]]] = {}
 _client: httpx.AsyncClient | None = None
+_iam: tuple[str, float] = ("", 0.0)
+
+
+# ---------- доступ к Яндексу ----------
+# Два способа. API-ключ (YANDEX_SEARCH_KEY): в облаке региона Россия. В облаке Казахстан у API-ключей нет области
+# для поиска, поэтому там авторизованный ключ сервисного аккаунта: JSON-файл, загружается через админку бота
+# (🌐 Поиск → 🔑 Ключ) и лежит в data/yandex_search_key.json. По нему бот сам получает IAM-токен на час.
+
+def key_file():
+    from pathlib import Path
+    return Path(config.YANDEX_SEARCH_KEY_FILE) if config.YANDEX_SEARCH_KEY_FILE else config.DATA_DIR / "yandex_search_key.json"
+
+
+def load_key() -> dict | None:
+    try:
+        data = json.loads(key_file().read_text())
+    except (OSError, ValueError):
+        return None
+    return data if all(data.get(k) for k in ("id", "service_account_id", "private_key")) else None
+
+
+def check_key(raw: bytes) -> dict | None:
+    """Проверить JSON авторизованного ключа: id, service_account_id, private_key."""
+    try:
+        data = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        return None
+    ok = isinstance(data, dict) and all(data.get(k) for k in ("id", "service_account_id", "private_key"))
+    return data if ok and "PRIVATE KEY" in data["private_key"] else None
+
+
+def save_key(data: dict) -> None:
+    import os
+    path = key_file()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data))
+    os.chmod(path, 0o600)
+    global _iam
+    _iam = ("", 0.0)
+
+
+async def folder() -> str:
+    return config.YANDEX_FOLDER_ID or (await db.kv_get("search_folder") or "")
+
+
+async def ready() -> bool:
+    return bool((config.YANDEX_SEARCH_KEY or load_key()) and await folder())
 
 
 def available() -> bool:
-    return bool(config.YANDEX_SEARCH_KEY and config.YANDEX_FOLDER_ID)
+    """Без базы (для синхронных мест): есть ключ хоть какой-то. Каталог проверяет ready()."""
+    return bool(config.YANDEX_SEARCH_KEY or load_key())
+
+
+async def _iam_token() -> str | None:
+    global _iam
+    if _iam[0] and time.time() < _iam[1]:
+        return _iam[0]
+    key = load_key()
+    if not key:
+        return None
+    import jwt
+    now = int(time.time())
+    signed = jwt.encode({"aud": config.YANDEX_IAM_URL, "iss": key["service_account_id"], "iat": now,
+                         "exp": now + 3600}, key["private_key"], algorithm="PS256", headers={"kid": key["id"]})
+    try:
+        resp = await _http().post(config.YANDEX_IAM_URL, json={"jwt": signed})
+        if resp.status_code != 200:
+            log.warning("IAM-токен не получен %s: %s", resp.status_code, resp.text[:300])
+            return None
+        token = resp.json()["iamToken"]
+    except (httpx.HTTPError, ValueError, KeyError) as exc:
+        log.warning("IAM-токен не получен: %s", exc)
+        return None
+    _iam = (token, time.time() + 50 * 60)
+    return token
+
+
+async def _auth() -> str | None:
+    if config.YANDEX_SEARCH_KEY:
+        return f"Api-Key {config.YANDEX_SEARCH_KEY}"
+    token = await _iam_token()
+    return f"Bearer {token}" if token else None
 
 
 def _http() -> httpx.AsyncClient:
@@ -116,11 +195,14 @@ def parse_xml(xml: str, limit: int = 5) -> list[dict]:
 
 async def yandex(query: str) -> list[dict] | None:
     """Результаты поиска или None, если Яндекс не ответил."""
+    auth = await _auth()
+    if not auth:
+        return None
     body = {"query": {"searchType": "SEARCH_TYPE_RU", "queryText": query[:400]},
             "groupSpec": {"groupsOnPage": "5"},
-            "folderId": config.YANDEX_FOLDER_ID, "responseFormat": "FORMAT_XML"}
+            "folderId": await folder(), "responseFormat": "FORMAT_XML"}
     try:
-        resp = await _http().post(URL, json=body, headers={"Authorization": f"Api-Key {config.YANDEX_SEARCH_KEY}"})
+        resp = await _http().post(URL, json=body, headers={"Authorization": auth})
         if resp.status_code != 200:
             log.warning("Поиск Яндекса ответил %s: %s", resp.status_code, resp.text[:300])
             return None
@@ -193,7 +275,7 @@ def facts_block(query: str, found: list[dict]) -> str:
 
 async def facts_for(bot, chat, message, text: str, history: str = "") -> str:
     """Готовый блок для нейросети или пустая строка: поиск выключен, не нужен, лимит или Яндекс не ответил."""
-    if not available() or not looks_like_question(text):
+    if not looks_like_question(text) or not await ready():
         return ""
     cfg = await settings()
     if not cfg["on"]:
