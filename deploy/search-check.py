@@ -1,0 +1,57 @@
+"""Проверка поиска Яндекса с сервера: какие адреса отвечают. Ключи не печатает.
+Запуск: cd /opt/linkhub && .venv/bin/python deploy/search-check.py"""
+
+import asyncio
+import json
+import sqlite3
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+
+async def main() -> None:
+    import httpx
+
+    from bot import config
+    from bot.services import websearch as ws
+    folder = config.YANDEX_FOLDER_ID
+    if not folder:
+        row = sqlite3.connect(config.DB_PATH).execute("SELECT value FROM kv WHERE key = 'search_folder'").fetchone()
+        folder = row[0] if row else ""
+    key = ws.load_key()
+    print("Ключ:", f"есть, сервисный аккаунт {key['service_account_id'][:6]}..." if key else "нет")
+    print("Каталог:", folder or "нет", f"({len(folder)} символов)")
+    token = await ws._iam_token()
+    print("IAM-токен:", "получен" if token else "НЕ получен")
+    if not token:
+        return
+    auth = {"Authorization": f"Bearer {token}"}
+    body = {"query": {"searchType": "SEARCH_TYPE_RU", "queryText": "лига чемпионов"},
+            "folderId": folder, "responseFormat": "FORMAT_XML"}
+    tries = [
+        ("KZ обычный", "https://searchapi.api.yandexcloud.kz/v2/web/search"),
+        ("KZ отложенный", "https://searchapi.api.yandexcloud.kz/v2/web/searchAsync"),
+        ("KZ несуществующий адрес", "https://searchapi.api.yandexcloud.kz/v2/web/nothing"),
+        ("KZ генеративный", "https://searchapi.api.yandexcloud.kz/v2/gen/search"),
+        ("RU обычный", "https://searchapi.api.cloud.yandex.net/v2/web/search"),
+    ]
+    async with httpx.AsyncClient(timeout=20) as client:
+        for name, url in tries:
+            data = body
+            if "/gen/" in url:   # генеративный: только проверить, что адрес есть, без самого поиска
+                data = {"folderId": folder, "messages": []}
+            try:
+                r = await client.post(url, json=data, headers=auth)
+                text = r.text[:160].replace("\n", " ")
+                if r.status_code == 200 and "rawData" in r.text:
+                    text = "OK, результаты пришли"
+                elif r.status_code == 200:
+                    text = json.dumps({k: r.json().get(k) for k in ("id", "done")})
+                print(f"{name}: {r.status_code} {text}")
+            except Exception as exc:
+                print(f"{name}: ошибка {type(exc).__name__}: {str(exc)[:120]}")
+
+
+asyncio.run(main())
