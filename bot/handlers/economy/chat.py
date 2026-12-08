@@ -11,7 +11,7 @@ import re
 from aiogram import Bot, F, Router
 from aiogram.types import CallbackQuery, Message, User
 
-from bot import brain, db
+from bot import db
 from bot.economy import catalog, hooks, service, store
 from bot.handlers.economy.common import TOPS_KB_ROWS, kb, name_of, rank_card, top_text
 from bot.middlewares import GROUPS
@@ -57,8 +57,6 @@ def match(text: str) -> tuple[str, str] | None:
 
 async def eco_filter(message: Message, chat_row=None) -> dict | bool:
     if not hooks.enabled(chat_row) or not message.from_user:
-        return False
-    if brain.words_off(message.text, chat_row):
         return False
     found = match(message.text or "")
     return {"eco": found} if found else False

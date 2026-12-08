@@ -266,38 +266,40 @@ async def section(target, chat_id: int, sec: str) -> None:
                              f"mc:lock:{cid}")])
         rows.append(back)
     elif sec == "fx":
-        text = (f"🎲 <b>Фишки в {esc(c['title'] or '')}</b>\n\nНажми, чтобы включить или выключить."
+        text = (f"🎲 <b>Фишки в {esc(c['title'] or '')}</b>\n\nНажми, чтобы включить или выключить. "
+                "Кнопки с цифрами меняются по кругу."
                 + ("" if config.LITE else f"\n\n🧠 Вопросов в викторине: <b>{c['quiz_count']}</b>"))
         items = list(CLIENT_TOGGLES.items())
-        rows = [[(f"{'✅' if c[f] else '❌'} {label}", f"mc:t:{cid}:{f}") for f, label in items[i:i + 2]]
+        rows = [[(f"{'✅' if c[f] else '❌'} {FX_SHORT.get(f, label)}", f"mc:t:{cid}:{f}") for f, label in items[i:i + 2]]
                 for i in range(0, len(items), 2)]
+        extra = []   # компактно: настройки нажатием по кругу, по две в ряд
         if not config.LITE:
-            rows.append([_opt(f"🧠 {n} вопросов", f"mc:v:{cid}:qc:{n}", c["quiz_count"] == n)
-                         for n in presets.QUIZ_COUNTS])
+            qcs = list(presets.QUIZ_COUNTS)
+            nxt = qcs[(qcs.index(c["quiz_count"]) + 1) % len(qcs)] if c["quiz_count"] in qcs else qcs[0]
+            extra.append((f"🧠 Викторина: {c['quiz_count']}", f"mc:v:{cid}:qc:{nxt}"))
         from bot.services import voice
         if c["voice"] and voice.available():
             lo, hi = voice.every_range(c)
             when = f"каждый <b>{lo}-й</b> ответ" if lo == hi else f"в случайный момент между <b>{lo}-м и {hi}-м</b> ответом"
             text += ("\n🎙 Голос: " + (f"сам отвечает голосом {when}, на голосовые и по просьбе всегда голосом"
                                        if lo else "<b>выключен</b>, голосовые людей всё равно понимает"))
-            opts = [_opt(f"{a}–{b}", f"mc:v:{cid}:ve:{a}-{b}", (lo, hi) == (a, b)) for a, b in presets.VOICE_RANGES]
-            rows += [opts[i:i + 2] for i in range(0, len(opts), 2)]
-            rows.append([_opt("✏️ Свой диапазон", f"mc:e:{cid}:voice_every",
-                              bool(lo) and (lo, hi) not in presets.VOICE_RANGES),
-                         _opt("🔇 Выкл", f"mc:v:{cid}:ve:0", lo == 0)])
-            rows.append([(f"{'✅' if c['voice_hint'] else '❌'} 📝 Кнопка Текстом под ГС",
-                          f"mc:t:{cid}:voice_hint")])
-            rows.append([(f"{'✅' if c['voice_auto'] else '❌'} 📝 Расшифровывать все голосовые",
-                          f"mc:t:{cid}:voice_auto")])
+            steps = [f"{a}-{b}" for a, b in presets.VOICE_RANGES] + ["0"]
+            cur = f"{lo}-{hi}" if lo else "0"
+            nxt = steps[(steps.index(cur) + 1) % len(steps)] if cur in steps else steps[0]
+            extra.append((f"🎙 Голос: {f'{lo}-{hi}' if lo else 'выкл'}", f"mc:v:{cid}:ve:{nxt}"))
+            extra.append(("✏️ Свой интервал", f"mc:e:{cid}:voice_every"))
+            extra.append((f"{'✅' if c['voice_hint'] else '❌'} Кнопка Текстом", f"mc:t:{cid}:voice_hint"))
+            extra.append((f"{'✅' if c['voice_auto'] else '❌'} Все ГС в текст", f"mc:t:{cid}:voice_auto"))
             kind, in_text = await voice.manner()
             if kind:   # кнопка есть, только когда у голоса Бакси задана подача
                 text += (f"\n🎭 Подача {await voice.manner_name(kind)}: <b>{'включена' if c['manner'] else 'выключена'}</b>, "
                          + ("в голосовых и в тексте" if in_text else "только в голосовых"))
-                rows.append([(f"🎭 Подача: {'✅ вкл' if c['manner'] else '❌ выкл'}", f"mc:t:{cid}:manner")])
+                extra.append((f"{'✅' if c['manner'] else '❌'} Подача", f"mc:t:{cid}:manner"))
         else:
-            rows.append([("🎙 Голос Бакси (платно)", f"mc:vp:{cid}")])
+            extra.append(("🎙 Голос (платно)", f"mc:vp:{cid}"))
         if not config.LITE:
-            rows.append([("❓ Свои вопросы дня", f"mc:s:{cid}:qday")])
+            extra.append(("❓ Свои вопросы дня", f"mc:s:{cid}:qday"))
+        rows += [extra[i:i + 2] for i in range(0, len(extra), 2)]
         rows.append(back)
     elif sec == "rules":
         text = (f"🛡 <b>Правила</b>\n\n"
@@ -417,6 +419,9 @@ async def cb_lock(cb: CallbackQuery) -> None:
     await db.update_chat(cid, act_locked=0 if chat["act_locked"] else 1)
     await cb.answer("🔒 Закреплено: админы чата не поменяют" if not chat["act_locked"] else "🔓 Админы снова могут менять")
     await section(cb, cid, "act")
+# короткие подписи на кнопках фишек, чтобы влезали по две в ряд
+FX_SHORT = {"greet": "Приветы", "pairpoll": "Как пара", "bday": "ДР", "shop": "Деньги", "share_notes": "Память",
+            "results": "Итоги", "quiz": "Викторины", "qday": "Вопрос дня"}
 TOGGLE_FIELDS = set(CLIENT_TOGGLES) | {"protect_admins", "voice_hint", "voice_auto", "manner"}
 
 

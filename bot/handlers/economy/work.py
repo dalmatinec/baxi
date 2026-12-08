@@ -8,7 +8,6 @@ import re
 from aiogram import Bot, F, Router
 from aiogram.types import CallbackQuery, Message
 
-from bot import brain
 from bot.economy import catalog, hooks, store, work
 from bot.handlers.economy.common import kb, name_of
 from bot.middlewares import GROUPS
@@ -29,8 +28,6 @@ async def work_filter(message: Message, chat_row=None) -> dict | bool:
     if not hooks.enabled(chat_row) or not message.from_user:
         return False
     text = message.text or ""
-    if brain.words_off(text, chat_row):
-        return False
     if SHIFT.match(text):
         return {"wcmd": "shift"}
     if JOBS.match(text):

@@ -69,8 +69,6 @@ async def game_filter(message: Message, chat_row=None) -> dict | bool:
     """Срабатывает, только если в чате включены игры и текст похож на команду игры."""
     if chat_row is None or not chat_row["games"]:
         return False
-    if brain.words_off(message.text, chat_row):
-        return False
     found = games.match(message.text or "")
     if not found:
         return False
