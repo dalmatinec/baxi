@@ -485,11 +485,25 @@ async def cb_check_menu(cb: CallbackQuery, state: FSMContext) -> None:
     await show(cb, f"🧪 <b>Проверки</b>\nЯндекс: {status}\n\n"
                    "🤖 <b>ИИ</b>: короткий запрос к нейросети, покажу ответ и сколько думала.\n"
                    "🗣 <b>Озвучка</b>: тестовая фраза голосовым.\n"
-                   "👂 <b>Распознавание</b>: пришли голосовое, верну текст, который услышал.\n\n"
+                   "👂 <b>Распознавание</b>: пришли голосовое, верну текст, который услышал.\n"
+                   + ("" if config.LITE else "📰 <b>Новости</b>: соберу выпуск заново и покажу, какие ленты ответили.\n")
+                   + "\n"
                    "Своя фраза для озвучки: /voicetest твой текст. MP3 и видео можно просто прислать мне в личку",
                kb([[("🤖 Проверить ИИ", "chk:ai"), ("🗣 Озвучить фразу", "chk:tts")],
-                   [("👂 Распознать голосовое", "chk:stt")],
+                   [("👂 Распознать голосовое", "chk:stt")] + ([] if config.LITE else [("📰 Новости", "chk:news")]),
                    [("⬅️ ИИ и голос", "aiv:menu"), BACK_MENU]]))
+
+
+@router.callback_query(lambda c: c.data == "chk:news")
+async def cb_check_news(cb: CallbackQuery) -> None:
+    from bot.services import news
+    await cb.answer("Собираю выпуск...")
+    html = await news.card(force=True)
+    feeds = "\n".join(f"{'✅' if v.startswith('ok') else '❌'} {esc(u.split('/')[2])}: {esc(v)}"
+                      for u, v in sorted(news.LAST_FEEDS.items()))
+    await cb.message.answer(html, parse_mode="HTML", link_preview_options=NO_PREVIEW)
+    await cb.message.answer(f"📡 <b>Ленты</b>\n{feeds or 'нет данных'}", parse_mode="HTML",
+                            reply_markup=kb([[("🔁 Ещё раз", "chk:news"), ("⬅️ Проверки", "chk:menu")]]))
 
 
 SAMPLE = ("Привет, мои хорошие! Соскучилась по вам. Рассказывайте, что у вас нового, я вся во внимании."

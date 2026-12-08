@@ -1,6 +1,7 @@
 """Погода и курсы в чате и в личке: «погода», «погода москва», «бакси погода в дубае», /weather астана;
 «курс», «курс доллара», «крипта», /rates."""
 
+import logging
 import re
 
 from aiogram import Bot, F, Router
@@ -89,3 +90,23 @@ def _rates_filter(message: Message, chat_row=None) -> bool:
 async def on_rates(message: Message, bot: Bot) -> None:
     from bot.services import rates
     await say(bot, message.chat.id, await rates.rates_html(), reply_to=message)
+
+
+# ---------- новости ----------
+
+def _news_filter(message: Message, chat_row=None) -> bool:
+    from bot.services import news
+    if chat_row is not None and not chat_row["news"]:
+        return False   # выключено в фишках чата
+    return news.is_command(message.text or "", chat_row["bot_name"] if chat_row is not None else "")
+
+
+@router.message(F.text, _news_filter)
+async def on_news(message: Message, bot: Bot) -> None:
+    from bot.services import news
+    try:
+        html = await news.card()
+    except Exception:
+        logging.getLogger(__name__).exception("Новости")
+        html = "📰 Новости сейчас не загрузились, попробуй чуть позже"
+    await say(bot, message.chat.id, html, reply_to=message)
