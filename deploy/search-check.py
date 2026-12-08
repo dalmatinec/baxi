@@ -38,6 +38,28 @@ async def main() -> None:
         found = ws.parse_xml(raw) if raw else None
         print("KZ gRPC:", f"OK, найдено {len(found)}: " + "; ".join(r["title"][:50] for r in found) if found
               else "не ответил, причина выше в логе" if raw is None else "ответил, но пусто")
+        import grpc
+        from google.protobuf import json_format
+        from yandex.cloud.searchapi.v2 import search_service_pb2 as svc
+        from yandex.cloud.searchapi.v2 import search_service_pb2_grpc as svc_grpc
+        ch = grpc.aio.secure_channel(config.YANDEX_SEARCH_GRPC, grpc.ssl_channel_credentials())
+        md = (("authorization", f"Bearer {token}"),)
+        try:
+            op = await svc_grpc.WebSearchAsyncServiceStub(ch).Search(
+                json_format.ParseDict(body0, svc.WebSearchRequest()), metadata=md, timeout=20)
+            print("KZ gRPC отложенный: OK, операция", op.id)
+        except grpc.aio.AioRpcError as exc:
+            print("KZ gRPC отложенный:", exc.code().name, (exc.details() or "")[:150])
+        try:
+            from yandex.cloud.searchapi.v2 import gen_search_service_pb2 as gen
+            from yandex.cloud.searchapi.v2 import gen_search_service_pb2_grpc as gen_grpc
+            await gen_grpc.GenSearchServiceStub(ch).Search(gen.GenSearchRequest(folder_id=folder), metadata=md,
+                                                            timeout=20).read()
+            print("KZ gRPC генеративный: адрес есть")
+        except grpc.aio.AioRpcError as exc:
+            print("KZ gRPC генеративный:", exc.code().name, (exc.details() or "")[:150])
+        except Exception as exc:
+            print("KZ gRPC генеративный: не проверить:", type(exc).__name__, str(exc)[:100])
     except ImportError as exc:
         print("Библиотека yandexcloud: НЕТ, запусти bash deploy/update.sh:", exc)
     auth = {"Authorization": f"Bearer {token}"}
