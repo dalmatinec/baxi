@@ -13,6 +13,7 @@ import re
 from aiogram import Bot, F, Router
 from aiogram.types import Message
 
+from bot import brain
 from bot.economy import bets, catalog, hooks
 from bot.handlers.economy.common import name_of
 from bot.middlewares import GROUPS
@@ -33,7 +34,7 @@ async def bets_filter(message: Message, chat_row=None) -> dict | bool:
     if not hooks.enabled(chat_row) or not message.from_user or not message.text:
         return False
     m = RX.match(message.text)
-    if not m:
+    if not m or brain.words_off(message.text, chat_row):
         return False
     game = next(k for k in WORDS if m.group(k))
     if not m.group("amount") and not message.text.strip().startswith("/"):

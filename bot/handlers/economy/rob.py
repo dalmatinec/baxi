@@ -7,6 +7,7 @@ import re
 from aiogram import Bot, F, Router
 from aiogram.types import Message
 
+from bot import brain
 from bot.economy import catalog, hooks, rob
 from bot.handlers.economy.common import name_of
 from bot.middlewares import GROUPS
@@ -25,7 +26,8 @@ FAIL = ["🚔 {thief} полез в карман к {victim} и попался",
 
 
 def _filter(message: Message, chat_row=None) -> bool:
-    return hooks.enabled(chat_row) and bool(message.from_user) and bool(CMD.match(message.text or ""))
+    return (hooks.enabled(chat_row) and bool(message.from_user) and not brain.words_off(message.text, chat_row)
+            and bool(CMD.match(message.text or "")))
 
 
 async def help_text() -> str:

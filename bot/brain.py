@@ -58,6 +58,14 @@ def is_addressed(text: str, bot_username: str, aliases: list[str], reply_to_bot:
     return mentions_name(text, aliases)
 
 
+def words_off(text: str, chat_row) -> bool:
+    """Игры и деньги только командами со слешем: в чатах стоят другие боты со своими словами (топ, игры, бонус),
+    и Бакси не должен на них срабатывать. Слова включаются в фишках чата: «Команды словами»."""
+    if chat_row is None or "words" not in chat_row.keys() or chat_row["words"]:
+        return False
+    return not (text or "").lstrip().startswith("/")
+
+
 def strip_aliases(text: str, aliases: list[str]) -> str:
     """Текст без обращения к боту: «Карамелька ок» → «ок», «@bot согласен» → «согласен»."""
     t = re.sub(r"@\w+", " ", text or "")

@@ -86,8 +86,8 @@ async def about_screen(bot: Bot) -> tuple[str, object]:
     text = (f"🤖 <b>{esc(config.DEFAULT_NAME or me.first_name or 'Бот')}</b>\n\n"
             "Живой участник твоего чата: болтает в своём характере, помнит людей, подводит итоги дня, "
             "устраивает викторины, зовёт всех в игру, а ещё 💵, уровни, свадьбы, дома, дети и животные.\n\n"
-            "<b>Главное в чате:</b> /baksi всё, что я умею, /shop магазин, /marry, /family, кошелёк, бонус, "
-            "богачи, кости 1000 ответом, передать 1000 ответом.\n\n"
+            "<b>Главное в чате:</b> /baksi всё, что я умею, /shop магазин, /marry, /family, /me кошелёк, /bonus бонус, "
+            "/rich богачи, /dice 1000 ответом, /give 1000 ответом.\n\n"
             "Все команды и описание на сайте 👇")
     rows = [[("➕ Добавить в свой чат", f"https://t.me/{me.username}?startgroup=true", "success")],
             [("📖 Все команды на сайте", f"{config.SITE_URL}/baxi#commands")] if config.SITE_URL else [],
