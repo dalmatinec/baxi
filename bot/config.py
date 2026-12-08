@@ -47,6 +47,9 @@ AI_MODEL = os.getenv("AI_MODEL", "deepseek-chat")
 
 # Голос: Yandex SpeechKit (Казахстан, API v3). Ключ сервисного аккаунта только в .env на сервере.
 YANDEX_API_KEY = os.getenv("YANDEX_API_KEY", "").strip()
+# 🌐 поиск в интернете: API-ключ из Yandex AI Studio с доступом к Search API и каталог (folder), где он создан
+YANDEX_SEARCH_KEY = os.getenv("YANDEX_SEARCH_KEY", "").strip()
+YANDEX_FOLDER_ID = os.getenv("YANDEX_FOLDER_ID", "").strip()
 ELEVENLABS_API_KEY = os.getenv("ELEVENLABS_API_KEY", "").strip()   # основной голос (живее), Яндекс запасной
 ELEVEN_USD_PER_1K = {"eleven_v4": 0.08, "eleven_v4_turbo": 0.04}     # цена за 1000 символов, для расхода
 VOICE_NAME = os.getenv("VOICE_NAME", "anton")            # голос Бакси (выбирается и в админке)

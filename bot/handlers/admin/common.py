@@ -419,10 +419,69 @@ async def cb_ai_voice(cb: CallbackQuery, state: FSMContext) -> None:
                    "Голос включается в каждом чате отдельно: 💬 Чаты → чат → 🎙 Голос.",
                kb([[("🎛 Голоса", "ev:list"), ("🧪 Проверки", "chk:menu")],
                    [("🗣 Ударения", "say:list"), (f"⏳ Пауза: {await _delay_label()}", "dl:menu")],
-                   [("🤝 Боты-друзья", "fb:menu")],
+                   [("🤝 Боты-друзья", "fb:menu")] + ([] if config.LITE else [("🌐 Поиск", "ws:menu")]),
                    [("🤖 Расход ИИ", "spend"), ("🎙 Расход голоса", "vspend:1")],
                    [("🎚 Частота и доля ИИ для всех чатов", "cfg:cap")],
                    [BACK_MENU]]))
+
+
+async def _search_screen(target) -> None:
+    from bot.services import websearch as ws
+    cfg, u, month = await ws.settings(), await ws.usage(), await ws.month_total()
+    today = u.get("total", 0)
+    key = ("✅" if ws.available() else "❌ добавь YANDEX_SEARCH_KEY и YANDEX_FOLDER_ID в .env и перезапусти бота")
+    on = lambda v: "✅" if v else "❌"   # noqa: E731
+    await show(target, "🌐 <b>Поиск в интернете</b>\n\n"
+                       f"Поиск: {'✅ включён во всех чатах' if cfg['on'] else '❌ выключен'}\n"
+                       f"Ключ Яндекса: {key}\n"
+                       f"Сегодня: {today} из {cfg['bot_day']} · ≈{today * ws.PRICE:.0f} ₽\n"
+                       f"За месяц: {month} · ≈{month * ws.PRICE:.0f} ₽\n"
+                       f"Лимиты в день: человек {cfg['user_day']} · чат {cfg['chat_day']} · бот {cfg['bot_day']}\n"
+                       f"🔔 Уведомлять о каждом поиске: {on(cfg['notify'])}\n\n"
+                       "Бот ищет, только когда к нему обратились с вопросом про свежие события: новости, спорт, "
+                       "цены, кто победил. Повтор того же вопроса 3 часа бесплатно. Лимит кончился: отвечает "
+                       "без поиска. Нажми на лимит, чтобы поменять.",
+               kb([[(f"{on(cfg['on'])} Поиск", "ws:on"), (f"🔔 Уведомления: {on(cfg['notify'])}", "ws:nt")],
+                   [(f"👤 Человек: {cfg['user_day']}", "ws:c:user_day"), (f"💬 Чат: {cfg['chat_day']}", "ws:c:chat_day")],
+                   [(f"🤖 Бот: {cfg['bot_day']}", "ws:c:bot_day"), ("🧪 Проверить", "ws:test")],
+                   [("⬅️ ИИ и голос", "aiv:menu"), BACK_MENU]]))
+
+
+@router.callback_query(lambda c: c.data == "ws:menu" or c.data in ("ws:on", "ws:nt") or c.data.startswith("ws:c:"))
+async def cb_search(cb: CallbackQuery) -> None:
+    from bot.services import websearch as ws
+    cfg = await ws.settings()
+    if cb.data == "ws:on":
+        await ws.save(on=0 if cfg["on"] else 1)
+    elif cb.data == "ws:nt":
+        await ws.save(notify=0 if cfg["notify"] else 1)
+    elif cb.data.startswith("ws:c:"):
+        field = cb.data[5:]
+        steps = ws.STEPS.get(field)
+        if steps:
+            nxt = next((v for v in steps if v > cfg[field]), steps[0])
+            await ws.save(**{field: nxt})
+    await cb.answer()
+    await _search_screen(cb)
+
+
+@router.callback_query(lambda c: c.data == "ws:test")
+async def cb_search_test(cb: CallbackQuery) -> None:
+    from bot.services import websearch as ws
+    if not ws.available():
+        return await cb.answer("Нет ключа: добавь YANDEX_SEARCH_KEY и YANDEX_FOLDER_ID в .env", show_alert=True)
+    await cb.answer("Ищу...")
+    query = "кто фаворит Лиги чемпионов " + str(__import__("datetime").date.today().year)
+    found = await ws.yandex(query)
+    if found is None:
+        text = "🧪 Яндекс не ответил ❌\nСмотри логи: journalctl -u linkhub -n 30"
+    else:
+        await ws._count(0, 0)
+        text = (f"🧪 Запрос: <code>{esc(query)}</code>\n\n" + "\n\n".join(
+            f"{i}. <b>{esc(r['title'][:90])}</b>\n{esc(r['text'][:160])}" for i, r in enumerate(found, 1))
+            if found else "🧪 Яндекс ответил, но ничего не нашёл")
+    await cb.message.answer(text, parse_mode="HTML", link_preview_options=NO_PREVIEW,
+                            reply_markup=kb([[("⬅️ Поиск", "ws:menu")]]))
 
 
 async def _delay_label() -> str:

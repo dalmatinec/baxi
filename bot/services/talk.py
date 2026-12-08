@@ -283,11 +283,19 @@ async def ai_answer(bot: Bot, chat, message: Message, author: str, text: str, ju
         kind, in_text = await voice.manner()
         if kind and (as_voice or in_text):
             tail += "\n" + await voice.manner_text(kind)
+    from_bot = bool(message.from_user and message.from_user.is_bot)   # бот-друг: повторы между ботами не пропускаем
+    if not jump and not from_bot:   # 🌐 вопрос про свежие события: подкинем нейросети данные из поиска Яндекса
+        try:
+            from bot.services import websearch
+            recent = await db.recent_history(chat["chat_id"], 6)
+            hist = "\n".join(f"{r['name']}: {r['text']}" for r in recent if r["text"])
+            tail += await websearch.facts_for(bot, chat, message, text or "", hist)
+        except Exception:
+            log.exception("Поиск в интернете")
     if jump:
         make = lambda history: prompts.jump_task(history, author, text or "[без текста]") + tail  # noqa: E731
     else:
         make = lambda history: prompts.reply_task(history, author, text or "[без текста]", quoted) + tail  # noqa: E731
-    from_bot = bool(message.from_user and message.from_user.is_bot)   # бот-друг: повторы между ботами не пропускаем
     reply = await _ask(chat, make, incoming=text or "", must=not jump and not from_bot)
     creator = bool(message.from_user and message.from_user.id in config.CREATOR_IDS)
     if reply == SKIP:
