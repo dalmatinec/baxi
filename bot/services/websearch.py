@@ -5,7 +5,7 @@
 свежий факт. Сам влезая в разговор, не ищет. Включается в админке владельца сразу для всех чатов.
 Лимиты в день: на человека, на чат и на весь бот (в админке). Одинаковый запрос 3 часа берётся из памяти.
 Лимит кончился: отвечает без поиска, а в характере правило не выдумывать свежие факты.
-Ключ: YANDEX_SEARCH_KEY (API-ключ из AI Studio) и YANDEX_FOLDER_ID в .env. Цена: 0.48 ₽ за запрос."""
+Ключ: YANDEX_SEARCH_KEY (API-ключ сервисного аккаунта) и YANDEX_FOLDER_ID в .env. Цена: около 2.4 ₸ за запрос."""
 
 import base64
 import json
@@ -21,8 +21,10 @@ from bot import config, db
 
 log = logging.getLogger(__name__)
 
-URL = "https://searchapi.api.cloud.yandex.net/v2/web/search"
-PRICE = 0.48            # ₽ за запрос
+# облако в регионе Казахстан (kz.console.yandex.cloud): свой адрес API. Для российского облака:
+# YANDEX_SEARCH_URL=https://searchapi.api.cloud.yandex.net/v2/web/search
+URL = config.YANDEX_SEARCH_URL
+PRICE = 2.4             # ₸ за запрос (480 ₽ за 1000 в рублях, в тенге примерно 2 400 ₸ за 1000)
 CACHE_TTL = 3 * 3600
 DEFAULTS = {"on": 0, "user_day": 5, "chat_day": 30, "bot_day": 300, "notify": 1}
 STEPS = {"user_day": (3, 5, 10, 20), "chat_day": (10, 20, 30, 50, 100), "bot_day": (100, 200, 300, 500)}
@@ -215,5 +217,5 @@ async def facts_for(bot, chat, message, text: str, history: str = "") -> str:
             await notify.owners(bot, f"🌐 <b>Поиск</b> · {esc(chat['title'] or 'чат')}\n{who}: {esc(text[:150])}\n"
                                      f"Запрос: <code>{esc(query)}</code>\n"
                                      f"Сегодня {u['total']}/{cfg['bot_day']} · в чате "
-                                     f"{u['chats'][str(chat_id)]}/{cfg['chat_day']} · ≈{u['total'] * PRICE:.0f} ₽")
+                                     f"{u['chats'][str(chat_id)]}/{cfg['chat_day']} · ≈{u['total'] * PRICE:.0f} ₸")
     return facts_block(query, found)
