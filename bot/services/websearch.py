@@ -201,59 +201,40 @@ async def yandex(query: str) -> list[dict] | None:
     body = {"query": {"searchType": "SEARCH_TYPE_RU", "queryText": query[:400]},
             "groupSpec": {"groupsOnPage": "5"},
             "folderId": await folder(), "responseFormat": "FORMAT_XML"}
-    global _async_only
     try:
-        if not _async_only:
-            resp = await _http().post(URL, json=body, headers={"Authorization": auth})
-            if resp.status_code == 404:   # в облаке Казахстан обычного (синхронного) поиска по REST может не быть
-                log.info("Обычный поиск Яндекса ответил 404, перехожу на отложенный: %s", resp.text[:200])
-                _async_only = True
-            elif resp.status_code != 200:
-                log.warning("Поиск Яндекса ответил %s: %s", resp.status_code, resp.text[:300])
-                return None
-            else:
-                return parse_xml(base64.b64decode(resp.json().get("rawData", "")).decode("utf-8", "replace"))
-        raw = await _search_async(body, auth)
-        return parse_xml(raw) if raw is not None else None
+        if config.YANDEX_SEARCH_GRPC:   # облако Казахстан: поиск только через gRPC, по REST там любой адрес 404
+            raw = await _grpc_search(body, auth)
+            return parse_xml(raw) if raw is not None else None
+        resp = await _http().post(URL, json=body, headers={"Authorization": auth})
+        if resp.status_code != 200:
+            log.warning("Поиск Яндекса ответил %s: %s", resp.status_code, resp.text[:300])
+            return None
+        return parse_xml(base64.b64decode(resp.json().get("rawData", "")).decode("utf-8", "replace"))
     except (httpx.HTTPError, ValueError, ElementTree.ParseError) as exc:
         log.warning("Поиск Яндекса недоступен: %s", exc)
         return None
 
 
-_async_only = False
-ASYNC_WAIT = 25   # сек: дольше ответ в чате ждать нельзя
+_stub = None
 
 
-async def _search_async(body: dict, auth: str) -> str | None:
-    """Отложенный поиск: создать операцию и ждать готовности. Возвращает XML или None."""
-    import asyncio
-    url = URL.rsplit("/", 1)[0] + "/searchAsync"
-    resp = await _http().post(url, json=body, headers={"Authorization": auth})
-    if resp.status_code != 200:
-        log.warning("Отложенный поиск Яндекса ответил %s: %s", resp.status_code, resp.text[:300])
+async def _grpc_search(body: dict, auth: str) -> str | None:
+    """Поиск через gRPC (WebSearchService.Search). Запрос собирается из того же словаря, что и для REST."""
+    global _stub
+    import grpc
+    from google.protobuf import json_format
+    from yandex.cloud.searchapi.v2 import search_service_pb2 as svc
+    from yandex.cloud.searchapi.v2 import search_service_pb2_grpc as svc_grpc
+    if _stub is None:
+        channel = grpc.aio.secure_channel(config.YANDEX_SEARCH_GRPC, grpc.ssl_channel_credentials())
+        _stub = svc_grpc.WebSearchServiceStub(channel)
+    req = json_format.ParseDict(body, svc.WebSearchRequest())
+    try:
+        resp = await _stub.Search(req, metadata=(("authorization", auth),), timeout=20)
+    except grpc.aio.AioRpcError as exc:
+        log.warning("Поиск Яндекса (gRPC) ответил %s: %s", exc.code().name, (exc.details() or "")[:300])
         return None
-    op = resp.json()
-    op_id = op.get("id")
-    started = time.time()
-    while not op.get("done"):
-        if not op_id or time.time() - started > ASYNC_WAIT:
-            log.warning("Отложенный поиск Яндекса не успел за %s сек", ASYNC_WAIT)
-            return None
-        await asyncio.sleep(1.5)
-        op = None
-        for base in config.YANDEX_OPERATION_URLS:
-            r = await _http().get(f"{base}/{op_id}", headers={"Authorization": auth})
-            if r.status_code == 200:
-                op = r.json()
-                break
-            log.info("Операция поиска %s: %s %s", base, r.status_code, r.text[:150])
-        if op is None:
-            return None
-    if op.get("error"):
-        log.warning("Отложенный поиск Яндекса с ошибкой: %s", str(op["error"])[:300])
-        return None
-    raw = (op.get("response") or {}).get("rawData", "")
-    return base64.b64decode(raw).decode("utf-8", "replace") if raw else None
+    return resp.raw_data.decode("utf-8", "replace")
 
 
 async def search(query: str) -> tuple[list[dict] | None, bool]:

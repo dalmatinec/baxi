@@ -12,6 +12,8 @@ sys.path.insert(0, str(ROOT))
 
 
 async def main() -> None:
+    import logging
+    logging.basicConfig(level=logging.WARNING, format="%(message)s")
     import httpx
 
     from bot import config
@@ -27,6 +29,17 @@ async def main() -> None:
     print("IAM-токен:", "получен" if token else "НЕ получен")
     if not token:
         return
+    try:
+        from yandex.cloud.searchapi.v2 import search_service_pb2  # noqa: F401
+        print("Библиотека yandexcloud: есть")
+        body0 = {"query": {"searchType": "SEARCH_TYPE_RU", "queryText": "лига чемпионов"},
+                 "groupSpec": {"groupsOnPage": "3"}, "folderId": folder, "responseFormat": "FORMAT_XML"}
+        raw = await ws._grpc_search(body0, f"Bearer {token}")
+        found = ws.parse_xml(raw) if raw else None
+        print("KZ gRPC:", f"OK, найдено {len(found)}: " + "; ".join(r["title"][:50] for r in found) if found
+              else "не ответил, причина выше в логе" if raw is None else "ответил, но пусто")
+    except ImportError as exc:
+        print("Библиотека yandexcloud: НЕТ, запусти bash deploy/update.sh:", exc)
     auth = {"Authorization": f"Bearer {token}"}
     body = {"query": {"searchType": "SEARCH_TYPE_RU", "queryText": "лига чемпионов"},
             "folderId": folder, "responseFormat": "FORMAT_XML"}
