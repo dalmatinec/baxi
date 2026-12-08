@@ -24,7 +24,12 @@ log = logging.getLogger(__name__)
 # облако в регионе Казахстан (kz.console.yandex.cloud): свой адрес API. Для российского облака:
 # YANDEX_SEARCH_URL=https://searchapi.api.cloud.yandex.net/v2/web/search
 URL = config.YANDEX_SEARCH_URL
-PRICE = 2.4             # ₸ за запрос (480 ₽ за 1000 в рублях, в тенге примерно 2 400 ₸ за 1000)
+PRICE_YANDEX = 2.4      # ₸ за запрос (480 ₽ за 1000 в рублях, в тенге примерно 2 400 ₸ за 1000)
+# Источник: google (Google Новости, бесплатно, без ключа) или yandex (Search API, в облаке Казахстан не работает:
+# там поиск «не реализован», проверено 08.12.2026; работает в облаке Россия по API-ключу)
+PROVIDER = config.SEARCH_PROVIDER
+PRICE = PRICE_YANDEX if PROVIDER == "yandex" else 0.0
+GNEWS = "https://news.google.com/rss/search"
 CACHE_TTL = 3 * 3600
 DEFAULTS = {"on": 0, "user_day": 5, "chat_day": 30, "bot_day": 300, "notify": 1}
 STEPS = {"user_day": (3, 5, 10, 20), "chat_day": (10, 20, 30, 50, 100), "bot_day": (100, 200, 300, 500)}
@@ -77,12 +82,43 @@ async def folder() -> str:
 
 
 async def ready() -> bool:
+    if PROVIDER != "yandex":
+        return True
     return bool((config.YANDEX_SEARCH_KEY or load_key()) and await folder())
 
 
 def available() -> bool:
     """Без базы (для синхронных мест): есть ключ хоть какой-то. Каталог проверяет ready()."""
-    return bool(config.YANDEX_SEARCH_KEY or load_key())
+    return PROVIDER != "yandex" or bool(config.YANDEX_SEARCH_KEY or load_key())
+
+
+async def google_news(query: str, limit: int = 8) -> list[dict] | None:
+    """Поиск по Google Новостям: открытая RSS-лента, без ключа. Свежие статьи: заголовок, издание, дата."""
+    from datetime import datetime as _dt
+
+    from bot.services import news
+    try:
+        resp = await _http().get(GNEWS, params={"q": query[:200], "hl": "ru", "gl": "KZ", "ceid": "KZ:ru"},
+                                 headers={"User-Agent": "Mozilla/5.0 (compatible; baxi-bot/1.0)"})
+        if resp.status_code != 200:
+            log.warning("Google Новости ответили %s: %s", resp.status_code, resp.text[:200])
+            return None
+        items = news.parse_feed(resp.text)
+    except (httpx.HTTPError, ElementTree.ParseError, ValueError) as exc:
+        log.warning("Google Новости недоступны: %s", exc)
+        return None
+    items.sort(key=lambda x: x["ts"], reverse=True)
+    out = []
+    for it in items[:limit]:
+        day = _dt.fromtimestamp(it["ts"], config.TZ).strftime("%d.%m.%Y") if it["ts"] else ""
+        head = it["title"].rsplit(" - ", 1)[0][:30]
+        text = it["text"] if it["text"] and head not in it["text"] else ""   # в ленте Google текст обычно = заголовок
+        out.append({"title": it["title"], "url": it["link"], "text": text, "date": day})
+    return out
+
+
+async def find(query: str) -> list[dict] | None:
+    return await yandex(query) if PROVIDER == "yandex" else await google_news(query)
 
 
 async def _iam_token() -> str | None:
@@ -243,7 +279,7 @@ async def search(query: str) -> tuple[list[dict] | None, bool]:
     hit = _cache.get(key)
     if hit and time.time() - hit[0] < CACHE_TTL:
         return hit[1], True
-    found = await yandex(query)
+    found = await find(query)
     if found:
         _cache[key] = (time.time(), found)
         if len(_cache) > 500:
@@ -290,7 +326,8 @@ async def decide(text: str, history: str = "") -> str | None:
 
 def facts_block(query: str, found: list[dict]) -> str:
     today = datetime.now(config.TZ).strftime("%d.%m.%Y")
-    lines = [f"{i}. {r['title']}: {r['text'][:350]}" for i, r in enumerate(found, 1)]
+    lines = [f"{i}. " + (f"[{r['date']}] " if r.get("date") else "") + r["title"]
+             + (f": {r['text'][:350]}" if r.get("text") else "") for i, r in enumerate(found, 1)]
     return (f"\nСвежие данные из интернета на сегодня ({today}) по запросу: {query}\n" + "\n".join(lines) +
             "\nОтвечай, опираясь на эти данные, своими словами и коротко, как человек, который следит за новостями. "
             "Не называй сайты и ссылки и не говори, что искал в интернете. Если ответа в данных нет, честно скажи, "
@@ -323,5 +360,6 @@ async def facts_for(bot, chat, message, text: str, history: str = "") -> str:
             await notify.owners(bot, f"🌐 <b>Поиск</b> · {esc(chat['title'] or 'чат')}\n{who}: {esc(text[:150])}\n"
                                      f"Запрос: <code>{esc(query)}</code>\n"
                                      f"Сегодня {u['total']}/{cfg['bot_day']} · в чате "
-                                     f"{u['chats'][str(chat_id)]}/{cfg['chat_day']} · ≈{u['total'] * PRICE:.0f} ₸")
+                                     f"{u['chats'][str(chat_id)]}/{cfg['chat_day']}"
+                                     + (f" · ≈{u['total'] * PRICE:.0f} ₸" if PRICE else ""))
     return facts_block(query, found)

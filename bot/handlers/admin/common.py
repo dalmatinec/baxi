@@ -430,14 +430,18 @@ async def _search_screen(target) -> None:
     cfg, u, month = await ws.settings(), await ws.usage(), await ws.month_total()
     today = u.get("total", 0)
     fold = await ws.folder()
-    key = ("✅" if ws.available() else "❌ нет, нажми 🔑 Ключ") + (f" · каталог <code>{esc(fold)}</code>" if fold
-                                                                 else " · каталог не указан")
+    if ws.PROVIDER == "yandex":
+        key = "Яндекс · ключ " + ("✅" if ws.available() else "❌ нет, нажми 🔑 Ключ") + (
+            f" · каталог <code>{esc(fold)}</code>" if fold else " · каталог не указан")
+    else:
+        key = "Google Новости, бесплатно, ключ не нужен"
+    money = (lambda n: f" · ≈{n * ws.PRICE:.0f} ₸") if ws.PRICE else (lambda n: "")   # noqa: E731
     on = lambda v: "✅" if v else "❌"   # noqa: E731
     await show(target, "🌐 <b>Поиск в интернете</b>\n\n"
                        f"Поиск: {'✅ включён во всех чатах' if cfg['on'] else '❌ выключен'}\n"
-                       f"Ключ Яндекса: {key}\n"
-                       f"Сегодня: {today} из {cfg['bot_day']} · ≈{today * ws.PRICE:.0f} ₸\n"
-                       f"За месяц: {month} · ≈{month * ws.PRICE:.0f} ₸\n"
+                       f"Источник: {key}\n"
+                       f"Сегодня: {today} из {cfg['bot_day']}{money(today)}\n"
+                       f"За месяц: {month}{money(month)}\n"
                        f"Лимиты в день: человек {cfg['user_day']} · чат {cfg['chat_day']} · бот {cfg['bot_day']}\n"
                        f"🔔 Уведомлять о каждом поиске: {on(cfg['notify'])}\n\n"
                        "Бот ищет, только когда к нему обратились с вопросом про свежие события: новости, спорт, "
@@ -446,7 +450,7 @@ async def _search_screen(target) -> None:
                kb([[(f"{on(cfg['on'])} Поиск", "ws:on"), (f"🔔 Уведомления: {on(cfg['notify'])}", "ws:nt")],
                    [(f"👤 Человек: {cfg['user_day']}", "ws:c:user_day"), (f"💬 Чат: {cfg['chat_day']}", "ws:c:chat_day")],
                    [(f"🤖 Бот: {cfg['bot_day']}", "ws:c:bot_day"), ("🧪 Проверить", "ws:test")],
-                   [("🔑 Ключ", "ws:key"), ("⬅️ ИИ и голос", "aiv:menu")]]))
+                   ([("🔑 Ключ", "ws:key")] if ws.PROVIDER == "yandex" else []) + [("⬅️ ИИ и голос", "aiv:menu")]]))
 
 
 class SearchKey(StatesGroup):
@@ -532,14 +536,15 @@ async def cb_search_test(cb: CallbackQuery) -> None:
         return await cb.answer("Нет ключа или каталога: нажми 🔑 Ключ", show_alert=True)
     await cb.answer("Ищу...")
     query = "кто фаворит Лиги чемпионов " + str(__import__("datetime").date.today().year)
-    found = await ws.yandex(query)
+    found = await ws.find(query)
     if found is None:
-        text = "🧪 Яндекс не ответил ❌\nНа сервере: journalctl -u linkhub -n 30 --no-pager | grep -i -E \"iam|поиск\""
+        text = "🧪 Поиск не ответил ❌\nНа сервере: journalctl -u linkhub -n 30 --no-pager | grep -i -E \"google|поиск\""
     else:
         await ws._count(0, 0)
         text = (f"🧪 Запрос: <code>{esc(query)}</code>\n\n" + "\n\n".join(
-            f"{i}. <b>{esc(r['title'][:90])}</b>\n{esc(r['text'][:160])}" for i, r in enumerate(found, 1))
-            if found else "🧪 Яндекс ответил, но ничего не нашёл")
+            f"{i}. <b>{esc(r['title'][:110])}</b>" + (f" · {esc(r['date'])}" if r.get("date") else "")
+            + (f"\n{esc(r['text'][:160])}" if r.get("text") else "") for i, r in enumerate(found, 1))
+            if found else "🧪 Поиск ответил, но ничего не нашёл")
     await cb.message.answer(text, parse_mode="HTML", link_preview_options=NO_PREVIEW,
                             reply_markup=kb([[("⬅️ Поиск", "ws:menu")]]))
 

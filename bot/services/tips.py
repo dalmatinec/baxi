@@ -18,7 +18,7 @@ from bot import config, db, presets
 log = logging.getLogger(__name__)
 
 DEFAULT = [
-    {"html": "🤔 А ты знал, что в профиль можно поставить свой стикер? Его увидят все, когда напишешь в чате профиль или /me",
+    {"html": "🤔 А ты знал, что в профиль можно поставить свой стикер? Его увидят все, когда напишешь /me",
      "buttons": [[["🖼 Поставить стикер", "https://t.me/{bot}?start=look", "success"]]]},
     {"html": "😎 Хочешь ник с премиум-эмодзи, как у королей чата? Делается за минуту",
      "buttons": [[["✨ Свой ник", "https://t.me/{bot}?start=look"]]]},
@@ -28,7 +28,17 @@ DEFAULT = [
     {"html": "🎁 Бонус дня сам себя не заберёт. Пиши /bonus, каждый день подряд он больше", "buttons": []},
     {"html": "🎙 Лень печатать? Кидай голосовое, я пойму. А ответишь на голосовое словом текст, расшифрую",
      "buttons": [], "voice": True},
+] + [dict(t) for t in []]
+# новые фишки: добавляются и тем, кто уже менял подсказки в админке (один раз, см. load)
+NEW_V2 = [
+    {"html": "📰 Что в мире творится? Напиши новости, расскажу 5 главных: Казахстан, политика, мир, спорт и ещё "
+             "кое-что. Утром и вечером свежие", "buttons": [], "news": True},
+    {"html": "🌐 Я в курсе, что происходит. Спроси меня: Бакси, кто выиграет ЛЧ? или Бакси, что там с курсом тенге?",
+     "buttons": [], "search": True},
+    {"html": "💱 Курс тенге, доллара, рубля и крипты: просто напиши курс", "buttons": []},
+    {"html": "👑 Кто сегодня красавчик чата? Пиши /who красавчик, а /couple покажет пару дня", "buttons": []},
 ]
+DEFAULT += NEW_V2
 FROM_HOUR, TO_HOUR = 12, 22
 ACTIVE = 30 * 60         # «живой» чат: писали за последние полчаса
 
@@ -38,9 +48,15 @@ async def load() -> list[dict]:
     if not raw:
         return [dict(t) for t in DEFAULT]
     try:
-        return json.loads(raw)
+        items = json.loads(raw)
     except ValueError:
         return [dict(t) for t in DEFAULT]
+    if not await db.kv_get("tips_v2_added"):   # подсказки уже меняли: новые фишки дописываем в конец один раз
+        have = {t.get("html") for t in items}
+        items += [dict(t) for t in NEW_V2 if t["html"] not in have]
+        await save(items)
+        await db.kv_set("tips_v2_added", "1")
+    return items
 
 
 async def save(items: list[dict]) -> None:
@@ -89,8 +105,9 @@ async def tick(bot: Bot) -> None:
     hour = datetime.now(config.TZ).hour
     if not FROM_HOUR <= hour < TO_HOUR:
         return
-    from bot.services import talk, voice
+    from bot.services import talk, voice, websearch
     items = await load()
+    search_on = bool((await websearch.settings())["on"])
     if not items:
         return
     only = await chosen_chats()
@@ -104,7 +121,8 @@ async def tick(bot: Bot) -> None:
         key = f"tips_last_{chat['chat_id']}"
         if now - float(await db.kv_get(key, "0") or 0) < hours * 3600:
             continue
-        pool = [t for t in items if not t.get("voice") or voice.enabled(chat)]
+        pool = [t for t in items if (not t.get("voice") or voice.enabled(chat))
+                and (not t.get("news") or chat["news"]) and (not t.get("search") or search_on)]
         if not pool:
             continue
         idx = int(await db.kv_get(f"tips_idx_{chat['chat_id']}", "0") or 0)
