@@ -622,8 +622,7 @@ async def _search_screen(target) -> None:
         key = "Яндекс · ключ " + ("✅" if ws.available() else "❌ нет, нажми 🔑 Ключ") + (
             f" · каталог <code>{esc(fold)}</code>" if fold else " · каталог не указан")
     else:
-        key = ("Tavily (1 000 бесплатных в месяц), кончатся: Google Новости" if config.TAVILY_API_KEY
-               else "Google Новости, бесплатно. Умный поиск: TAVILY_API_KEY в .env")
+        key = ws.source_name() + ("" if config.SERPER_API_KEY else " · выдача Google: SERPER_API_KEY в .env")
     money = (lambda n: f" · ≈{n * ws.PRICE:.0f} ₸") if ws.PRICE else (lambda n: "")   # noqa: E731
     on = lambda v: "✅" if v else "❌"   # noqa: E731
     await show(target, "🌐 <b>Поиск в интернете</b>\n\n"
@@ -739,7 +738,8 @@ async def on_search_test(message: Message, bot: Bot, state: FSMContext) -> None:
     await state.clear()
     query = (message.text or "").strip()[:300]
     await bot.send_chat_action(message.chat.id, "typing")
-    found = await ws.find(query)
+    q, fresh = await ws.plan(query)
+    found = await ws.find(q, fresh)
     if found is None:
         text = "🧪 Поиск не ответил ❌\nНа сервере: journalctl -u linkhub -n 30 --no-pager | grep -i -E \"tavily|google|поиск\""
     elif not found:
@@ -747,7 +747,8 @@ async def on_search_test(message: Message, bot: Bot, state: FSMContext) -> None:
     else:
         await ws._count(0, 0)
         text = ("🧪 Так ответит «Бакси, загугли ...» в чате (источник: " + esc(ws.source_name()) + "):\n\n"
-                + await ws.render_card(query, found))
+                + await ws.render_card(query, found)
+                + f"\n\n<i>Искал: {esc(q)}" + (f" · только свежее: {fresh}" if fresh else "") + "</i>")
     await message.answer(text, parse_mode="HTML", link_preview_options=NO_PREVIEW,
                          reply_markup=kb([[("🧪 Ещё запрос", "ws:test"), ("⬅️ Поиск", "ws:menu")]]))
 

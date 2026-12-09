@@ -36,6 +36,7 @@ SECTIONS = [
     ]),
     ("👁 Зрение, 🎨 рисование, 🌐 поиск", [
         ("OPENROUTER_API_KEY", "openrouter.ai: зрение и рисование. Включаются в /admin → ИИ и голос"),
+        ("SERPER_API_KEY", "serper.dev: настоящая выдача Google, 2 500 бесплатных на старте"),
         ("TAVILY_API_KEY", "tavily.com: умный поиск, 1 000 бесплатных в месяц. Пусто: Google Новости"),
         ("SEARCH_PROVIDER", "google (Tavily и Google Новости) или yandex"),
         ("YANDEX_SEARCH_KEY", "поиск Яндекса (только облако Россия)"),

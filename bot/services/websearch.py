@@ -129,15 +129,18 @@ def clean_md(text: str) -> str:
 _tavily_off_until = 0.0   # Tavily сказал «лимит кончился»: до конца часа сразу Google Новости
 
 
-async def tavily(query: str) -> list[dict] | None:
-    """Умный поиск по всему интернету (Tavily): готовые выжимки текста. 1 000 бесплатных в месяц."""
+async def tavily(query: str, fresh: str = "") -> list[dict] | None:
+    """Умный поиск по всему интернету (Tavily): готовые выжимки текста. 1 000 бесплатных в месяц.
+    fresh: day, week, month или year: только свежие новости за этот срок."""
     global _tavily_off_until
     if not config.TAVILY_API_KEY or time.time() < _tavily_off_until:
         return None
+    body = {"query": query[:400], "search_depth": "basic", "max_results": 6, "include_answer": False,
+            "topic": "news" if fresh else "general"}
+    if fresh in ("day", "week", "month", "year"):
+        body["time_range"] = fresh
     try:
-        resp = await _http().post(TAVILY, headers={"Authorization": f"Bearer {config.TAVILY_API_KEY}"},
-                                  json={"query": query[:400], "search_depth": "basic", "max_results": 5,
-                                        "include_answer": False, "topic": "general"})
+        resp = await _http().post(TAVILY, headers={"Authorization": f"Bearer {config.TAVILY_API_KEY}"}, json=body)
         if resp.status_code != 200:
             log.warning("Tavily ответил %s: %s", resp.status_code, resp.text[:200])
             if resp.status_code in (401, 429, 432, 433):   # ключ, частота или кончились бесплатные кредиты
@@ -157,16 +160,100 @@ async def tavily(query: str) -> list[dict] | None:
     return out
 
 
+SERPER = "https://google.serper.dev/search"
+_serper_off_until = 0.0
+
+
+async def serper(query: str, fresh: str = "") -> list[dict] | None:
+    """Настоящая выдача Google через Serper: ответ-карточка Google (счёт матча, курс, факт), свежие новости, сайты."""
+    global _serper_off_until
+    if not config.SERPER_API_KEY or time.time() < _serper_off_until:
+        return None
+    body = {"q": query[:300], "gl": "kz", "hl": "ru", "num": 8}
+    if fresh in ("day", "week", "month", "year"):
+        body["tbs"] = {"day": "qdr:d", "week": "qdr:w", "month": "qdr:m", "year": "qdr:y"}[fresh]
+    try:
+        resp = await _http().post(SERPER, headers={"X-API-KEY": config.SERPER_API_KEY}, json=body)
+        if resp.status_code != 200:
+            log.warning("Serper ответил %s: %s", resp.status_code, resp.text[:200])
+            if resp.status_code in (400, 401, 402, 403, 429):   # ключ, баланс или частота
+                _serper_off_until = time.time() + 3600
+            return None
+        data = resp.json()
+    except (httpx.HTTPError, ValueError) as exc:
+        log.warning("Serper недоступен: %s", exc)
+        return None
+    out = []
+    box = data.get("answerBox") or {}
+    if box:   # быстрый ответ Google: счёт, курс, определение
+        text = " ".join(str(box.get(k) or "") for k in ("answer", "snippet", "snippetHighlighted") if box.get(k))
+        if text.strip():
+            out.append({"title": str(box.get("title") or "Ответ Google")[:200], "url": box.get("link") or "",
+                        "text": clean_md(text)[:500], "date": str(box.get("date") or "")})
+    kg = data.get("knowledgeGraph") or {}
+    if kg.get("description"):
+        out.append({"title": str(kg.get("title") or "")[:200], "url": kg.get("descriptionLink") or "",
+                    "text": clean_md(str(kg["description"]))[:400], "date": ""})
+    for it in (data.get("topStories") or [])[:3] + (data.get("organic") or [])[:6]:
+        if not isinstance(it, dict) or not it.get("link"):
+            continue
+        out.append({"title": str(it.get("title") or "")[:200], "url": it["link"],
+                    "text": clean_md(str(it.get("snippet") or ""))[:500], "date": str(it.get("date") or "")})
+    return out
+
+
 def source_name() -> str:
     if PROVIDER == "yandex":
         return "Яндекс"
-    return "Tavily, запасной Google Новости" if config.TAVILY_API_KEY else "Google Новости"
+    parts = (["Google (Serper)"] if config.SERPER_API_KEY else []) + (["Tavily"] if config.TAVILY_API_KEY else [])
+    return ", запасной ".join(parts + ["Google Новости"]) if parts else "Google Новости"
 
 
-async def find(query: str) -> list[dict] | None:
+async def find(query: str, fresh: str = "") -> list[dict] | None:
+    """Поиск: сначала настоящий Google (Serper), потом Tavily, потом Google Новости. fresh: свежее за day/week/month."""
     if PROVIDER == "yandex":
         return await yandex(query)
-    return await tavily(query) or await google_news(query)
+    g = await serper(query, fresh)
+    if g:
+        return g
+    if not fresh:
+        return await tavily(query) or await google_news(query)
+    import asyncio
+    when = {"day": " when:1d", "week": " when:7d", "month": " when:30d"}.get(fresh, "")   # Google Новости: свежесть
+    a, b = await asyncio.gather(tavily(query, fresh), google_news(query + when, limit=6))
+    merged, seen = [], set()
+    for r in (a or []) + (b or []):
+        key = r["title"].lower()[:60]
+        if key in seen:
+            continue
+        seen.add(key)
+        merged.append(r)
+    if not merged:
+        return a if a is not None else b
+
+    def when(r: dict) -> str:   # дата вида 08.12.2026 или 2026-12-08 → 20261208 для сортировки
+        d = r.get("date") or ""
+        return d[6:10] + d[3:5] + d[0:2] if len(d) == 10 and d[2] == "." else d.replace("-", "")
+    merged.sort(key=when, reverse=True)
+    return merged[:8]
+
+
+async def plan(query: str) -> tuple[str, str]:
+    """Переписать запрос для поиска: «вчера», «сегодня» в даты, и нужна ли свежесть (day/week/month или пусто)."""
+    from bot import ai
+    now = datetime.now(config.TZ)
+    data = await ai.chat_json_as("search", [
+        {"role": "system", "content": f"Сегодня {now:%d.%m.%Y}, {['понедельник', 'вторник', 'среда', 'четверг', 'пятница', 'суббота', 'воскресенье'][now.weekday()]}. "
+                                      "Перепиши запрос для поисковика: коротко, по сути, на языке запроса; слова вчера, "
+                                      "сегодня, завтра, на этой неделе замени датами; добавь год, если важно. Реши, нужны ли "
+                                      "только свежие новости: day (сегодня и вчера), week, month или пусто, если свежесть не "
+                                      'важна (рецепты, факты, история). Ответ строго JSON: {"q": "...", "fresh": "day"}'},
+        {"role": "user", "content": query[:300]}], max_tokens=120, temperature=0.1)
+    if not data:
+        return query, ""
+    q = str(data.get("q") or query).strip()[:300] or query
+    fresh = str(data.get("fresh") or "").strip().lower()
+    return q, fresh if fresh in ("day", "week", "month", "year") else ""
 
 
 async def _iam_token() -> str | None:
@@ -330,13 +417,13 @@ def _is_cached(query: str) -> bool:
     return bool(hit and time.time() - hit[0] < CACHE_TTL)
 
 
-async def search(query: str) -> tuple[list[dict] | None, bool]:
-    """(результаты, из памяти ли). Одинаковый запрос 3 часа не ищем заново."""
-    key = _key(query)
+async def search(query: str, fresh: str = "") -> tuple[list[dict] | None, bool]:
+    """(результаты, из памяти ли). Одинаковый запрос 3 часа не ищем заново (свежие новости за день: 30 минут)."""
+    key = _key(query) + ("|" + fresh if fresh else "")
     hit = _cache.get(key)
-    if hit and time.time() - hit[0] < CACHE_TTL:
+    if hit and time.time() - hit[0] < (1800 if fresh == "day" else CACHE_TTL):
         return hit[1], True
-    found = await find(query)
+    found = await find(query, fresh)
     if found:
         _cache[key] = (time.time(), found)
         if len(_cache) > 500:
@@ -361,24 +448,26 @@ def looks_like_question(text: str) -> bool:
     return "?" in t or bool(_QWORDS.match(t)) or bool(_FRESH.search(t))
 
 
-async def decide(text: str, history: str = "") -> str | None:
-    """Нейросеть решает, нужен ли поиск. Возвращает поисковый запрос или None."""
+async def decide(text: str, history: str = "") -> tuple[str, str] | None:
+    """Нейросеть решает, нужен ли поиск. Возвращает (поисковый запрос, свежесть) или None."""
     from bot import ai
     today = datetime.now(config.TZ).strftime("%d.%m.%Y")
     system = ("Реши, нужен ли поиск в интернете, чтобы ответить на последнее сообщение в чате. Нужен, только если "
               "вопрос про свежие события или факты, которые меняются: новости, спорт (матчи, турниры, трансферы, "
               "кто фаворит), цены, выборы, релизы, кто сейчас на посту, что случилось. Не нужен для болтовни, "
               "мнений, шуток, советов, вопросов о людях из чата, о самом боте, о погоде и курсах валют. "
-              f"Сегодня {today}. Ответ строго JSON: "
-              '{"search": true или false, "query": "короткий поисковый запрос на русском, с годом если важно"}')
+              f"Сегодня {today}. В запросе слова вчера, сегодня, завтра замени датами. Ответ строго JSON: "
+              '{"search": true или false, "query": "короткий поисковый запрос на русском, с годом если важно", '
+              '"fresh": "day, week, month или пусто, если свежесть не важна"}')
     data = await ai.chat_json_as("search", [{"role": "system", "content": system},
                                             {"role": "user", "content": (history[-800:] + "\n\n" if history else "")
                                              + "Сообщение: " + text[:400]}],
                                  max_tokens=80, temperature=0.1)
     if not data or not data.get("search"):
         return None
-    q = str(data.get("query") or "").strip()
-    return q[:200] or None
+    q = str(data.get("query") or "").strip()[:200]
+    fresh = str(data.get("fresh") or "").strip().lower()
+    return (q, fresh if fresh in ("day", "week", "month", "year") else "") if q else None
 
 
 def facts_block(query: str, found: list[dict]) -> str:
@@ -402,10 +491,11 @@ async def facts_for(bot, chat, message, text: str, history: str = "") -> str:
     chat_id = chat["chat_id"]
     if not await allowed(chat_id, user_id):
         return ""
-    query = await decide(text, history)
-    if not query:
+    got = await decide(text, history)
+    if not got:
         return ""
-    found, cached = await search(query)
+    query, fresh = got
+    found, cached = await search(query, fresh)
     if not found:
         return ""
     if not cached:
@@ -457,9 +547,10 @@ async def card(bot, chat, message, query: str) -> str:
     if ai.gate is not None and not ai.gate(chat):
         return "🔎 Поиск работает только в чатах с подпиской"
     user_id = message.from_user.id if message.from_user else 0
-    if not _is_cached(query) and not await allowed(chat["chat_id"], user_id):
+    q, fresh = await plan(query)
+    if not _is_cached(q) and not await allowed(chat["chat_id"], user_id):
         return "🔎 На сегодня поиск закончился, приходи завтра"
-    found, cached = await search(query)
+    found, cached = await search(q, fresh)
     if not found:
         return "🔎 Ничего не нашёл, попробуй сформулировать иначе"
     if not cached:
@@ -485,10 +576,12 @@ async def render_card(query: str, found: list[dict]) -> str:
     answer = await ai.chat_as("search", [
         {"role": "system", "content": f"Сегодня {today}. Ответь на запрос по найденным результатам поиска: 2-3 коротких "
                                       "предложения по сути, только факты из результатов, без вступлений и без ссылок. "
-                                      "Если ответа в результатах нет, так и скажи одной фразой. Без кавычек-ёлочек "
-                                      "и длинных тире."},
-        {"role": "user", "content": f"Запрос: {query}\n\nРезультаты:\n{lines}"}], max_tokens=300, temperature=0.3)
+                                      "Если просят список (результаты матчей, расписание, цены), дай коротким списком "
+                                      "до 8 строк, каждая с новой строки. Если в результатах есть только часть ответа, "
+                                      "дай эту часть и скажи, чего не нашёл. Если ответа нет совсем, так и скажи одной "
+                                      "фразой. Без кавычек-ёлочек и длинных тире."},
+        {"role": "user", "content": f"Запрос: {query}\n\nРезультаты:\n{lines}"}], max_tokens=450, temperature=0.3)
     answer = (answer or (found[0].get("text") or found[0]["title"])).replace("«", "").replace("»", "").replace("—", "-")
-    links = " · ".join(f'<a href="{_html.escape(r["url"], quote=True)}">{esc(_source(r))}</a>' for r in found[:3])
+    links = " · ".join(f'<a href="{_html.escape(r["url"], quote=True)}">{esc(_source(r))}</a>' for r in [x for x in found if x.get("url")][:3])
     return await texts.render("search_card", запрос=esc(query[:120]), ответ=esc(answer.strip()[:900]),
                               источники=links)
