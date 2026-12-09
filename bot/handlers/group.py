@@ -90,6 +90,18 @@ async def on_message(message: Message, bot: Bot, chat_row=None, user_row=None, f
                 log.exception("Рисование в чате %s", chat_id)
             return
 
+    # 🔎 «Бакси, загугли ...» или /search ...: поиск на любой запрос, карточкой
+    if not maint.is_on():
+        from bot.services import websearch
+        query = websearch.command(bare if addressed and not reply_to_bot else text, addressed)
+        if query and (await websearch.settings())["on"]:
+            try:
+                await bot.send_chat_action(chat_id, "typing")
+                await say(bot, chat_id, await websearch.card(bot, chat_row, message, query), reply_to=message)
+            except Exception:
+                log.exception("Загугли в чате %s", chat_id)
+            return
+
     now = time.time()
     if not addressed:
         hour = datetime.now(config.TZ).hour

@@ -313,9 +313,18 @@ async def _grpc_search(body: dict, auth: str) -> str | None:
     return resp.raw_data.decode("utf-8", "replace")
 
 
+def _key(query: str) -> str:
+    return " ".join(re.findall(r"[\wё]+", query.lower()))
+
+
+def _is_cached(query: str) -> bool:
+    hit = _cache.get(_key(query))
+    return bool(hit and time.time() - hit[0] < CACHE_TTL)
+
+
 async def search(query: str) -> tuple[list[dict] | None, bool]:
     """(результаты, из памяти ли). Одинаковый запрос 3 часа не ищем заново."""
-    key = " ".join(re.findall(r"[\wё]+", query.lower()))
+    key = _key(query)
     hit = _cache.get(key)
     if hit and time.time() - hit[0] < CACHE_TTL:
         return hit[1], True
@@ -403,3 +412,67 @@ async def facts_for(bot, chat, message, text: str, history: str = "") -> str:
                                      f"{u['chats'][str(chat_id)]}/{cfg['chat_day']}"
                                      + (f" · ≈{u['total'] * PRICE:.0f} ₸" if PRICE else ""))
     return facts_block(query, found)
+
+
+# ---------- 🔎 «Бакси, загугли ...» и /search ...: поиск на любой запрос, ответ карточкой ----------
+
+_CMD = re.compile(r"^\s*(?:/search(?:@\w+)?|загугли|погугли|поищи(?:\s+в\s+интернете)?|найди\s+в\s+интернете|"
+                  r"найди\s+в\s+гугле)\s*[,:]?\s+(?P<q>.{2,300})$", re.I | re.S)
+
+
+def command(text: str, addressed: bool) -> str | None:
+    """Что искать или None. Без обращения к боту только командой /search."""
+    t = (text or "").strip()
+    m = _CMD.match(t)
+    if not m or (not addressed and not t.lower().startswith("/search")):
+        return None
+    return m.group("q").strip(" ?!.")
+
+
+def _source(r: dict) -> str:
+    from urllib.parse import urlparse
+    title = r.get("title") or ""
+    if " - " in title and "news.google" in r.get("url", ""):
+        return title.rsplit(" - ", 1)[1].strip()[:30]
+    host = urlparse(r.get("url", "")).netloc.removeprefix("www.")
+    return host[:30] or "источник"
+
+
+async def card(bot, chat, message, query: str) -> str:
+    """Карточка ответа: короткий ответ нейросети по найденному и до 3 источников со ссылками."""
+    import html as _html
+
+    from bot import ai
+    from bot.services import texts
+    from bot.textutil import esc
+    cfg = await settings()
+    if not cfg["on"] or not await ready():
+        return "🔎 Поиск сейчас выключен"
+    if ai.gate is not None and not ai.gate(chat):
+        return "🔎 Поиск работает только в чатах с подпиской"
+    user_id = message.from_user.id if message.from_user else 0
+    if not _is_cached(query) and not await allowed(chat["chat_id"], user_id):
+        return "🔎 На сегодня поиск закончился, приходи завтра"
+    found, cached = await search(query)
+    if not found:
+        return "🔎 Ничего не нашёл, попробуй сформулировать иначе"
+    if not cached:
+        u = await _count(chat["chat_id"], user_id)
+        if cfg["notify"]:
+            from bot import notify
+            who = esc(message.from_user.full_name) if message.from_user else "кто-то"
+            await notify.owners(bot, f"🔎 <b>Загугли</b> · {esc(chat['title'] or 'чат')}\n{who}: <code>{esc(query)}</code>\n"
+                                     f"Сегодня {u['total']}/{cfg['bot_day']}")
+    today = datetime.now(config.TZ).strftime("%d.%m.%Y")
+    lines = "\n".join(f"{i}. " + (f"[{r['date']}] " if r.get("date") else "") + r["title"]
+                      + (f": {r['text'][:400]}" if r.get("text") else "") for i, r in enumerate(found, 1))
+    answer = await ai.chat_as("search", [
+        {"role": "system", "content": f"Сегодня {today}. Ответь на запрос по найденным результатам поиска: 2-3 коротких "
+                                      "предложения по сути, только факты из результатов, без вступлений и без ссылок. "
+                                      "Если ответа в результатах нет, так и скажи одной фразой. Без кавычек-ёлочек "
+                                      "и длинных тире."},
+        {"role": "user", "content": f"Запрос: {query}\n\nРезультаты:\n{lines}"}], max_tokens=300, temperature=0.3)
+    answer = (answer or (found[0].get("text") or found[0]["title"])).replace("«", "").replace("»", "").replace("—", "-")
+    links = " · ".join(f'<a href="{_html.escape(r["url"], quote=True)}">{esc(_source(r))}</a>' for r in found[:3])
+    return await texts.render("search_card", запрос=esc(query[:120]), ответ=esc(answer.strip()[:900]),
+                              источники=links)
