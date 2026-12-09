@@ -603,7 +603,9 @@ async def on_draw_test(message: Message, bot: Bot, state: FSMContext) -> None:
                                     reply_markup=kb([[("🧪 Ещё", "drw:test"), ("⬅️ Рисование", "drw:menu")]]))
     img, cost = await draw.render(prompt)
     if not img:
-        return await message.answer(f"🎨 Не вышло ❌\n{esc(orr.LAST_ERROR or 'модель не прислала картинку')}",
+        why = draw.MODERATED if draw.moderated() else esc(orr.LAST_ERROR or "модель не прислала картинку")
+        return await message.answer(f"🎨 Не вышло ❌\n{why}\n\nЗапрос для модели: <code>{esc(prompt[:300])}</code>",
+                                    parse_mode="HTML",
                                     reply_markup=kb([[("🧪 Ещё", "drw:test"), ("⬅️ Рисование", "drw:menu")]]))
     await orr.count("draw", 0, cost)
     await message.answer_photo(BufferedInputFile(img, "test.png"),

@@ -52,7 +52,11 @@ async def make_prompt(what: str) -> tuple[str | None, str]:
               "сцену для модели рисования: предмет, действие, обстановка, стиль, свет, 1-3 предложения. Если в "
               "просьбе указан стиль (аниме, фото, пиксель-арт), сохрани его, иначе яркая выразительная "
               "иллюстрация. Нельзя рисовать: эротику и обнажёнку, детей в любом сомнительном контексте, кровь и "
-              "жестокость, реальных известных людей и политиков, символику ненависти. Ответ строго JSON: "
+              "жестокость, реальных известных людей и политиков, символику ненависти, персонажей из фильмов, "
+              "мультфильмов, игр и комиксов (Шрек, Пикачу, Микки Маус и подобные) и логотипы брендов: на такое "
+              "откажи. Героев народных сказок можно, но описывай своими словами, без имён и без отсылок к "
+              "фильмам и мультфильмам. Текст, который просят написать на картинке, оставь как есть в кавычках. "
+              "Ответ строго JSON: "
               '{"ok": true, "prompt": "..."} или {"ok": false, "reason": "коротко по-русски, почему нельзя"}')
     data = await ai.chat_json_as("draw", [{"role": "system", "content": system},
                                           {"role": "user", "content": what[:400]}], max_tokens=250, temperature=0.4)
@@ -77,6 +81,14 @@ def _image_from(data: dict) -> bytes | None:
             except ValueError:
                 continue
     return None
+
+
+def moderated() -> bool:
+    """Модель рисования отказалась по своей модерации."""
+    return "moderat" in orr.LAST_ERROR.lower() or "content policy" in orr.LAST_ERROR.lower()
+
+
+MODERATED = "🎨 Такое модель рисовать отказалась, попробуй описать по-другому"
 
 
 async def render(prompt: str) -> tuple[bytes | None, float | None]:
@@ -117,7 +129,8 @@ async def handle(bot: Bot, chat, message: Message, what: str) -> None:
         pass
     img, cost = await render(prompt)
     if not img:
-        return await say(bot, chat_id, "🎨 Не вышло нарисовать, попробуй чуть позже", reply_to=message)
+        return await say(bot, chat_id, MODERATED if moderated() else "🎨 Не вышло нарисовать, попробуй чуть позже",
+                         reply_to=message)
     await orr.count("draw", chat_id, cost)
     from bot.services.out import reply_params
     await bot.send_photo(chat_id, BufferedInputFile(img, "baksi.png"), caption=f"🎨 {esc(what[:200])}",
