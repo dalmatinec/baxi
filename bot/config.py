@@ -48,6 +48,9 @@ AI_MODEL = os.getenv("AI_MODEL", "deepseek-chat")
 # Голос: Yandex SpeechKit (Казахстан, API v3). Ключ сервисного аккаунта только в .env на сервере.
 YANDEX_API_KEY = os.getenv("YANDEX_API_KEY", "").strip()
 # 🌐 поиск в интернете: API-ключ из Yandex AI Studio с доступом к Search API и каталог (folder), где он создан
+# 👁 зрение и 🎨 рисование через OpenRouter; 🌐 умный поиск Tavily (без ключа: поиск по Google Новостям)
+OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "").strip()
+TAVILY_API_KEY = os.getenv("TAVILY_API_KEY", "").strip()
 SEARCH_PROVIDER = os.getenv("SEARCH_PROVIDER", "google").strip().lower()   # google (бесплатно) или yandex
 YANDEX_SEARCH_KEY = os.getenv("YANDEX_SEARCH_KEY", "").strip()
 YANDEX_FOLDER_ID = os.getenv("YANDEX_FOLDER_ID", "").strip()

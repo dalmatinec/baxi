@@ -266,7 +266,7 @@ async def send_text(bot: Bot, chat, text_html: str, plain: str, reply_to: Messag
 
 
 async def ai_answer(bot: Bot, chat, message: Message, author: str, text: str, jump: bool,
-                    no_voice: bool = False) -> None:
+                    no_voice: bool = False, images: list[str] | None = None) -> None:
     """Ответ нейросети на сообщение. Не вышло (лимит, ошибка), отвечает фразой из базы."""
     got = time.time()   # пауза «читает, печатает» считается от этого момента
     rt = message.reply_to_message
@@ -283,6 +283,16 @@ async def ai_answer(bot: Bot, chat, message: Message, author: str, text: str, ju
         kind, in_text = await voice.manner()
         if kind and (as_voice or in_text):
             tail += "\n" + await voice.manner_text(kind) + "\n" + prompts.MANNER_FRESH
+    if images:   # 👁 посмотреть на фото: описание в задачу и в память разговора
+        try:
+            from bot.services import vision
+            question = "" if (text or "").startswith("[") else (text or "")
+            desc = await vision.describe(bot, chat, images, question)
+            if desc:
+                await vision.remember(chat["chat_id"], message, desc)
+                tail += vision.block(desc, len(images))
+        except Exception:
+            log.exception("Зрение")
     from_bot = bool(message.from_user and message.from_user.is_bot)   # бот-друг: повторы между ботами не пропускаем
     if not jump and not from_bot:   # 🌐 вопрос про свежие события: подкинем нейросети данные из поиска Яндекса
         try:

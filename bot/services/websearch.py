@@ -117,8 +117,48 @@ async def google_news(query: str, limit: int = 8) -> list[dict] | None:
     return out
 
 
+TAVILY = "https://api.tavily.com/search"
+_tavily_off_until = 0.0   # Tavily сказал «лимит кончился»: до конца часа сразу Google Новости
+
+
+async def tavily(query: str) -> list[dict] | None:
+    """Умный поиск по всему интернету (Tavily): готовые выжимки текста. 1 000 бесплатных в месяц."""
+    global _tavily_off_until
+    if not config.TAVILY_API_KEY or time.time() < _tavily_off_until:
+        return None
+    try:
+        resp = await _http().post(TAVILY, headers={"Authorization": f"Bearer {config.TAVILY_API_KEY}"},
+                                  json={"query": query[:400], "search_depth": "basic", "max_results": 5,
+                                        "include_answer": False, "topic": "general"})
+        if resp.status_code != 200:
+            log.warning("Tavily ответил %s: %s", resp.status_code, resp.text[:200])
+            if resp.status_code in (401, 429, 432, 433):   # ключ, частота или кончились бесплатные кредиты
+                _tavily_off_until = time.time() + 3600
+            return None
+        items = resp.json().get("results") or []
+    except (httpx.HTTPError, ValueError) as exc:
+        log.warning("Tavily недоступен: %s", exc)
+        return None
+    out = []
+    for it in items[:5]:
+        if not isinstance(it, dict) or not it.get("url"):
+            continue
+        day = str(it.get("published_date") or "")[:10]
+        out.append({"title": str(it.get("title") or "")[:200], "url": it["url"],
+                    "text": " ".join(str(it.get("content") or "").split())[:500], "date": day})
+    return out
+
+
+def source_name() -> str:
+    if PROVIDER == "yandex":
+        return "Яндекс"
+    return "Tavily, запасной Google Новости" if config.TAVILY_API_KEY else "Google Новости"
+
+
 async def find(query: str) -> list[dict] | None:
-    return await yandex(query) if PROVIDER == "yandex" else await google_news(query)
+    if PROVIDER == "yandex":
+        return await yandex(query)
+    return await tavily(query) or await google_news(query)
 
 
 async def _iam_token() -> str | None:

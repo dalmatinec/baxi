@@ -66,9 +66,9 @@ QUIET_FACTOR = 0.1                      # (раньше «помолчи» сн�
 # Переключатели фишек: колонка в базе → подпись
 TOGGLES = {"greet": "Приветствия", "games": "Игры", "pairpoll": "Как вам пара", "results": "Итоги дня",
            "rep": "Репутация", "bday": "Дни рождения", "quiz": "Викторины", "qday": "Вопрос дня", "shop": "Деньги и Жизнь", "bets": "Ставки",
-           "news": "Новости", "rand": "Рандом", "share_notes": "Общая память", "reactions": "Реакции", "ads": "Реклама"}
+           "news": "Новости", "rand": "Рандом", "draw": "Рисование", "share_notes": "Общая память", "reactions": "Реакции", "ads": "Реклама"}
 # Облегчённая версия «для актива» (LITE): без игр, денег, итогов, пары, дней рождения, репутации и викторин
-LITE_OFF = {"games", "pairpoll", "results", "rep", "bday", "quiz", "shop", "bets", "qday", "rand", "news"}
+LITE_OFF = {"games", "pairpoll", "results", "rep", "bday", "quiz", "shop", "bets", "qday", "rand", "news", "draw"}
 
 
 def _lite() -> bool:

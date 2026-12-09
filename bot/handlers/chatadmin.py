@@ -268,6 +268,8 @@ async def section(target, chat_id: int, sec: str) -> None:
     elif sec == "fx":
         text = (f"🎲 <b>Фишки в {esc(c['title'] or '')}</b>\n\nНажми, чтобы включить или выключить. "
                 "Кнопки с цифрами меняются по кругу."
+                + ("" if config.LITE else "\n👁 Фото: как часто Бакси сам комментирует фото. Если позвать его "
+                   "подписью или реплаем на фото, смотрит всегда.")
                 + ("" if config.LITE else f"\n\n🧠 Вопросов в викторине: <b>{c['quiz_count']}</b>"))
         items = list(CLIENT_TOGGLES.items())
         rows = [[(f"{'✅' if c[f] else '❌'} {FX_SHORT.get(f, label)}", f"mc:t:{cid}:{f}") for f, label in items[i:i + 2]]
@@ -277,6 +279,11 @@ async def section(target, chat_id: int, sec: str) -> None:
             qcs = list(presets.QUIZ_COUNTS)
             nxt = qcs[(qcs.index(c["quiz_count"]) + 1) % len(qcs)] if c["quiz_count"] in qcs else qcs[0]
             extra.append((f"🧠 Викторина: {c['quiz_count']}", f"mc:v:{cid}:qc:{nxt}"))
+            from bot.services import vision
+            vc = c["vision_chance"]
+            vnext = vision.CHANCES[(vision.CHANCES.index(vc) + 1) % len(vision.CHANCES)] if vc in vision.CHANCES \
+                else vision.CHANCES[0]
+            extra.append((f"👁 Фото: {f'1 из {vc}' if vc else 'по просьбе'}", f"mc:v:{cid}:vc:{vnext}"))
         from bot.services import voice
         if c["voice"] and voice.available():
             lo, hi = voice.every_range(c)
@@ -420,7 +427,7 @@ async def cb_lock(cb: CallbackQuery) -> None:
     await cb.answer("🔒 Закреплено: админы чата не поменяют" if not chat["act_locked"] else "🔓 Админы снова могут менять")
     await section(cb, cid, "act")
 # короткие подписи на кнопках фишек, чтобы влезали по две в ряд
-FX_SHORT = {"greet": "Приветы", "pairpoll": "Как пара", "bday": "ДР", "shop": "Деньги", "share_notes": "Память",
+FX_SHORT = {"draw": "Рисование", "greet": "Приветы", "pairpoll": "Как пара", "bday": "ДР", "shop": "Деньги", "share_notes": "Память",
             "results": "Итоги", "quiz": "Викторины", "qday": "Вопрос дня"}
 TOGGLE_FIELDS = set(CLIENT_TOGGLES) | {"protect_admins", "voice_hint", "voice_auto", "manner"}
 
@@ -453,7 +460,7 @@ async def cb_value(cb: CallbackQuery, bot: Bot) -> None:
     cid = int(cid)
     if not await _guard(cb, bot, cid):
         return
-    sec = {"mat": "rules", "qc": "fx", "ve": "fx", "cw": "call", "cs": "call", "cm": "call"}.get(key, "act")
+    sec = {"mat": "rules", "qc": "fx", "ve": "fx", "vc": "fx", "cw": "call", "cs": "call", "cm": "call"}.get(key, "act")
     try:
         if key == "chance" and (await db.get_chat(cid))["act_locked"] and cb.from_user.id not in config.OWNER_IDS:
             return await cb.answer(LOCKED, show_alert=True)
@@ -484,6 +491,10 @@ async def cb_value(cb: CallbackQuery, bot: Bot) -> None:
             pair = (int(lo), int(hi or lo))
             if pair[0] == 0 or pair in presets.VOICE_RANGES:
                 await db.update_chat(cid, voice_every=pair[0], voice_every_max=pair[1])
+        elif key == "vc":
+            from bot.services import vision
+            if int(val) in vision.CHANCES:
+                await db.update_chat(cid, vision_chance=int(val))
         elif key == "qc" and int(val) in presets.QUIZ_COUNTS:
             await db.update_chat(cid, quiz_count=int(val))
         elif key == "cw" and val in presets.CALL_WHO:

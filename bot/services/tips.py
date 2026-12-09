@@ -38,7 +38,13 @@ NEW_V2 = [
     {"html": "💱 Курс тенге, доллара, рубля и крипты: просто напиши курс", "buttons": []},
     {"html": "👑 Кто сегодня красавчик чата? Пиши /who красавчик, а /couple покажет пару дня", "buttons": []},
 ]
-DEFAULT += NEW_V2
+NEW_V3 = [
+    {"html": "🎨 Хочешь картинку? Напиши: Бакси, нарисуй кота в костюме на яхте. Нарисую что угодно, кроме 18+",
+     "buttons": [], "draw": True},
+    {"html": "👁 Я вижу фото и мемы. Кинь картинку или скрин и спроси: Бакси, что тут?", "buttons": [],
+     "vision": True},
+]
+DEFAULT += NEW_V2 + NEW_V3
 FROM_HOUR, TO_HOUR = 12, 22
 ACTIVE = 30 * 60         # «живой» чат: писали за последние полчаса
 
@@ -51,11 +57,12 @@ async def load() -> list[dict]:
         items = json.loads(raw)
     except ValueError:
         return [dict(t) for t in DEFAULT]
-    if not await db.kv_get("tips_v2_added"):   # подсказки уже меняли: новые фишки дописываем в конец один раз
-        have = {t.get("html") for t in items}
-        items += [dict(t) for t in NEW_V2 if t["html"] not in have]
-        await save(items)
-        await db.kv_set("tips_v2_added", "1")
+    for flag, new in (("tips_v2_added", NEW_V2), ("tips_v3_added", NEW_V3)):
+        if not await db.kv_get(flag):   # подсказки уже меняли: новые фишки дописываем в конец один раз
+            have = {t.get("html") for t in items}
+            items += [dict(t) for t in new if t["html"] not in have]
+            await save(items)
+            await db.kv_set(flag, "1")
     return items
 
 
@@ -108,6 +115,10 @@ async def tick(bot: Bot) -> None:
     from bot.services import talk, voice, websearch
     items = await load()
     search_on = bool((await websearch.settings())["on"])
+    from bot import ai
+    from bot.services import openrouter as orr
+    ocfg = await orr.settings()
+    draw_on, vision_on = orr.available() and ocfg["draw_on"], orr.available() and ocfg["vision_on"]
     if not items:
         return
     only = await chosen_chats()
@@ -122,7 +133,9 @@ async def tick(bot: Bot) -> None:
         if now - float(await db.kv_get(key, "0") or 0) < hours * 3600:
             continue
         pool = [t for t in items if (not t.get("voice") or voice.enabled(chat))
-                and (not t.get("news") or chat["news"]) and (not t.get("search") or search_on)]
+                and (not t.get("news") or chat["news"]) and (not t.get("search") or search_on)
+                and (not (t.get("draw") or t.get("vision")) or ai.gate is None or ai.gate(chat))
+                and (not t.get("draw") or (draw_on and chat["draw"])) and (not t.get("vision") or vision_on)]
         if not pool:
             continue
         idx = int(await db.kv_get(f"tips_idx_{chat['chat_id']}", "0") or 0)

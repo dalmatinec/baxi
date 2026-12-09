@@ -414,15 +414,201 @@ async def cb_ai_voice(cb: CallbackQuery, state: FSMContext) -> None:
     else:
         voice_line = (f"✅ Яндекс, голос <code>{esc(cur['voice'])}</code> · {esc(cur['role'] or 'обычный')} · "
                       f"скорость {esc(cur['speed'])}" if voice.available() else "❌ нет ключей в .env")
+    extra = ""
+    if not config.LITE:
+        from bot.services import openrouter as orr
+        from bot.services import websearch as ws
+        oc, spent = await orr.settings(), await orr.month_spent()
+        on = lambda v: "✅" if v else "❌"   # noqa: E731
+        extra = (f"👁 Зрение: {on(oc['vision_on'] and orr.available())} · 🎨 Рисование: "
+                 f"{on(oc['draw_on'] and orr.available())} · за месяц ${spent.get('vision', 0) + spent.get('draw', 0):.2f}"
+                 f" из ${float(oc['month_cap']):g}\n🌐 Поиск: {on((await ws.settings())['on'])} · {ws.source_name()}\n")
+    rows = [[("🎛 Голоса", "ev:list"), ("🗣 Ударения", "say:list")]]
+    if not config.LITE:
+        rows += [[("👁 Зрение", "vis:menu"), ("🎨 Рисование", "drw:menu")],
+                 [("🌐 Поиск", "ws:menu"), ("🤝 Боты-друзья", "fb:menu")]]
+    else:
+        rows += [[("🤝 Боты-друзья", "fb:menu")]]
+    rows += [[(f"⏳ Пауза: {await _delay_label()}", "dl:menu"), ("🧪 Проверки", "chk:menu")],
+             [("🤖 Расход ИИ", "spend"), ("🎙 Расход голоса", "vspend:1")],
+             [("🎚 Частота и доля ИИ для всех чатов", "cfg:cap")],
+             [BACK_MENU]]
     await show(cb, "🧠 <b>ИИ и голос</b>\n\n"
-                   f"🤖 Нейросеть: {ai_line}\n🎙 Голос: {voice_line}\n\n"
-                   "Голос включается в каждом чате отдельно: 💬 Чаты → чат → 🎙 Голос.",
-               kb([[("🎛 Голоса", "ev:list"), ("🧪 Проверки", "chk:menu")],
-                   [("🗣 Ударения", "say:list"), (f"⏳ Пауза: {await _delay_label()}", "dl:menu")],
-                   [("🤝 Боты-друзья", "fb:menu")] + ([] if config.LITE else [("🌐 Поиск", "ws:menu")]),
-                   [("🤖 Расход ИИ", "spend"), ("🎙 Расход голоса", "vspend:1")],
-                   [("🎚 Частота и доля ИИ для всех чатов", "cfg:cap")],
-                   [BACK_MENU]]))
+                   f"🤖 Нейросеть: {ai_line}\n🎙 Голос: {voice_line}\n{extra}\n"
+                   "Голос включается в каждом чате отдельно: 💬 Чаты → чат → 🎙 Голос.", kb(rows))
+
+
+# ---------- 👁 зрение и 🎨 рисование (OpenRouter) ----------
+
+class OrEdit(StatesGroup):
+    model = State()
+    photo = State()
+    draw = State()
+
+
+def _or_key_line() -> str:
+    from bot.services import openrouter as orr
+    return "✅ есть" if orr.available() else "❌ нет: добавь OPENROUTER_API_KEY в .env и перезапусти бота"
+
+
+async def _or_spend_line() -> str:
+    from bot.services import openrouter as orr
+    cfg, m = await orr.settings(), await orr.month_spent()
+    total = m.get("vision", 0) + m.get("draw", 0)
+    return (f"💸 За месяц на зрение и рисование: <b>${total:.2f}</b> из ${float(cfg['month_cap']):g} "
+            f"(👁 ${m.get('vision', 0):.2f} · {m.get('vision_n', 0)} фото, 🎨 ${m.get('draw', 0):.2f} · "
+            f"{m.get('draw_n', 0)} картинок). Дойдёт до потолка, и обе фишки отдыхают до следующего месяца.")
+
+
+async def _vision_screen(target) -> None:
+    from bot.services import openrouter as orr
+    cfg = await orr.settings()
+    today = sum((await orr.day_usage()).get("vision", {}).values())
+    await show(target, "👁 <b>Зрение</b>\n\n"
+                       "Бакси понимает фото, мемы, скриншоты и текст на картинках. Смотрит всегда, если его позвали "
+                       "подписью к фото или реплаем на фото. Сам комментирует только одиночные обычные фото, с "
+                       "шансом из настроек чата (по умолчанию 1 из 5). Альбомы, пачки фото и скриншоты сам не "
+                       "трогает. Только в платных чатах.\n\n"
+                       f"Ключ OpenRouter: {_or_key_line()}\n"
+                       f"Модель: <code>{esc(cfg['vision_model'])}</code>\n"
+                       f"Сегодня: {today} фото · лимит {cfg['vision_day']} на чат в день\n\n" + await _or_spend_line(),
+               kb([[(f"{'✅' if cfg['vision_on'] else '❌'} Зрение", "vis:on"),
+                    (f"📷 На чат: {cfg['vision_day']}", "vis:c:vision_day")],
+                   [(f"💰 Потолок: ${float(cfg['month_cap']):g}", "vis:c:month_cap"), ("🧪 Проверить", "vis:test")],
+                   [("🔧 Модель", "vis:model"), ("⬅️ ИИ и голос", "aiv:menu")]]))
+
+
+async def _draw_screen(target) -> None:
+    from bot.services import openrouter as orr
+    cfg = await orr.settings()
+    today = sum((await orr.day_usage()).get("draw", {}).values())
+    await show(target, "🎨 <b>Рисование</b>\n\n"
+                       "«Бакси, нарисуй ...» или /draw ... в платных чатах, где в фишках включено Рисование. Бакси "
+                       "сам переводит просьбу для модели и не рисует 18+, кровь и известных людей.\n\n"
+                       f"Ключ OpenRouter: {_or_key_line()}\n"
+                       f"Модель: <code>{esc(cfg['draw_model'])}</code>\n"
+                       f"Сегодня: {today} картинок · лимит {cfg['draw_day']} на чат в день\n\n" + await _or_spend_line(),
+               kb([[(f"{'✅' if cfg['draw_on'] else '❌'} Рисование", "drw:on"),
+                    (f"🖼 На чат: {cfg['draw_day']}", "drw:c:draw_day")],
+                   [(f"💰 Потолок: ${float(cfg['month_cap']):g}", "drw:c:month_cap"), ("🧪 Нарисовать тест", "drw:test")],
+                   [("🔧 Модель", "drw:model"), ("⬅️ ИИ и голос", "aiv:menu")]]))
+
+
+@router.callback_query(lambda c: c.data in ("vis:menu", "drw:menu", "vis:on", "drw:on")
+                       or c.data.startswith(("vis:c:", "drw:c:")))
+async def cb_or(cb: CallbackQuery, state: FSMContext) -> None:
+    from bot.services import openrouter as orr
+    await state.clear()
+    cfg = await orr.settings()
+    side = cb.data.split(":")[0]
+    if cb.data == "vis:on":
+        await orr.save(vision_on=0 if cfg["vision_on"] else 1)
+    elif cb.data == "drw:on":
+        await orr.save(draw_on=0 if cfg["draw_on"] else 1)
+    elif ":c:" in cb.data:
+        field = cb.data.split(":c:")[1]
+        steps = orr.STEPS.get(field)
+        if steps:
+            cur = float(cfg[field])
+            nxt = next((v for v in steps if v > cur), steps[0])
+            await orr.save(**{field: nxt})
+    await cb.answer()
+    await (_vision_screen(cb) if side == "vis" else _draw_screen(cb))
+
+
+@router.callback_query(lambda c: c.data in ("vis:model", "drw:model"))
+async def cb_or_model(cb: CallbackQuery, state: FSMContext) -> None:
+    from bot.services import openrouter as orr
+    side = cb.data.split(":")[0]
+    await state.set_state(OrEdit.model)
+    await state.update_data(side=side)
+    cur = (await orr.settings())["vision_model" if side == "vis" else "draw_model"]
+    await cb.answer()
+    await show(cb, "🔧 <b>Модель</b>\n\nСейчас: <code>" + esc(cur) + "</code>\n\nПришли id модели с openrouter.ai, "
+                   "например <code>" + esc(orr.DEFAULTS["vision_model" if side == "vis" else "draw_model"]) + "</code>. "
+                   "Для зрения нужна модель, которая принимает картинки, для рисования та, что их выдаёт.",
+               kb([[("↩️ По умолчанию", f"{side}:mdef"), ("Отмена", f"{side}:menu")]]))
+
+
+@router.callback_query(lambda c: c.data in ("vis:mdef", "drw:mdef"))
+async def cb_or_model_default(cb: CallbackQuery, state: FSMContext) -> None:
+    from bot.services import openrouter as orr
+    await state.clear()
+    field = "vision_model" if cb.data.startswith("vis") else "draw_model"
+    await orr.save(**{field: orr.DEFAULTS[field]})
+    await cb.answer("Вернул модель по умолчанию")
+    await (_vision_screen(cb) if field == "vision_model" else _draw_screen(cb))
+
+
+@router.message(OrEdit.model, F.text)
+async def on_or_model(message: Message, state: FSMContext) -> None:
+    import re as _re
+
+    from bot.services import openrouter as orr
+    side = (await state.get_data()).get("side", "vis")
+    mid = (message.text or "").strip().split("openrouter.ai/")[-1].strip("/")
+    if not _re.fullmatch(r"[\w.\-]+/[\w.:\-]+", mid):
+        return await message.answer("Не похоже на id модели: нужно вида автор/модель, например "
+                                    + orr.DEFAULTS["vision_model" if side == "vis" else "draw_model"])
+    await orr.save(**{"vision_model" if side == "vis" else "draw_model": mid})
+    await state.clear()
+    await message.answer(f"✅ Модель <code>{esc(mid)}</code>. Проверь кнопкой 🧪.", parse_mode="HTML",
+                         reply_markup=kb([[("⬅️ Назад", f"{side}:menu")]]))
+
+
+@router.callback_query(lambda c: c.data == "vis:test")
+async def cb_vision_test(cb: CallbackQuery, state: FSMContext) -> None:
+    from bot.services import openrouter as orr
+    if not orr.available():
+        return await cb.answer("Нет ключа OPENROUTER_API_KEY в .env", show_alert=True)
+    await state.set_state(OrEdit.photo)
+    await cb.answer()
+    await show(cb, "🧪 Пришли сюда любое фото, мем или скриншот, можно с вопросом в подписи. Покажу, что Бакси на "
+                   "нём видит.", kb([[("Отмена", "vis:menu")]]))
+
+
+@router.message(OrEdit.photo, F.photo)
+async def on_vision_test(message: Message, bot: Bot, state: FSMContext) -> None:
+    from bot.services import openrouter as orr
+    from bot.services import vision
+    await state.clear()
+    await bot.send_chat_action(message.chat.id, "typing")
+    desc = await vision.look(bot, [vision.best_size(message.photo).file_id], message.caption or "")
+    text = (f"👁 <b>Бакси видит:</b>\n{esc(desc)}" if desc
+            else f"👁 Не вышло ❌\n{esc(orr.LAST_ERROR or 'модель ничего не ответила')}")
+    await message.answer(text, parse_mode="HTML", reply_markup=kb([[("🧪 Ещё фото", "vis:test"), ("⬅️ Зрение", "vis:menu")]]))
+
+
+@router.callback_query(lambda c: c.data == "drw:test")
+async def cb_draw_test(cb: CallbackQuery, state: FSMContext) -> None:
+    from bot.services import openrouter as orr
+    if not orr.available():
+        return await cb.answer("Нет ключа OPENROUTER_API_KEY в .env", show_alert=True)
+    await state.set_state(OrEdit.draw)
+    await cb.answer()
+    await show(cb, "🧪 Напиши, что нарисовать, например: кот в костюме на яхте", kb([[("Отмена", "drw:menu")]]))
+
+
+@router.message(OrEdit.draw, F.text)
+async def on_draw_test(message: Message, bot: Bot, state: FSMContext) -> None:
+    from aiogram.types import BufferedInputFile
+
+    from bot.services import draw
+    from bot.services import openrouter as orr
+    await state.clear()
+    await bot.send_chat_action(message.chat.id, "upload_photo")
+    prompt, reason = await draw.make_prompt(message.text or "")
+    if not prompt:
+        return await message.answer(f"🎨 {esc(reason or 'нейросеть не придумала промпт')}",
+                                    reply_markup=kb([[("🧪 Ещё", "drw:test"), ("⬅️ Рисование", "drw:menu")]]))
+    img, cost = await draw.render(prompt)
+    if not img:
+        return await message.answer(f"🎨 Не вышло ❌\n{esc(orr.LAST_ERROR or 'модель не прислала картинку')}",
+                                    reply_markup=kb([[("🧪 Ещё", "drw:test"), ("⬅️ Рисование", "drw:menu")]]))
+    await orr.count("draw", 0, cost)
+    await message.answer_photo(BufferedInputFile(img, "test.png"),
+                               caption=f"🎨 {esc((message.text or '')[:150])}\n💸 ${cost if cost is not None else 0.014:.4f}",
+                               parse_mode="HTML", reply_markup=kb([[("🧪 Ещё", "drw:test"), ("⬅️ Рисование", "drw:menu")]]))
 
 
 async def _search_screen(target) -> None:
@@ -434,7 +620,8 @@ async def _search_screen(target) -> None:
         key = "Яндекс · ключ " + ("✅" if ws.available() else "❌ нет, нажми 🔑 Ключ") + (
             f" · каталог <code>{esc(fold)}</code>" if fold else " · каталог не указан")
     else:
-        key = "Google Новости, бесплатно, ключ не нужен"
+        key = ("Tavily (1 000 бесплатных в месяц), кончатся: Google Новости" if config.TAVILY_API_KEY
+               else "Google Новости, бесплатно. Умный поиск: TAVILY_API_KEY в .env")
     money = (lambda n: f" · ≈{n * ws.PRICE:.0f} ₸") if ws.PRICE else (lambda n: "")   # noqa: E731
     on = lambda v: "✅" if v else "❌"   # noqa: E731
     await show(target, "🌐 <b>Поиск в интернете</b>\n\n"

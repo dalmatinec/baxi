@@ -335,7 +335,9 @@ CREATE TABLE IF NOT EXISTS quiz_scores (
 NEW_COLUMNS = {
     "chats": {
         "pairpoll": "INTEGER NOT NULL DEFAULT 1",       # «как вам пара»
-        "words": "INTEGER NOT NULL DEFAULT 0",          # игры и деньги словами без / (по умолчанию только команды)
+        "words": "INTEGER NOT NULL DEFAULT 0",          # (не используется: было «команды словами»)
+        "vision_chance": "INTEGER NOT NULL DEFAULT 5",  # 👁 сам комментирует 1 из N одиночных фото, 0: по просьбе
+        "draw": "INTEGER NOT NULL DEFAULT 1",           # 🎨 рисование по просьбе
         "news": "INTEGER NOT NULL DEFAULT 1",           # 📰 новости по запросу
         "rand": "INTEGER NOT NULL DEFAULT 0",           # 🎲 рандом для админов с правом бана (выкл по умолчанию)
         "results": "INTEGER NOT NULL DEFAULT 1",        # итоги дня
@@ -418,7 +420,7 @@ CHAT_FIELDS = {"bot_name", "aliases", "persona", "topic", "chance", "ai_share",
                "results_manual", "approved", "pending_since", "added_by", "rent_until", "rent_warned", "members",
                "shop", "added_name", "added_username", "quiz", "quiz_count", "quiet_from", "quiet_to",
                "quiet_until", "humor", "mat", "banned", "protect_admins", "call_text", "call_who", "call_style",
-               "call_max", "trial", "rand", "news", "words", "qday", "last_qday", "qday_queue", "revive", "revive_mode", "b2b_jump", "last_revive", "free", "trial_used", "last_nudge"}
+               "call_max", "trial", "rand", "news", "words", "vision_chance", "draw", "qday", "last_qday", "qday_queue", "revive", "revive_mode", "b2b_jump", "last_revive", "free", "trial_used", "last_nudge"}
 AD_FIELDS = {"title", "media_kind", "file_id", "text_html", "buttons", "interval",
              "enabled", "delete_prev"}
 
@@ -714,6 +716,12 @@ async def set_notes_at(chat_id: int, user_id: int, at_count: int) -> None:
 
 
 # ---------- история ----------
+
+async def update_history_text(chat_id: int, message_id: int, text: str) -> None:
+    await conn().execute("UPDATE history SET text = ? WHERE chat_id = ? AND message_id = ?",
+                         (text[:1000], chat_id, message_id))
+    await conn().commit()
+
 
 async def add_history(chat_id: int, message_id: int, user_id: int, name: str, text: str,
                       reply_name: str = "", is_bot: bool = False, reply_user_id: int = 0) -> None:
@@ -1793,7 +1801,7 @@ async def kv_set(key: str, value: str) -> None:
 # ---------- перенос чата и экспорт настроек ----------
 
 # что из настроек чата переносится и попадает в экспорт (без названия, id, статуса и служебных отметок)
-SETTING_FIELDS = ["bot_name", "aliases", "persona", "topic", "chance", "ai_share", "cooldown", "greet", "games", "qday", "rand", "news", "words",
+SETTING_FIELDS = ["bot_name", "aliases", "persona", "topic", "chance", "ai_share", "cooldown", "greet", "games", "qday", "rand", "news", "words", "vision_chance", "draw",
                   "revive", "revive_mode", "b2b_jump", "qday_queue",
                   "pairpoll", "results", "results_hour", "rep", "bday", "shop", "quiz", "quiz_count", "quiet_from",
                   "quiet_to", "humor", "mat", "banned", "protect_admins", "call_text", "call_who", "call_style",

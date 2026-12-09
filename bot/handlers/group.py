@@ -53,6 +53,8 @@ async def on_message(message: Message, bot: Bot, chat_row=None, user_row=None, f
         return
 
     me = await bot.me()
+    from bot.services import vision
+    vision.track(message)   # альбомы и пачки фото: чтобы сам не комментировал каждое
     text = message.text or message.caption or ""
     if message.voice:
         from bot.services import voice
@@ -77,6 +79,17 @@ async def on_message(message: Message, bot: Bot, chat_row=None, user_row=None, f
             await reactions.react(bot, chat_row, message, emoji)   # лимит выбран: просто молчим
             return
 
+    # 🎨 «Бакси, нарисуй ...» или /draw ...
+    if not maint.is_on():
+        from bot.services import draw
+        what = draw.request(bare if addressed and not reply_to_bot else text, addressed)
+        if what and await draw.globally_on():
+            try:
+                await draw.handle(bot, chat_row, message, what)
+            except Exception:
+                log.exception("Рисование в чате %s", chat_id)
+            return
+
     now = time.time()
     if not addressed:
         hour = datetime.now(config.TZ).hour
@@ -99,6 +112,11 @@ async def on_message(message: Message, bot: Bot, chat_row=None, user_row=None, f
     act = brain.decide(addressed, now, chat_row["last_jump"], chat_row["cooldown"], chance, ai_share)
     if act is brain.Act.PHRASE and (creator_hit or user_row["user_id"] in config.CREATOR_IDS):
         act = brain.Act.AI_JUMP  # про создателя говорит сам, а не фразой из базы
+    # 👁 фото: при включённом зрении сам смотрит только одиночные обычные фото по шансу чата, вслепую не отвечает
+    see = bool(message.photo) or bool(addressed and rt and rt.photo)
+    vision_on = see and await vision.enabled_for(chat_row)
+    if vision_on and message.photo and not addressed:
+        act = brain.Act.AI_JUMP if await vision.auto_ok(chat_row, message) else brain.Act.NONE
     if act is brain.Act.NONE:
         await reactions.maybe(bot, chat_row, message)   # иногда просто реакция, без ответа
         return
@@ -148,8 +166,9 @@ async def on_message(message: Message, bot: Bot, chat_row=None, user_row=None, f
             elif act is brain.Act.PHRASE:
                 await talk.phrase_answer(bot, chat_row, message, author)
             else:
+                images = await vision.photos_for(message) if vision_on else None
                 await talk.ai_answer(bot, chat_row, message, author, text or describe(message),
-                                     jump=act is brain.Act.AI_JUMP)
+                                     jump=act is brain.Act.AI_JUMP, images=images)
     except Exception:
         log.exception("Не получилось ответить в чате %s", chat_id)
 
