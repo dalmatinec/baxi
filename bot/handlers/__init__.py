@@ -8,6 +8,18 @@ def _from_human(message) -> bool:
     return not (message.from_user and message.from_user.is_bot)
 
 
+_OTHER_CMD = __import__("re").compile(r"^\s*/\w+@(\w+)")
+
+
+async def _not_other_bots_command(message, bot) -> bool:
+    """/start@crocodile_bot и любые команды другим ботам: не наши, ни один раздел на них не отвечает."""
+    m = _OTHER_CMD.match(message.text or message.caption or "")
+    if not m:
+        return True
+    me = await bot.me()
+    return m.group(1).lower() == (me.username or "").lower()
+
+
 def setup() -> Router:
     """Порядок важен: сначала админка и служебные события, потом игры, потом обычная болтовня."""
     from bot import config
@@ -18,6 +30,9 @@ def setup() -> Router:
                commands.router, rand.router if full else None,
                fun.router, games.router if full else None, group.router, stars.router, adshop.router,
                chatadmin.router, chatwizard.router, private.router]
+    for r in routers:
+        if r is not None:
+            r.message.filter(_not_other_bots_command)
     for r in routers:   # игры, деньги, погода, команды: только для людей. Сообщения ботов (и бота-друга) видит
         if r is not None and r is not group.router:   # только болтовня, там у бота-друга свои правила
             r.message.filter(_from_human)

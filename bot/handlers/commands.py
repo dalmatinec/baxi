@@ -34,6 +34,9 @@ async def command_filter(message: Message, chat_row=None) -> dict | bool:
         return False   # облегчённая версия: без итогов и пары дня
     if name == "help" and not config.LITE:
         return False   # у полной версии своя справка /baksi (games.py)
+    if name == "help" and "@" not in (message.text or "") and \
+            (message.text or "").strip().lower().split()[0] in ("/start", "/help"):
+        return False   # /start и /help без @ в группе обычно другому боту: справка только по своей команде
     return {"command": name} if name else False
 
 

@@ -144,7 +144,7 @@ _TRIGGERS = [
     ("who", re.compile(r"^\s*(?:/who(?:@\w+)?\s+|кто\s+)(.{2,80})$", re.I)),
     ("predict", re.compile(r"^\s*(предсказание|предскажи|/predict(@\w+)?)\s*[!?.]*\s*$", re.I)),
     # меню только командой: слова «игры», «команды» у других ботов в чатах свои, на них Бакси не срабатывает
-    ("help", re.compile(r"^\s*(/baksi|/baxi|/бакси|/игры|/games|/help)(@\w+)?\s*[?!.]*\s*$", re.I)),
+    ("help", re.compile(r"^\s*(/baksi|/baxi|/бакси|/игры)(@\w+)?\s*[?!.]*\s*$|^\s*/(help|games|start)@\w+\s*$", re.I)),
 ]
 
 
