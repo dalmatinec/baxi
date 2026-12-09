@@ -91,6 +91,7 @@ def moderated() -> bool:
 
 
 MODERATED = "🎨 Такое модель рисовать отказалась, попробуй описать по-другому"
+RULES = "Не рисую: 18+, кровь, реальных известных людей, персонажей по имени и логотипы"
 
 
 async def render(prompt: str) -> tuple[bytes | None, float | None]:
@@ -123,16 +124,16 @@ async def handle(bot: Bot, chat, message: Message, what: str) -> None:
         pass
     prompt, reason = await make_prompt(what)
     if not prompt:
-        return await say(bot, chat_id, f"🎨 {reason}" if reason else "🎨 Не вышло придумать картинку, попробуй ещё раз",
-                         reply_to=message)
+        return await say(bot, chat_id, f"🎨 {reason}\n{RULES}" if reason
+                         else "🎨 Не вышло придумать картинку, попробуй ещё раз", reply_to=message)
     try:
         await bot.send_chat_action(chat_id, "upload_photo")
     except Exception:
         pass
     img, cost = await render(prompt)
     if not img:
-        return await say(bot, chat_id, MODERATED if moderated() else "🎨 Не вышло нарисовать, попробуй чуть позже",
-                         reply_to=message)
+        return await say(bot, chat_id, f"{MODERATED}\n{RULES}" if moderated()
+                         else "🎨 Не вышло нарисовать, попробуй чуть позже", reply_to=message)
     await orr.count("draw", chat_id, cost)
     from bot.services.out import reply_params
     await bot.send_photo(chat_id, BufferedInputFile(img, "baksi.png"), caption=f"🎨 {esc(what[:200])}",
