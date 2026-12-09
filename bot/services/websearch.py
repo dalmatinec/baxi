@@ -118,6 +118,14 @@ async def google_news(query: str, limit: int = 8) -> list[dict] | None:
 
 
 TAVILY = "https://api.tavily.com/search"
+_MD_LINK = re.compile(r"!?\[([^\]]*)\]\([^)]*\)")
+_MD_MARKS = re.compile(r"(^|\s)#{1,6}\s|[*_`>|]{1,3}|\s-{3,}\s")
+
+
+def clean_md(text: str) -> str:
+    """Без разметки сайтов: заголовки #, звёздочки, ссылки [текст](адрес) становятся просто текстом."""
+    text = _MD_LINK.sub(r"\1", text or "")
+    return " ".join(_MD_MARKS.sub(" ", text).split())
 _tavily_off_until = 0.0   # Tavily сказал «лимит кончился»: до конца часа сразу Google Новости
 
 
@@ -145,7 +153,7 @@ async def tavily(query: str) -> list[dict] | None:
             continue
         day = str(it.get("published_date") or "")[:10]
         out.append({"title": str(it.get("title") or "")[:200], "url": it["url"],
-                    "text": " ".join(str(it.get("content") or "").split())[:500], "date": day})
+                    "text": clean_md(str(it.get("content") or ""))[:500], "date": day})
     return out
 
 
@@ -440,10 +448,8 @@ def _source(r: dict) -> str:
 
 async def card(bot, chat, message, query: str) -> str:
     """Карточка ответа: короткий ответ нейросети по найденному и до 3 источников со ссылками."""
-    import html as _html
 
     from bot import ai
-    from bot.services import texts
     from bot.textutil import esc
     cfg = await settings()
     if not cfg["on"] or not await ready():
@@ -463,6 +469,16 @@ async def card(bot, chat, message, query: str) -> str:
             who = esc(message.from_user.full_name) if message.from_user else "кто-то"
             await notify.owners(bot, f"🔎 <b>Загугли</b> · {esc(chat['title'] or 'чат')}\n{who}: <code>{esc(query)}</code>\n"
                                      f"Сегодня {u['total']}/{cfg['bot_day']}")
+    return await render_card(query, found)
+
+
+async def render_card(query: str, found: list[dict]) -> str:
+    """Короткий ответ нейросети по найденному и до 3 источников, по шаблону «🔎 Карточка поиска»."""
+    import html as _html
+
+    from bot import ai
+    from bot.services import texts
+    from bot.textutil import esc
     today = datetime.now(config.TZ).strftime("%d.%m.%Y")
     lines = "\n".join(f"{i}. " + (f"[{r['date']}] " if r.get("date") else "") + r["title"]
                       + (f": {r['text'][:400]}" if r.get("text") else "") for i, r in enumerate(found, 1))

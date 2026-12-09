@@ -727,13 +727,13 @@ async def cb_search_test(cb: CallbackQuery) -> None:
     query = "кто фаворит Лиги чемпионов " + str(__import__("datetime").date.today().year)
     found = await ws.find(query)
     if found is None:
-        text = "🧪 Поиск не ответил ❌\nНа сервере: journalctl -u linkhub -n 30 --no-pager | grep -i -E \"google|поиск\""
+        text = "🧪 Поиск не ответил ❌\nНа сервере: journalctl -u linkhub -n 30 --no-pager | grep -i -E \"tavily|google|поиск\""
+    elif not found:
+        text = "🧪 Поиск ответил, но ничего не нашёл"
     else:
         await ws._count(0, 0)
-        text = (f"🧪 Запрос: <code>{esc(query)}</code>\n\n" + "\n\n".join(
-            f"{i}. <b>{esc(r['title'][:110])}</b>" + (f" · {esc(r['date'])}" if r.get("date") else "")
-            + (f"\n{esc(r['text'][:160])}" if r.get("text") else "") for i, r in enumerate(found, 1))
-            if found else "🧪 Поиск ответил, но ничего не нашёл")
+        text = ("🧪 Так ответит «Бакси, загугли ...» в чате (источник: " + esc(ws.source_name()) + "):\n\n"
+                + await ws.render_card(query, found))
     await cb.message.answer(text, parse_mode="HTML", link_preview_options=NO_PREVIEW,
                             reply_markup=kb([[("⬅️ Поиск", "ws:menu")]]))
 
