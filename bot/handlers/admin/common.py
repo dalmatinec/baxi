@@ -718,13 +718,27 @@ async def cb_search(cb: CallbackQuery) -> None:
     await _search_screen(cb)
 
 
+class SearchTest(StatesGroup):
+    query = State()
+
+
 @router.callback_query(lambda c: c.data == "ws:test")
-async def cb_search_test(cb: CallbackQuery) -> None:
+async def cb_search_test(cb: CallbackQuery, state: FSMContext) -> None:
     from bot.services import websearch as ws
     if not await ws.ready():
         return await cb.answer("Нет ключа или каталога: нажми 🔑 Ключ", show_alert=True)
-    await cb.answer("Ищу...")
-    query = "кто фаворит Лиги чемпионов " + str(__import__("datetime").date.today().year)
+    await state.set_state(SearchTest.query)
+    await cb.answer()
+    await show(cb, "🧪 Напиши, что загуглить. Любой вопрос, например: цены на квартиры в Алматы",
+               kb([[("Отмена", "ws:menu")]]))
+
+
+@router.message(SearchTest.query, F.text)
+async def on_search_test(message: Message, bot: Bot, state: FSMContext) -> None:
+    from bot.services import websearch as ws
+    await state.clear()
+    query = (message.text or "").strip()[:300]
+    await bot.send_chat_action(message.chat.id, "typing")
     found = await ws.find(query)
     if found is None:
         text = "🧪 Поиск не ответил ❌\nНа сервере: journalctl -u linkhub -n 30 --no-pager | grep -i -E \"tavily|google|поиск\""
@@ -734,8 +748,8 @@ async def cb_search_test(cb: CallbackQuery) -> None:
         await ws._count(0, 0)
         text = ("🧪 Так ответит «Бакси, загугли ...» в чате (источник: " + esc(ws.source_name()) + "):\n\n"
                 + await ws.render_card(query, found))
-    await cb.message.answer(text, parse_mode="HTML", link_preview_options=NO_PREVIEW,
-                            reply_markup=kb([[("⬅️ Поиск", "ws:menu")]]))
+    await message.answer(text, parse_mode="HTML", link_preview_options=NO_PREVIEW,
+                         reply_markup=kb([[("🧪 Ещё запрос", "ws:test"), ("⬅️ Поиск", "ws:menu")]]))
 
 
 async def _delay_label() -> str:
