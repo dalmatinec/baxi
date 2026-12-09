@@ -609,7 +609,7 @@ async def on_draw_test(message: Message, bot: Bot, state: FSMContext) -> None:
                                     reply_markup=kb([[("🧪 Ещё", "drw:test"), ("⬅️ Рисование", "drw:menu")]]))
     await orr.count("draw", 0, cost)
     await message.answer_photo(BufferedInputFile(img, "test.png"),
-                               caption=f"🎨 {esc((message.text or '')[:150])}\n💸 ${cost if cost is not None else 0.014:.4f}",
+                               caption=f"🎨 {esc((message.text or '')[:150])}",
                                parse_mode="HTML", reply_markup=kb([[("🧪 Ещё", "drw:test"), ("⬅️ Рисование", "drw:menu")]]))
 
 
