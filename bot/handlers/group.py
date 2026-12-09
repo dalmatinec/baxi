@@ -162,8 +162,8 @@ async def on_message(message: Message, bot: Bot, chat_row=None, user_row=None, f
             await db.update_chat(chat_id, quiet_until=0)
             await say(bot, chat_id, random.choice(TALK_REPLIES), reply_to=message)
         return
-    if intent == "summary" and not await perms.is_admin(bot, message):
-        await say(bot, chat_id, "сводку делаю только по просьбе админов чата", reply_to=message)
+    if intent == "summary" and not await perms.is_real_admin(bot, message):
+        await say(bot, chat_id, "Сводку делаю только по просьбе админов чата", reply_to=message)
         return
     try:
         async with lock:
