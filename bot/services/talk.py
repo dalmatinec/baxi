@@ -282,7 +282,7 @@ async def ai_answer(bot: Bot, chat, message: Message, author: str, text: str, ju
     if "manner" in chat.keys() and chat["manner"]:   # 🎭 подача основного голоса, если админ чата включил
         kind, in_text = await voice.manner()
         if kind and (as_voice or in_text):
-            tail += "\n" + await voice.manner_text(kind)
+            tail += "\n" + await voice.manner_text(kind) + "\n" + prompts.MANNER_FRESH
     from_bot = bool(message.from_user and message.from_user.is_bot)   # бот-друг: повторы между ботами не пропускаем
     if not jump and not from_bot:   # 🌐 вопрос про свежие события: подкинем нейросети данные из поиска Яндекса
         try:
