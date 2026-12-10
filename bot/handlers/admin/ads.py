@@ -76,7 +76,34 @@ async def cb_list(cb: CallbackQuery, state: FSMContext) -> None:
     rows = [[(("▶️ " if a["enabled"] else "⏸ ") + short(a["title"], 34), f"ad:o:{a['id']}")] for a in items]
     text = ("🗓 <b>Автопосты</b>\n\nПосты с кнопками, которые бот сам шлёт в чаты по расписанию."
             if items else "📣 <b>Реклама</b>\n\nПостов пока нет.")
-    await show(cb, text, kb(rows + [[("➕ Новый пост", "ad:new", "success")], [("⬅️ Реклама", "sec:ads"), BACK_MENU]]))
+    paused = json.loads(await db.kv_get("ads_paused_all") or "[]")
+    if paused:
+        pause_btn = [("▶️ Вернуть все", "ad:resume", "success")]
+    elif any(a["enabled"] for a in items):
+        pause_btn = [("⏸ Все на паузу", "ad:pauseall")]
+    else:
+        pause_btn = []
+    await show(cb, text, kb(rows + [[("➕ Новый пост", "ad:new", "success")] + pause_btn,
+                                    [("⬅️ Реклама", "sec:ads"), BACK_MENU]]))
+
+
+@router.callback_query(F.data.in_({"ad:pauseall", "ad:resume"}))
+async def cb_pause_all(cb: CallbackQuery, state: FSMContext) -> None:
+    """Все включённые автопосты на паузу (запоминаем какие) или вернуть их обратно."""
+    if cb.data == "ad:pauseall":
+        ids = [a["id"] for a in await db.list_ads(enabled_only=True)]
+        for ad_id in ids:
+            await db.update_ad(ad_id, enabled=0)
+        await db.kv_set("ads_paused_all", json.dumps(ids))
+        await cb.answer(f"На паузе: {len(ids)}")
+    else:
+        ids = json.loads(await db.kv_get("ads_paused_all") or "[]")
+        for ad_id in ids:
+            if await db.get_ad(ad_id):
+                await db.update_ad(ad_id, enabled=1)
+        await db.kv_set("ads_paused_all", "[]")
+        await cb.answer(f"Включены обратно: {len(ids)}")
+    await cb_list(cb, state)
 
 
 @router.callback_query(F.data.startswith("ad:o:"))

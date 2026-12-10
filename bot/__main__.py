@@ -73,6 +73,8 @@ async def main() -> None:
     scheduler = asyncio.create_task(ads.run_scheduler(bot))
     planner = asyncio.create_task(daily.run_scheduler(bot))
     orders = asyncio.create_task(adorders.run_scheduler(bot))
+    from bot.services import petition
+    petitions = asyncio.create_task(petition.run_scheduler(bot))
     try:
         await bot.delete_webhook(drop_pending_updates=True)
         await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types())
@@ -80,6 +82,7 @@ async def main() -> None:
         scheduler.cancel()
         planner.cancel()
         orders.cancel()
+        petitions.cancel()
         await ai.close()
         await db.close()
         await bot.session.close()
