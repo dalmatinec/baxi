@@ -29,7 +29,8 @@ EVERY_H = (2, 3, 4)
 DAYS = (1, 2, 3, 7)
 REFRESH = 600           # сек: как часто обновлять счётчик в остальных копиях
 DEFAULTS = {"id": 0, "post": None, "goal": 100, "every_h": 3, "days": 1, "reply_group": 0,
-            "running": 0, "started": 0.0, "last_sent": 0.0, "last_refresh": 0.0, "paused_ads": [], "goal_hit": 0}
+            "running": 0, "started": 0.0, "last_sent": 0.0, "last_refresh": 0.0, "paused_ads": [], "goal_hit": 0,
+            "chats": []}   # chats: выбранные чаты; пусто = все чаты с рекламой
 _lock = asyncio.Lock()
 
 
@@ -95,12 +96,19 @@ async def send_post(bot: Bot, chat_id: int, cfg: dict, n: int, preview: bool = F
     return msg.message_id
 
 
-async def target_chats() -> list:
+async def ad_chats() -> list:
     """Чаты, где разрешена реклама (как у автопостов)."""
+    return [c for c in await db.list_chats() if c["ads"]]
+
+
+async def target_chats() -> list:
+    """Куда слать: выбранные чаты из тех, где разрешена реклама; ничего не выбрано = все такие чаты."""
     from bot.services import license
     if license.sleeping():
         return []
-    return [c for c in await db.list_chats() if c["ads"]]
+    chats = await ad_chats()
+    picked = set((await settings())["chats"])
+    return [c for c in chats if c["chat_id"] in picked] if picked else chats
 
 
 async def post_to_chat(bot: Bot, chat_id: int, cfg: dict, n: int) -> bool:

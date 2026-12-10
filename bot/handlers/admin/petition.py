@@ -11,7 +11,7 @@ from bot import db
 from bot.handlers.admin.common import BACK_MENU, kb, show
 from bot.services import petition
 from bot.services.ads import extract_post
-from bot.textutil import esc
+from bot.textutil import esc, short
 
 router = Router(name="admin-petition")
 
@@ -38,23 +38,82 @@ async def _screen(target) -> None:
     n = await db.petition_count(cfg["id"]) if cfg["id"] else 0
     group = f"<code>{cfg['reply_group']}</code>" if cfg["reply_group"] else "не задана"
     status = f"идёт до {petition.until_text(cfg)}" if cfg["running"] else "выключена"
+    chats_lbl, chats_line = await _chats_label(cfg)
     text = ("✍️ <b>Петиция</b>\n\n"
             f"Пост: {post_line}\n"
             f"Цель: {cfg['goal']} · подписей: {n}\n"
             f"Рассылка: каждые {cfg['every_h']} ч · {_days(cfg['days'])}\n"
             f"Группа для ответов: {group}\n"
+            f"Чаты: {chats_line}\n"
             f"Статус: {status}\n\n"
             "Кнопку «✍️ Подписать · N из цели» бот добавляет к посту сам. На время петиции все автопосты на "
             "паузе, после окончания включаются обратно.")
-    run_row = ([("⏹ Остановить", "pet:stop", "danger"), ("📤 Отправить сейчас", "pet:now")] if cfg["running"]
-               else [("▶️ Запустить", "pet:start", "success")])
+    chats_btn = (f"🗂 Чаты: {chats_lbl}", "pet:chats:0")
+    run_rows = ([[chats_btn, ("📤 Отправить сейчас", "pet:now")], [("⏹ Остановить", "pet:stop", "danger")]]
+                if cfg["running"] else [[chats_btn, ("▶️ Запустить", "pet:start", "success")]])
     await show(target, text, kb([
         [("✏️ Пост", "pet:post"), ("👁 Предпросмотр", "pet:view")],
         [(f"🎯 Цель: {cfg['goal']}", "pet:goal"), (f"⏱ Каждые {cfg['every_h']} ч", "pet:every")],
         [(f"📅 {_days(cfg['days'])}", "pet:days"), ("💬 Группа для ответов", "pet:group")],
-        run_row,
+        *run_rows,
         [("⬅️ Реклама", "sec:ads"), BACK_MENU],
     ]))
+
+
+async def _chats_label(cfg: dict) -> tuple[str, str]:
+    """(подпись на кнопке, строка на экране) для выбора чатов."""
+    total = len(await petition.ad_chats())
+    picked = len(set(cfg["chats"]) & {c["chat_id"] for c in await petition.ad_chats()})
+    if not picked:
+        return "все", f"все с рекламой ({total})"
+    return str(picked), f"{picked} из {total}"
+
+
+PAGE = 20
+
+
+@router.callback_query(F.data.startswith("pet:chats:") | F.data.startswith("pet:ct:")
+                       | F.data.in_({"pet:chall", "pet:chnone"}))
+async def cb_chats(cb: CallbackQuery, state: FSMContext) -> None:
+    """🗂 Куда отправлять петицию: чаты с рекламой, нажатие включает или выключает чат."""
+    await state.clear()
+    cfg = await petition.settings()
+    chats = await petition.ad_chats()
+    ids = [c["chat_id"] for c in chats]
+    picked = set(cfg["chats"]) & set(ids)
+    page = 0
+    if cb.data.startswith("pet:ct:"):
+        _, _, p, cid = cb.data.split(":")
+        page, cid = int(p), int(cid)
+        picked ^= {cid}
+    elif cb.data == "pet:chall":
+        picked = set(ids)
+    elif cb.data == "pet:chnone":
+        picked = set()
+    else:
+        page = int(cb.data.rsplit(":", 1)[1])
+    if picked != set(cfg["chats"]):
+        await petition.save(chats=sorted(picked))
+    await cb.answer()
+    if not chats:
+        return await show(cb, "🗂 <b>Куда отправлять петицию</b>\n\nЧатов с разрешённой рекламой пока нет.",
+                          kb([[("⬅️ Петиция", "pet:menu")]]))
+    pages = max(1, -(-len(chats) // PAGE))
+    page = min(max(page, 0), pages - 1)
+    part = chats[page * PAGE:(page + 1) * PAGE]
+    btns = [(("✅ " if c["chat_id"] in picked else "▫️ ") + short(c["title"] or str(c["chat_id"]), 16),
+             f"pet:ct:{page}:{c['chat_id']}") for c in part]
+    rows = [btns[i:i + 2] for i in range(0, len(btns), 2)]
+    if pages > 1:
+        rows.append([("◀️", f"pet:chats:{(page - 1) % pages}"), ("▶️", f"pet:chats:{(page + 1) % pages}")])
+    rows.append([("☑️ Выбрать все", "pet:chall"), ("✖️ Снять все", "pet:chnone")])
+    rows.append([("⬅️ Петиция", "pet:menu")])
+    chosen = f"{len(picked)} из {len(chats)}" if picked else f"все ({len(chats)})"
+    page_line = f" · стр. {page + 1} из {pages}" if pages > 1 else ""
+    await show(cb, "🗂 <b>Куда отправлять петицию</b>\n\n"
+                   f"Выбрано: {chosen}{page_line}\n\n"
+                   "Нажми на чат, чтобы включить или выключить. Ничего не выбрано: петиция идёт во все чаты "
+                   "с рекламой.", kb(rows))
 
 
 @router.callback_query(F.data.in_({"pet:menu", "pet:goal", "pet:every", "pet:days"}))
