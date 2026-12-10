@@ -20,7 +20,7 @@ find "$DST" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
   --exclude=./.git --exclude=./data --exclude=./.venv --exclude=./instances --exclude='__pycache__' \
   --exclude=./.pytest_cache --exclude=./.ruff_cache --exclude=./site --exclude=./Dockerfile \
   --exclude=./docker-compose.yml --exclude=./.dockerignore --exclude=./deploy/site.sh --exclude=./deploy/client.sh \
-  --exclude=./deploy/sync-karamelka.sh --exclude=./.env .) | tar -xf - -C "$DST"
+  --exclude=./deploy/sync-karamelka.sh --exclude=./CLAUDE.md --exclude=./.env .) | tar -xf - -C "$DST"
 
 cd "$DST/deploy"
 mv linkhub.service karamelka.service
