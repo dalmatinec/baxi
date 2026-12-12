@@ -411,6 +411,20 @@ async def tick(bot: Bot) -> None:
     await license.remind_main(bot)
 
 
+async def refresh_members(bot: Bot) -> None:
+    """Раз в сутки: сколько участников в каждом чате (для сайта, охвата рекламы и ответов на петицию)."""
+    if await db.kv_get("members_day") == db.today():
+        return
+    await db.kv_set("members_day", db.today())
+    for chat in await db.list_chats():
+        try:
+            n = await bot.get_chat_member_count(chat["chat_id"])
+            await db.update_chat(chat["chat_id"], members=n)
+        except Exception as exc:
+            log.info("Не узнал число участников %s: %s", chat["chat_id"], exc)
+        await asyncio.sleep(0.5)
+
+
 async def write_public_stats() -> None:
     """Открытые цифры для сайта (сколько чатов и участников). Сайт берёт их из data/stats.json."""
     import json
@@ -427,6 +441,7 @@ async def run_scheduler(bot: Bot) -> None:
         try:
             # пульс для deploy/health.sh: если файл давно не обновлялся, бот завис, его перезапустят
             (config.DATA_DIR / "heartbeat").write_text(str(int(time.time())))
+            await refresh_members(bot)
             await write_public_stats()
             await tick(bot)
         except asyncio.CancelledError:
