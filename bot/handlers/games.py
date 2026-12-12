@@ -214,10 +214,8 @@ async def on_game_button(cb: CallbackQuery, bot: Bot) -> None:
         return await quiz.start(bot, chat, cb.message)
     if action == "results":
         from bot.services import daily, perms
-        wait = daily.MANUAL_RESULTS_EVERY - (time.time() - chat["results_manual"])
-        admin = await perms.is_admin_id(bot, chat_id, cb.from_user.id)
-        if wait > 0 and not admin and not await stars.is_vip(cb.from_user.id):
-            return await cb.answer(f"итоги уже были, следующие через {max(1, round(wait / 60))} мин", show_alert=True)
+        if not await perms.is_admin_id(bot, chat_id, cb.from_user.id):
+            return await cb.answer("Итоги подводят админы чата", show_alert=True)
         await cb.answer()
         await db.update_chat(chat_id, results_manual=time.time())
         if not await daily.post_results(bot, chat, manual=True):

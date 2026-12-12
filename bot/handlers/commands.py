@@ -1,5 +1,4 @@
-"""Команды в чате: «итоги» (любой, раз в час на чат; админам без ограничений),
-«пара» и «сводка» (только админы чата и владельцы бота)."""
+"""Команды в чате: «итоги», «пара» и «сводка» (только админы чата и владельцы бота)."""
 
 import logging
 import time
@@ -9,7 +8,7 @@ from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message
 
 from bot import brain, db
 from bot.middlewares import GROUPS
-from bot.services import caller, daily, fun, perms, stars, talk
+from bot.services import caller, daily, fun, perms, talk
 from bot.services.out import say
 
 log = logging.getLogger(__name__)
@@ -84,11 +83,8 @@ async def on_command(message: Message, bot: Bot, command: str, chat_row) -> None
 
 async def _results(bot: Bot, message: Message, chat, admin: bool) -> None:
     chat_id = message.chat.id
-    wait = daily.MANUAL_RESULTS_EVERY - (time.time() - chat["results_manual"])
-    if not admin and wait > 0 and not await stars.is_vip(message.from_user.id):
-        minutes = max(1, round(wait / 60))
-        await say(bot, chat_id, f"итоги уже подводили недавно, следующие можно через {minutes} мин",
-                  reply_to=message)
+    if not admin:
+        await say(bot, chat_id, "Итоги подводят админы чата", reply_to=message)
         return
     await db.update_chat(chat_id, results_manual=time.time())
     async with talk.chat_lock(chat_id):
