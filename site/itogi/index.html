@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Бакси: итоги 2026</title>
+<meta name="robots" content="noindex">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&family=Unbounded:wght@600;800&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#070a1c;color:#fff;font-family:Manrope,system-ui,sans-serif;overflow:hidden;user-select:none}
+#app{position:fixed;inset:0;overflow:hidden}
+.bg{position:absolute;inset:0;overflow:hidden;transition:opacity .6s}
+.blob{position:absolute;border-radius:50%;filter:blur(46px);transition:background 1s}
+.b1{width:120vw;height:120vw;max-width:520px;max-height:520px;left:-30vw;top:-15vh;animation:d1 9s ease-in-out infinite}
+.b2{width:110vw;height:110vw;max-width:480px;max-height:480px;right:-40vw;top:32vh;animation:d2 11s ease-in-out infinite}
+.b3{width:100vw;height:100vw;max-width:440px;max-height:440px;left:-15vw;bottom:-25vh;animation:d1 13s ease-in-out infinite reverse}
+.shade{position:absolute;inset:0;background:radial-gradient(120% 80% at 50% 0%,rgba(255,255,255,.06),rgba(0,0,0,.38))}
+@keyframes d1{50%{transform:translate(15vw,10vh) scale(1.25)}}
+@keyframes d2{50%{transform:translate(-18vw,-8vh) scale(.9)}}
+@keyframes fall{from{transform:translateY(-5vh)}to{transform:translateY(110vh) translateX(30px)}}
+@keyframes pop{from{opacity:0;transform:translateY(24px) scale(.92)}to{opacity:1;transform:none}}
+@keyframes glow{0%,100%{opacity:.3}50%{opacity:1}}
+@keyframes spin{to{transform:rotate(360deg)}}
+.flake{position:absolute;top:0;border-radius:50%;background:#fff;animation:fall linear infinite;pointer-events:none}
+.bars{position:absolute;left:14px;right:14px;top:calc(10px + var(--tg-safe-area-inset-top,0px) + var(--tg-content-safe-area-inset-top,0px));display:flex;gap:4px;z-index:6}
+.bars i{flex:1;height:3px;border-radius:2px;background:rgba(255,255,255,.3);overflow:hidden}
+.bars i.on{background:#fff}
+.top{position:absolute;left:16px;right:16px;top:calc(24px + var(--tg-safe-area-inset-top,0px) + var(--tg-content-safe-area-inset-top,0px));display:flex;justify-content:space-between;font-size:13px;font-weight:700;z-index:6}
+.top span:last-child{opacity:.75;max-width:55%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.slide{position:absolute;left:28px;right:28px;top:90px;bottom:76px;display:none;flex-direction:column;justify-content:center;z-index:7;pointer-events:none}
+.slide.on{display:flex}
+.slide.on .in{animation:pop .7s cubic-bezier(.2,.8,.2,1) both}
+.d1{animation-delay:.15s!important}.d2{animation-delay:.35s!important}.d3{animation-delay:.6s!important}
+.lbl{margin:0;font-size:16px;font-weight:700}
+.big{font-family:Unbounded,sans-serif;font-weight:800;font-size:min(19vw,78px);line-height:1;margin:8px 0}
+.sub{margin:0;font-size:19px;font-weight:700}
+.note{margin:16px 0 0;font-size:16px;line-height:1.5;opacity:.9}
+.box{margin-top:24px;padding:16px 18px;border-radius:18px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.2);font-size:16px;line-height:1.5}
+.quote{margin-top:24px;padding:18px;border-radius:20px;background:#fff;color:#1d1b2e}
+.quote b{display:block;font-size:13px;color:#c2410c;margin-bottom:6px}
+.quote p{margin:0;font-size:18px;line-height:1.4;font-weight:700}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:22px}
+.tile{padding:14px;border-radius:16px;background:rgba(255,255,255,.12)}
+.tile small{display:block;font-size:13px;opacity:.8}
+.tile b{font-family:Unbounded,sans-serif;font-size:24px;font-weight:800}
+.chart{display:flex;align-items:flex-end;gap:5px;height:90px;margin-top:26px}
+.chart i{flex:1;border-radius:6px 6px 2px 2px;background:rgba(255,255,255,.35);min-height:4px}
+.chart i.hot{background:#ffd166}
+.meter{height:14px;border-radius:7px;background:rgba(255,255,255,.18);margin-top:26px;overflow:hidden}
+.meter i{display:block;height:100%;border-radius:7px;background:#80ffdb;width:0;transition:width 1.2s .4s}
+.lamps{display:flex;gap:14px;justify-content:center;margin-bottom:36px}
+.lamps i{width:10px;height:10px;border-radius:50%;animation:glow 1.6s ease-in-out infinite}
+.ring{position:relative;margin:14px auto 6px;width:min(56vw,220px);height:min(56vw,220px)}
+.ring:before{content:"";position:absolute;inset:0;border-radius:50%;background:conic-gradient(#ffd166,#ef476f,#7b2ff7,#4cc9f0,#06d6a0,#ffd166);animation:spin 6s linear infinite}
+.ring .face{position:absolute;inset:7px;border-radius:50%;background:#14102e;display:flex;align-items:center;justify-content:center;text-align:center;font-size:14px;overflow:hidden}
+.ring img{width:100%;height:100%;object-fit:cover}
+.title{margin:14px 0 0;text-align:center;font-family:Unbounded,sans-serif;font-size:min(10vw,38px);font-weight:800}
+.share{position:relative;pointer-events:auto;margin:22px auto 0;display:block;min-height:48px;padding:0 26px;border:0;border-radius:24px;background:#ffd166;color:#2b1d00;font:800 16px Manrope,sans-serif}
+.tiny{margin:10px 0 0;font-size:12px;opacity:.6}
+.nav{position:absolute;top:0;bottom:0;z-index:5;background:transparent;border:0;padding:0}
+.foot{position:absolute;left:24px;right:24px;bottom:calc(16px + var(--tg-safe-area-inset-bottom,0px));margin:0;text-align:center;font-size:11px;line-height:1.4;opacity:.6;z-index:6}
+.msg{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:32px;text-align:center;font-size:18px;line-height:1.5;z-index:9}
+.spin{width:42px;height:42px;border-radius:50%;border:4px solid rgba(255,255,255,.2);border-top-color:#ffd166;animation:spin 1s linear infinite;margin-bottom:18px}
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="bg"><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div><div class="shade"></div></div>
+  <div id="snow"></div>
+  <div class="msg" id="msg"><div class="spin"></div>Бакси считает твой год...</div>
+</div>
+<script>
+(function () {
+  var tg = window.Telegram && Telegram.WebApp;
+  var app = document.getElementById('app'), msg = document.getElementById('msg');
+  var PAL = [['#1b4dff','#00c2a8','#7b2ff7'],['#00a6a6','#1b4dff','#00e5a0'],['#ff6b35','#c9184a','#ffb703'],
+    ['#7b2ff7','#3a0ca3','#4cc9f0'],['#ff9f1c','#e63946','#ffd166'],['#f72585','#7209b7','#4895ef'],
+    ['#06a77d','#2b59c3','#80ffdb'],['#c99700','#8a2be2','#ff7b00'],['#ff4d8d','#9d4edd','#ff8fab'],
+    ['#4361ee','#f72585','#4cc9f0'],['#2a9d8f','#e76f51','#e9c46a'],['#d00000','#0f5132','#ffba08']];
+  if (tg) { try { tg.ready(); tg.expand(); tg.setHeaderColor && tg.setHeaderColor('#070a1c');
+    tg.setBackgroundColor && tg.setBackgroundColor('#070a1c'); tg.disableVerticalSwipes && tg.disableVerticalSwipes(); } catch (e) {} }
+
+  var snow = document.getElementById('snow');
+  for (var k = 0; k < 36; k++) {
+    var f = document.createElement('div'), s = (k * 37) % 5 + 2;
+    f.className = 'flake';
+    f.style.cssText = 'left:' + ((k * 53) % 100) + '%;width:' + s + 'px;height:' + s + 'px;opacity:' + (0.35 + ((k * 17) % 6) / 10) +
+      ';animation-duration:' + (7 + (k * 13) % 9) + 's;animation-delay:-' + ((k * 29) % 14) + 's';
+    snow.appendChild(f);
+  }
+
+  function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) {
+    return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]; }); }
+  function num(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' '); }
+  function plural(n, a, b, c) { n = Math.abs(n) % 100; var m = n % 10;
+    return (n > 10 && n < 20) ? c : m === 1 ? a : (m > 1 && m < 5) ? b : c; }
+  function fail(text) { msg.style.display = 'flex'; msg.innerHTML = esc(text); }
+
+  var init = tg ? tg.initData : '';
+  if (!init) { fail('Открой итоги через кнопку 🎁 Мои итоги в чате с Бакси'); return; }
+  var param = (tg.initDataUnsafe && tg.initDataUnsafe.start_param) || '';
+  var api = '/api/itogi?c=' + encodeURIComponent(param);
+
+  function load(cb) {
+    fetch(api, {headers: {'X-Init-Data': init}, cache: 'no-store'}).then(function (r) {
+      if (r.status === 403) throw 'auth';
+      if (r.status === 404) throw 'empty';
+      if (!r.ok) throw 'down';
+      return r.json();
+    }).then(cb).catch(function (e) {
+      fail(e === 'auth' ? 'Открой итоги заново через кнопку в чате' :
+        e === 'empty' ? 'В этом чате у тебя пока нет сообщений за этот год. Напиши что-нибудь, и Бакси начнёт считать' :
+        'Итоги сейчас недоступны, попробуй чуть позже');
+    });
+  }
+
+  function slides(d) {
+    var out = [], tracked = '<p class="tiny">Считаем с ' + esc(d.tracked_since) + '</p>';
+    out.push('<div class="lamps"><i style="background:#ffd166"></i><i style="background:#ef476f;animation-delay:.3s"></i>' +
+      '<i style="background:#06d6a0;animation-delay:.6s"></i><i style="background:#4cc9f0;animation-delay:.9s"></i>' +
+      '<i style="background:#ffd166;animation-delay:1.2s"></i><i style="background:#ef476f;animation-delay:.45s"></i></div>' +
+      '<p class="lbl in" style="color:#ffe9a8">С наступающим, ' + esc(d.name) + '</p>' +
+      '<h1 class="in d1" style="margin:10px 0 0;font-family:Unbounded,sans-serif;font-size:min(12vw,46px);line-height:1.05">Твой<br>' + d.year + '<br>в чате</h1>' +
+      '<p class="note in d2">Бакси всё видел и всё посчитал. Листай, тут есть что вспомнить.</p>');
+    out.push('<p class="lbl in" style="color:#b8fff0">Ты написал</p><div class="big in d1" data-n="' + d.msgs + '">0</div>' +
+      '<p class="sub in d1">' + plural(d.msgs, 'сообщение', 'сообщения', 'сообщений') + '</p>' +
+      '<div class="box in d2">Это больше, чем у <b>' + d.pct + '%</b> чата. Ты на <b>' + d.place + ' месте</b> из ' + d.people + '.</div>' +
+      '<p class="note in d3">Самый болтливый день: ' + esc(d.best_day) + ', ' + d.best_day_n + ' ' + plural(d.best_day_n, 'сообщение', 'сообщения', 'сообщений') + '</p>');
+    var max = Math.max.apply(null, d.months.map(function (m) { return m.n; }).concat([1]));
+    var bars = d.months.map(function (m) { return '<i class="' + (m.n === max ? 'hot' : '') + '" style="height:' + Math.max(4, Math.round(m.n / max * 100)) + '%"></i>'; }).join('');
+    out.push('<p class="lbl in" style="color:#ffd6a5">Ты был в чате</p><div class="big in d1" data-n="' + d.days + '">0</div>' +
+      '<p class="sub in d1">' + plural(d.days, 'день', 'дня', 'дней') + ' из ' + d.total_days + '</p>' +
+      (d.months.length > 1 ? '<div class="chart in d2">' + bars + '</div>' : '') +
+      '<div class="grid in d3"><div class="tile"><small>Подряд без пропусков</small><b>' + d.streak + ' ' + plural(d.streak, 'день', 'дня', 'дней') + '</b></div>' +
+      '<div class="tile"><small>Первый раз написал</small><b style="font-size:18px">' + esc(d.first_day) + '</b></div></div>' +
+      '<p class="note in d3">Любимый месяц: ' + esc(d.fav_month) + '. Чаще всего пишешь в ' + esc(d.weekday) + '.</p>');
+    if (d.daypart) {
+      var dp = {'сова': ['Ты сова', 'Чат оживает, когда все спят, а ты пишешь'], 'жаворонок': ['Ты жаворонок', 'Пока все спят, ты уже в чате'],
+        'дневной': ['Ты дневной житель', 'Пишешь, пока остальные делают вид, что работают'], 'вечерний': ['Ты вечерний человек', 'Главные разговоры у тебя после работы']}[d.daypart];
+      out.push('<p class="lbl in" style="color:#cdb4ff">Время в чате</p><h2 class="in d1" style="font-family:Unbounded,sans-serif;font-size:min(10vw,40px);margin:8px 0">' + dp[0] + '</h2>' +
+        '<div class="box in d2">Чаще всего ты пишешь около <b>' + d.peak_hour + ':00</b></div><p class="note in d3">' + dp[1] + '.</p>' + tracked);
+    }
+    if (d.laughs || d.top_msg) {
+      out.push('<p class="lbl in" style="color:#ffe066">Над тобой поржали</p><div class="big in d1" data-n="' + d.laughs + '">0</div>' +
+        '<p class="sub in d1">' + plural(d.laughs, 'раз', 'раза', 'раз') + ' за год</p>' +
+        (d.top_msg ? '<div class="quote in d2"><b>Лучшее сообщение · ' + d.top_msg_n + ' ' + plural(d.top_msg_n, 'реакция', 'реакции', 'реакций') + '</b><p>' + esc(d.top_msg) + '</p></div>' : ''));
+    }
+    var media = [['Стикеров', d.stickers], ['Голосовых', d.voices], ['Фото', d.photos], ['Кружочков', d.videos], ['Гифок', d.gifs]].filter(function (m) { return m[1] > 0; });
+    if (media.length) {
+      out.push('<p class="lbl in" style="color:#9bf6ff">Кроме слов</p><h2 class="in d1" style="font-family:Unbounded,sans-serif;font-size:min(9vw,34px);margin:8px 0">Ты отправил</h2>' +
+        '<div class="grid in d2">' + media.slice(0, 4).map(function (m) { return '<div class="tile"><small>' + m[0] + '</small><b>' + num(m[1]) + '</b></div>'; }).join('') + '</div>' + tracked);
+    }
+    out.push('<p class="lbl in" style="color:#c7f9cc">Чистота речи</p><div class="big in d1">' + d.clean + '%</div>' +
+      '<p class="sub in d1">сообщений без мата</p><div class="meter in d2"><i data-w="' + d.clean + '"></i></div>' +
+      '<p class="note in d3">' + (d.clean >= 95 ? 'Настоящий джентльмен. Бакси снимает шляпу.' : d.clean >= 80 ? 'Почти джентльмен. Остальное Бакси простил под Новый год.' :
+        'Говоришь как думаешь. Бакси уважает, но мама бы не одобрила.') + '</p>');
+    if (d.earned) {
+      out.push('<p class="lbl in" style="color:#ffd166">Монет заработано</p><div class="big in d1" data-n="' + d.earned + '" style="font-size:min(14vw,58px)">0</div>' +
+        '<div class="grid in d2"><div class="tile"><small>Уровень в чате</small><b>' + d.level + '</b></div><div class="tile"><small>Бонус подряд</small><b>' + d.bonus_streak + ' ' + plural(d.bonus_streak, 'день', 'дня', 'дней') + '</b></div></div>' +
+        '<p class="note in d3">' + (d.richer === 0 ? 'Богаче тебя в чате никого нет.' : d.richer < 4 ? 'Богаче тебя в чате только ' + d.richer + ' ' + plural(d.richer, 'человек', 'человека', 'человек') + '.' : 'Есть куда расти в новом году.') + '</p>');
+    }
+    if (d.spouse || d.house || d.animals.length) {
+      var fam = d.spouse ? '<h2 class="in d1" style="margin:10px 0 0;font-family:Unbounded,sans-serif;font-size:min(9vw,34px);line-height:1.15">В браке с ' + esc(d.spouse) + '</h2>' +
+        '<div class="big in d1" data-n="' + d.married_days + '" style="font-size:min(16vw,64px);margin-top:14px">0</div><p class="sub in d1">' + plural(d.married_days, 'день', 'дня', 'дней') + ' вместе</p>' :
+        '<h2 class="in d1" style="margin:10px 0 0;font-family:Unbounded,sans-serif;font-size:min(9vw,34px)">Свободен как ветер</h2>';
+      var extra = [];
+      if (d.kids) extra.push(d.kids + ' ' + plural(d.kids, 'ребёнок', 'ребёнка', 'детей'));
+      if (d.house) extra.push(esc(d.house));
+      if (d.animals.length) extra.push(d.animals.map(esc).join(', '));
+      out.push('<p class="lbl in" style="color:#ffc2d1">Семья и дом</p>' + fam + (extra.length ? '<div class="box in d2">' + extra.join('<br>') + '</div>' : ''));
+    }
+    if (d.friend || d.pairs || d.rep) {
+      out.push('<p class="lbl in" style="color:#cdb4ff">Твои люди</p>' +
+        (d.friend ? '<h2 class="in d1" style="margin:8px 0 0;font-family:Unbounded,sans-serif;font-size:min(9vw,34px);line-height:1.15">Лучший друг: ' + esc(d.friend) + '</h2>' +
+          '<p class="note in d1" style="margin-top:8px">Вы ответили друг другу ' + d.friend_n + ' ' + plural(d.friend_n, 'раз', 'раза', 'раз') + '</p>' : '') +
+        '<div class="grid in d2">' + (d.pairs ? '<div class="tile"><small>Пара дня</small><b>' + d.pairs + ' ' + plural(d.pairs, 'раз', 'раза', 'раз') + '</b></div>' : '') +
+        '<div class="tile"><small>Репутация</small><b>+' + d.rep + '</b></div></div>' +
+        (d.pair_with ? '<p class="note in d3">Чаще всего в паре дня с ' + esc(d.pair_with) + '.</p>' : '') + (d.friend ? tracked : ''));
+    }
+    if (d.baksi || d.wins) {
+      out.push('<p class="lbl in" style="color:#9bf6ff">Ты и Бакси</p>' +
+        '<div class="grid in d1"><div class="tile"><small>Говорил с Бакси</small><b>' + num(d.baksi) + '</b></div><div class="tile"><small>Побед в играх</small><b>' + num(d.wins) + '</b></div></div>' +
+        '<p class="note in d2">' + (d.baksi > 50 ? 'Бакси уже считает тебя своим.' : 'Пиши Бакси почаще, он скучает.') + '</p>' + tracked);
+    }
+    out.push('<p class="lbl in" style="color:#ffe9a8;text-align:center">Твой титул года</p>' +
+      '<div class="ring in d1"><div class="face" id="face"></div></div>' +
+      '<div class="title in d2">' + esc(d.title) + '</div>' +
+      '<p class="note in d2" style="text-align:center">' + esc(d.phrase) + '</p>' +
+      '<button class="share in d3" id="share">Отправить в чат</button>');
+    return out;
+  }
+
+  function face(d) {
+    var el = document.getElementById('face');
+    if (!el) return;
+    if (d.portrait && d.portrait.charAt(0) === '/') el.innerHTML = '<img alt="Портрет года" src="' + esc(d.portrait) + '">';
+    else if (d.portrait === 'wait') el.innerHTML = '<div><div class="spin" style="margin:0 auto 10px"></div>Бакси рисует<br>портрет</div>';
+    else el.innerHTML = '<div style="font-size:64px">🎄</div>';
+  }
+
+  function start(d) {
+    msg.style.display = 'none';
+    var html = slides(d), cur = 0;
+    var bars = document.createElement('div'); bars.className = 'bars';
+    bars.innerHTML = html.map(function () { return '<i></i>'; }).join('');
+    var top = document.createElement('div'); top.className = 'top';
+    top.innerHTML = '<span>Бакси · итоги ' + d.year + '</span><span>' + esc(d.chat) + '</span>';
+    app.appendChild(bars); app.appendChild(top);
+    var els = html.map(function (h) { var s = document.createElement('section'); s.className = 'slide'; s.innerHTML = h; app.appendChild(s); return s; });
+    var foot = document.createElement('p'); foot.className = 'foot';
+    foot.textContent = 'Статистика с ' + d.since + ', с момента как Бакси в чате. Обновляется каждый день до 31 декабря.';
+    app.appendChild(foot);
+    ['prev', 'next'].forEach(function (w) {
+      var b = document.createElement('button'); b.className = 'nav'; b.setAttribute('aria-label', w === 'next' ? 'Дальше' : 'Назад');
+      b.style.cssText = w === 'next' ? 'right:0;width:65%' : 'left:0;width:35%';
+      b.onclick = function () { go(cur + (w === 'next' ? 1 : -1)); };
+      app.appendChild(b);
+    });
+    var blobs = document.querySelectorAll('.blob');
+    function count(el) {
+      var to = +el.getAttribute('data-n'), t0 = performance.now();
+      (function step(t) { var p = Math.min(1, (t - t0) / 1100); el.textContent = num(Math.round(to * (1 - Math.pow(1 - p, 3))));
+        if (p < 1) requestAnimationFrame(step); })(t0);
+    }
+    function go(n) {
+      if (n < 0 || n >= els.length) return;
+      els[cur].classList.remove('on'); cur = n; els[cur].classList.add('on');
+      [].forEach.call(bars.children, function (b, i) { b.classList.toggle('on', i <= cur); });
+      var p = PAL[cur % PAL.length]; blobs[0].style.background = p[0]; blobs[1].style.background = p[1]; blobs[2].style.background = p[2];
+      [].forEach.call(els[cur].querySelectorAll('[data-n]'), count);
+      [].forEach.call(els[cur].querySelectorAll('[data-w]'), function (m) { m.style.width = '0'; setTimeout(function () { m.style.width = m.getAttribute('data-w') + '%'; }, 50); });
+      if (tg && tg.HapticFeedback) try { tg.HapticFeedback.selectionChanged(); } catch (e) {}
+    }
+    go(0); face(d);
+    var tries = 0;
+    (function poll() {
+      if (d.portrait !== 'wait' || tries++ > 15) return;
+      setTimeout(function () { load(function (nd) { d.portrait = nd.portrait; face(d); poll(); }); }, 6000);
+    })();
+    var share = document.getElementById('share');
+    share.onclick = function (e) {
+      e.stopPropagation(); share.disabled = true; share.textContent = 'Отправляю...';
+      fetch('/api/itogi/share?c=' + encodeURIComponent(param), {method: 'POST', headers: {'X-Init-Data': init}}).then(function (r) {
+        share.textContent = r.ok ? 'Отправлено в чат ✅' : r.status === 429 ? 'Уже отправлял, можно раз в час' : 'Не отправилось, попробуй позже';
+        if (!r.ok) setTimeout(function () { share.disabled = false; share.textContent = 'Отправить в чат'; }, 3000);
+      }).catch(function () { share.disabled = false; share.textContent = 'Отправить в чат'; });
+    };
+  }
+
+  load(start);
+})();
+</script>
+</body>
+</html>

@@ -51,6 +51,10 @@ $DOMAIN {
     redir /my    https://t.me/$BOT?start=mychats 302
     redir /store $STORE_URL 302
     redir /news  https://t.me/$CHANNEL 302
+    # 🎁 итоги года: мини-апп берёт цифры у бота (он слушает только 127.0.0.1)
+    handle /api/* {
+        reverse_proxy 127.0.0.1:8095
+    }
     # живые цифры (сколько чатов и участников) бот пишет сам
     handle /stats.json {
         root * /opt/linkhub/data

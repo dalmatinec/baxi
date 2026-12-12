@@ -53,6 +53,8 @@ async def on_rob(message: Message, bot: Bot) -> None:
         res = await rob.attempt(thief.id, target.id)
         who = {"thief": mention(thief.id, name_of(thief)), "victim": mention(target.id, name_of(target))}
         if res["ok"]:
+            from bot.services import itogi
+            await itogi.inc(chat_id, thief.id, "win")
             text = random.choice(WIN).format(**who) + f"\n<b>+{catalog.money(res['amount'])}</b>"
         else:
             text = random.choice(FAIL).format(**who)

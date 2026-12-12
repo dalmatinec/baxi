@@ -6,7 +6,7 @@ import logging
 from aiogram import BaseMiddleware
 from aiogram.types import Message
 
-from bot import ai, db
+from bot import ai, config, db
 from bot.textutil import full_name, is_laugh, is_mat
 
 log = logging.getLogger(__name__)
@@ -111,6 +111,9 @@ class GroupTracker(BaseMiddleware):
                     from bot.services import talk as _talk
                     _talk.mark_human(event.chat.id)
                     await db.add_daily(event.chat.id, user.id, name, is_mat(event.text or event.caption or ""))
+                    if not config.LITE:   # 🎁 итоги года: часы, медиа, кому отвечал
+                        from bot.services import itogi
+                        await itogi.track(event, user.id, reply_user_id, data["bot"].id)
                     from bot.economy import hooks  # опыт и монеты за сообщение (не чаще 2 раз в минуту)
                     await hooks.on_group_message(data["bot"], chat, event, name)
                     # ответили «ахаха» на чужое сообщение: автору плюс в «самого смешного»

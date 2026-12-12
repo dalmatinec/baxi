@@ -292,6 +292,25 @@ CREATE TABLE IF NOT EXISTS support_msgs (
 );
 CREATE INDEX IF NOT EXISTS support_msgs_user ON support_msgs (user_id, id);
 
+CREATE TABLE IF NOT EXISTS itogi_counts (       -- 🎁 итоги года: счётчики, которых нет в daily_stats (часы, медиа, игры)
+    chat_id     INTEGER NOT NULL,
+    user_id     INTEGER NOT NULL,
+    key         TEXT    NOT NULL,             -- h0..h23, sticker, voice, photo, video, baksi, win
+    n           INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (chat_id, user_id, key)
+);
+
+CREATE TABLE IF NOT EXISTS itogi_cards (        -- 🎁 титул и ИИ-портрет: создаются один раз на человека в чате
+    chat_id     INTEGER NOT NULL,
+    user_id     INTEGER NOT NULL,
+    title       TEXT    NOT NULL DEFAULT '',
+    phrase      TEXT    NOT NULL DEFAULT '',
+    scene       TEXT    NOT NULL DEFAULT '',  -- описание сцены для портрета
+    portrait    TEXT    NOT NULL DEFAULT '',  -- имя файла в data/itogi, '-' если не вышло
+    created     REAL    NOT NULL DEFAULT 0,
+    PRIMARY KEY (chat_id, user_id)
+);
+
 CREATE TABLE IF NOT EXISTS petition_signs (     -- ✍️ подписи петиции: один человек один раз на петицию
     petition_id INTEGER NOT NULL,
     user_id     INTEGER NOT NULL,
@@ -1145,6 +1164,41 @@ async def add_daily(chat_id: int, user_id: int, name: str, mat: bool) -> None:
         "ON CONFLICT(chat_id, day, user_id) DO UPDATE SET name = excluded.name, msgs = msgs + 1, "
         "mat = mat + excluded.mat", (chat_id, today(), user_id, name, int(mat)))
     await conn().commit()
+
+
+async def itogi_inc(chat_id: int, user_id: int, *keys: str) -> None:
+    """🎁 Итоги года: +1 к счётчикам человека в чате."""
+    await conn().executemany(
+        "INSERT INTO itogi_counts (chat_id, user_id, key, n) VALUES (?, ?, ?, 1) "
+        "ON CONFLICT(chat_id, user_id, key) DO UPDATE SET n = n + 1", [(chat_id, user_id, k) for k in keys])
+    await conn().commit()
+
+
+async def itogi_counts(chat_id: int, user_id: int) -> dict:
+    async with conn().execute("SELECT key, n FROM itogi_counts WHERE chat_id = ? AND user_id = ?",
+                              (chat_id, user_id)) as cur:
+        return {r[0]: r[1] for r in await cur.fetchall()}
+
+
+async def itogi_card(chat_id: int, user_id: int) -> aiosqlite.Row | None:
+    async with conn().execute("SELECT * FROM itogi_cards WHERE chat_id = ? AND user_id = ?", (chat_id, user_id)) as cur:
+        return await cur.fetchone()
+
+
+async def itogi_save_card(chat_id: int, user_id: int, **fields) -> None:
+    await conn().execute("INSERT OR IGNORE INTO itogi_cards (chat_id, user_id, created) VALUES (?, ?, ?)",
+                         (chat_id, user_id, time.time()))
+    if fields:
+        sets = ", ".join(f"{k} = ?" for k in fields)
+        await conn().execute(f"UPDATE itogi_cards SET {sets} WHERE chat_id = ? AND user_id = ?",
+                             (*fields.values(), chat_id, user_id))
+    await conn().commit()
+
+
+async def fetch_all(sql: str, args: tuple = ()) -> list:
+    """Для отчётов (итоги года): произвольный SELECT."""
+    async with conn().execute(sql, args) as cur:
+        return list(await cur.fetchall())
 
 
 async def add_laugh(chat_id: int, user_id: int, name: str) -> None:

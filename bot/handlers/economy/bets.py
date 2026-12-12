@@ -97,6 +97,9 @@ async def on_bet(message: Message, bot: Bot, bet: tuple[str, str], chat_row) -> 
 async def _result(bot: Bot, chat_id: int, user_id: int, name: str, game: str, amount: int, value: int,
                   reply_to: Message) -> None:
     win, what, mult = await bets.settle(user_id, amount, game, value)
+    if mult > 1:
+        from bot.services import itogi
+        await itogi.inc(chat_id, user_id, "win")
     who = mention(user_id, name)
     if mult >= 25:
         text = f"🎉 {esc(what)}! {who} забирает <b>{catalog.money(win)}</b>"

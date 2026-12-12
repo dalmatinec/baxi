@@ -175,6 +175,8 @@ async def on_dice(message: Message, bot: Bot) -> None:
     else:
         va, vb = d.rolls[d.a], d.rolls[d.b]
         win_id, win_name = (d.a, d.a_name) if va > vb else (d.b, d.b_name)
+        from bot.services import itogi
+        await itogi.inc(chat_id, win_id, "win")
         text = await texts.render("eco_dice_win", победитель=mention(win_id, win_name), банк=catalog.num(d.bet * 2),
                                   первый=a, очки1=va, второй=b, очки2=vb)
     await say(bot, chat_id, text, reply_to=message)

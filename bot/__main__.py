@@ -75,6 +75,9 @@ async def main() -> None:
     orders = asyncio.create_task(adorders.run_scheduler(bot))
     from bot.services import petition
     petitions = asyncio.create_task(petition.run_scheduler(bot))
+    from bot.services import itogi_card, itogi_web
+    itogi_runner = await itogi_web.run(bot)   # 🎁 итоги года: вход для мини-аппа на 127.0.0.1
+    year_card = asyncio.create_task(itogi_card.run_scheduler(bot))
     try:
         await bot.delete_webhook(drop_pending_updates=True)
         await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types())
@@ -83,6 +86,9 @@ async def main() -> None:
         planner.cancel()
         orders.cancel()
         petitions.cancel()
+        year_card.cancel()
+        if itogi_runner:
+            await itogi_runner.cleanup()
         await ai.close()
         await db.close()
         await bot.session.close()
