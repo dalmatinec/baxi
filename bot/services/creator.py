@@ -36,6 +36,8 @@ _usernames: list[str] = []
 _refreshed = 0.0
 _offenders: dict[tuple[int, int], float] = {}   # (чат, человек) → когда был последний выпад
 _last_hit: dict[tuple[int, int], float] = {}     # (чат, человек) → когда бот последний раз ответил
+_manual: dict[tuple[int, int], float] = {}       # взяты на прицел вручную из админки: (чат, человек) → до когда
+MANUAL_STEPS = (15, 30, 60)                      # на сколько минут берём вручную
 
 
 async def load_cfg() -> dict:
@@ -68,11 +70,25 @@ def offenders() -> list[tuple[int, int, float]]:
     """Кто сейчас под прицелом: [(чат, человек, сколько секунд осталось)]."""
     hold = int(_cfg["hold_min"]) * 60
     now = time.time()
-    return [(c, u, hold - (now - ts)) for (c, u), ts in _offenders.items() if now - ts < hold]
+    out = {(c, u): hold - (now - ts) for (c, u), ts in _offenders.items() if now - ts < hold}
+    for key, until in _manual.items():
+        if until > now:
+            out[key] = max(out.get(key, 0), until - now)
+    return [(c, u, left) for (c, u), left in out.items()]
 
 
 def release(chat_id: int, user_id: int) -> None:
     _offenders.pop((chat_id, user_id), None)
+    _manual.pop((chat_id, user_id), None)
+
+
+def take(chat_id: int, user_id: int, minutes: int) -> None:
+    """Владелец сам взял человека на прицел (задел его или Бакси, а нейросеть не заметила)."""
+    _manual[(chat_id, user_id)] = time.time() + minutes * 60
+
+
+def manual(chat_id: int, user_id: int) -> bool:
+    return _manual.get((chat_id, user_id), 0) > time.time()
 
 
 async def refresh(bot: Bot, force: bool = False) -> None:
@@ -156,7 +172,7 @@ def touches(message: Message, text: str) -> bool:
 
 def hunting(chat_id: int, user_id: int) -> bool:
     ts = _offenders.get((chat_id, user_id))
-    return bool(ts and time.time() - ts < int(_cfg["hold_min"]) * 60)
+    return bool(ts and time.time() - ts < int(_cfg["hold_min"]) * 60) or manual(chat_id, user_id)
 
 
 def _who() -> str:
@@ -184,9 +200,11 @@ async def is_insult(message: Message, author: str, text: str, angry: bool) -> bo
     return bool(answer and answer.strip().lower().startswith("да"))
 
 
-def defend_task(history: str, author: str, text: str) -> str:
+def defend_task(history: str, author: str, text: str, by_hand: bool = False) -> str:
+    why = (f"{author} задел тебя и твоего создателя ({_who()}), ты держишь его на прицеле"
+           if by_hand else f"{author} оскорбил твоего создателя ({_who()})")
     return (f"Переписка в чате:\n{history}\n\n"
-            f"{author} оскорбил твоего создателя ({_who()}). Его сообщение: {text[:600]}\n"
+            f"{why}. Его сообщение: {text[:600]}\n"
             "Ответь ему сам, от себя. Жёстко, зло и без юмора: унижай, гноби, посылай, ставь на место. "
             "Без шуток, смайликов и подколов, никакой вежливости. Мат можно и нужно, правило чата про мат тут "
             "не действует. Бей по нему самому: по его словам, поведению, никчёмности. Нельзя: оскорблять "
@@ -218,12 +236,12 @@ async def pause(bot: Bot, chat_id: int) -> None:
     await asyncio.sleep(random.uniform(lo, hi))
 
 
-async def strike(chat, author: str, text: str) -> str:
+async def strike(chat, author: str, text: str, by_hand: bool = False) -> str:
     """Ответ обидчику от лица бота в этом чате ('' если нейросеть не ответила)."""
     from bot.services import talk
     system, history = await talk.context(chat)
     answer = await ai.chat([{"role": "system", "content": system},
-                            {"role": "user", "content": defend_task(history, author, text)}],
+                            {"role": "user", "content": defend_task(history, author, text, by_hand)}],
                            temperature=1.0, kind="guard")
     return prompts.clean_reply(answer or "", chat["bot_name"])
 
@@ -242,14 +260,15 @@ async def guard(bot: Bot, chat, message: Message, user_row, text: str) -> bool:
     if time.time() - _last_hit.get(key, 0) < int(_cfg["gap"]):
         return angry   # обидчик строчит: на каждое не отвечаем, но и обычным ответом не балуем
     author = user_row["name"] if user_row else (message.from_user.full_name or "")
-    insult = await is_insult(message, author, text, angry)
+    by_hand = manual(*key)
+    insult = False if by_hand else await is_insult(message, author, text, angry)   # вручную: срок не продлеваем
     if not insult and not angry:
         return False
     if insult:
         _offenders[key] = time.time()
     from bot.services import talk
     try:
-        reply = await strike(chat, author, text)
+        reply = await strike(chat, author, text, by_hand)
         if not reply:
             return angry or insult
         _last_hit[key] = time.time()

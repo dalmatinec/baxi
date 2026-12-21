@@ -19,6 +19,7 @@ BACK = ("⬅️ Моя защита", "cg:menu")
 class GuardEdit(StatesGroup):
     name = State()
     test = State()
+    target = State()
 
 
 def _left(seconds: float) -> str:
@@ -57,7 +58,8 @@ async def _menu(target) -> None:
          (f"{'✅' if c['praise'] else '❌'} Похвала", "cg:t:praise")],
         [("✏️ Имя", "cg:name"), ("🔄 Обновить юзеры", "cg:users")],
         hold[:2], hold[2:], gap[:2], gap[2:], delay[:2], delay[2:],
-        [(f"🎯 Под прицелом · {len(hunted)}", "cg:list"), ("🧪 Проверить фразу", "cg:test")],
+        [("➕ Взять на прицел", "cg:add"), (f"🎯 Под прицелом · {len(hunted)}", "cg:list")],
+        [("🧪 Проверить фразу", "cg:test")],
         [BACK_MENU],
     ]
     await show(target, text, kb(rows))
@@ -180,3 +182,84 @@ async def on_test(message: Message, state: FSMContext) -> None:
                          reply_markup=kb([[("🧪 Ещё фразу", "cg:test"), BACK]]))
     await state.clear()
 
+
+
+# ---------- ➕ взять на прицел вручную: задел тебя или Бакси, а нейросеть не заметила ----------
+
+@router.callback_query(F.data == "cg:add")
+async def cb_add(cb: CallbackQuery, state: FSMContext) -> None:
+    await state.clear()
+    await cb.answer()
+    chats = [c for c in await db.list_chats() if c["approved"] and c["active"]]
+    if not chats:
+        return await show(cb, "Чатов пока нет", kb([[BACK, BACK_MENU]]))
+    btns = [(short(c["title"] or str(c["chat_id"]), 18), f"cg:ac:{c['chat_id']}") for c in chats[:40]]
+    rows = [btns[i:i + 2] for i in range(0, len(btns), 2)]
+    await show(cb, "➕ <b>Взять на прицел</b>\n\nДля того, кто задел тебя или Бакси, а бот не заметил. "
+                   "Выбери чат.", kb(rows + [[BACK, BACK_MENU]]))
+
+
+@router.callback_query(F.data.startswith("cg:ac:"))
+async def cb_add_chat(cb: CallbackQuery, state: FSMContext) -> None:
+    chat_id = int(cb.data.split(":")[2])
+    await state.set_state(GuardEdit.target)
+    await state.update_data(chat_id=chat_id)
+    await cb.answer()
+    chat = await db.get_chat(chat_id)
+    await show(cb, f"➕ Чат: <b>{esc((chat['title'] if chat else '') or str(chat_id))}</b>\n\n"
+                   "Пришли @юзер человека, его ID или перешли сюда его сообщение.",
+               kb([[("Отмена", "cg:add")]]))
+
+
+async def _find(chat_id: int, message: Message) -> tuple[int, str] | None:
+    """Кого взять: пересланное сообщение, @юзер (ищем среди тех, кого бот видел в этом чате) или ID."""
+    origin = getattr(message, "forward_origin", None)
+    sender = getattr(origin, "sender_user", None) if origin else None
+    if sender:
+        return sender.id, sender.full_name
+    text = (message.text or "").strip()
+    if text.lstrip("-").isdigit():
+        user = await db.get_user(chat_id, int(text))
+        return int(text), (user["name"] if user else text)
+    if text.startswith("@") and len(text) > 1:
+        rows = await db.fetch_all("SELECT user_id, name FROM users WHERE chat_id = ? AND lower(username) = ?",
+                                  (chat_id, text[1:].lower()))
+        if rows:
+            return rows[0]["user_id"], rows[0]["name"] or text
+    return None
+
+
+@router.message(GuardEdit.target)
+async def on_target(message: Message, state: FSMContext) -> None:
+    chat_id = (await state.get_data()).get("chat_id")
+    if not chat_id:
+        await state.clear()
+        return await message.answer("Начни заново: ➕ Взять на прицел", reply_markup=kb([[BACK]]))
+    found = await _find(chat_id, message)
+    if not found:
+        return await message.answer("Не нашёл такого человека в этом чате. Пришли @юзер, ID или перешли его "
+                                    "сообщение (если у него не скрыта пересылка).",
+                                    reply_markup=kb([[("Отмена", "cg:add")]]))
+    user_id, who = found
+    await state.clear()
+    rows = [[(f"🎯 {m} мин", f"cg:at:{chat_id}:{user_id}:{m}") for m in creator.MANUAL_STEPS[:2]],
+            [(f"🎯 {creator.MANUAL_STEPS[2]} мин", f"cg:at:{chat_id}:{user_id}:{creator.MANUAL_STEPS[2]}"),
+             ("Отмена", "cg:menu")]]
+    await message.answer(f"🎯 <b>{esc(who)}</b>\n\nНа сколько взять на прицел?", parse_mode="HTML",
+                         reply_markup=kb(rows))
+
+
+@router.callback_query(F.data.startswith("cg:at:"))
+async def cb_add_time(cb: CallbackQuery) -> None:
+    _, _, chat_id, user_id, minutes = cb.data.split(":")
+    chat_id, user_id, minutes = int(chat_id), int(user_id), int(minutes)
+    if minutes not in creator.MANUAL_STEPS:
+        return await cb.answer()
+    creator.take(chat_id, user_id, minutes)
+    user = await db.get_user(chat_id, user_id)
+    chat = await db.get_chat(chat_id)
+    await cb.answer("Взял на прицел")
+    await show(cb, f"🎯 <b>{esc(user['name'] if user else str(user_id))}</b> под прицелом в чате "
+                   f"<b>{esc((chat['title'] if chat else '') or str(chat_id))}</b> на {minutes} мин.\n\n"
+                   "Бакси жёстко отвечает на каждое его сообщение (с паузой из настроек). Отпустить раньше: "
+                   "🎯 Под прицелом.", kb([[("🎯 Под прицелом", "cg:list"), BACK], [BACK_MENU]]))
