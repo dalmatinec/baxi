@@ -201,7 +201,8 @@ async def is_insult(message: Message, author: str, text: str, angry: bool) -> bo
 
 
 def defend_task(history: str, author: str, text: str, by_hand: bool = False) -> str:
-    why = (f"{author} задел тебя и твоего создателя ({_who()}), ты держишь его на прицеле"
+    why = (f"{author} тебя достал, ты держишь его на прицеле. Это твоя личная разборка: создателя, владельца "
+           "и других людей не упоминай, бей только по нему"
            if by_hand else f"{author} оскорбил твоего создателя ({_who()})")
     return (f"Переписка в чате:\n{history}\n\n"
             f"{why}. Его сообщение: {text[:600]}\n"
