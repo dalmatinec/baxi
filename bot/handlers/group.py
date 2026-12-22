@@ -70,6 +70,8 @@ async def on_message(message: Message, bot: Bot, chat_row=None, user_row=None, f
     # защита создателя: оскорбили его, бот отвечает жёстко всегда, даже в тихие часы и в «помолчи»
     if config.CREATOR_IDS and not maint.is_on():
         from bot.services import creator
+        if await creator.command(bot, chat_row, message, text):   # «фас» и «фу» от создателя ответом
+            return
         if await creator.guard(bot, chat_row, message, user_row, text):
             return
 

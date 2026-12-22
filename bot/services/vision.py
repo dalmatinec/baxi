@@ -33,6 +33,11 @@ MAX_PHOTOS = 3              # из пачки по просьбе смотрим
 _albums: dict[str, list[str]] = {}             # media_group_id → file_id фото
 _album_seen: dict[str, float] = {}
 _recent: dict[tuple[int, int], list[float]] = {}   # (чат, человек) → когда присылал фото
+USER_GAP = 3 * 3600         # сам комментирует фото одного человека не чаще раза в 3 часа (рассылки по одному фото)
+_auto_last: dict[tuple[int, int], float] = {}      # (чат, человек) → когда сам комментировал его фото
+OPENINGS = ("начни с вопроса автору фото", "начни с короткой живой эмоции", "начни с подкола автора",
+            "начни сразу со своего вывода", "начни со сравнения с кем-то или чем-то из жизни чата",
+            "начни с шутки про ситуацию на фото", "начни с того, что бы ты сам сделал на этом месте")
 
 
 def best_size(sizes: list[PhotoSize]) -> PhotoSize:
@@ -96,9 +101,15 @@ async def auto_ok(chat, message: Message) -> bool:
     n = chat["vision_chance"] if "vision_chance" in chat.keys() else 5
     if not n or not message.photo or in_batch(message) or is_screenshot(message.photo):
         return False
+    key = (chat["chat_id"], message.from_user.id if message.from_user else 0)
+    if time.time() - _auto_last.get(key, 0) < USER_GAP:
+        return False   # этого человека недавно уже комментировал: рассылку по одному фото не разбираем
     if random.random() >= 1 / n:
         return False
-    return await enabled_for(chat) and await orr.left_today("vision", chat["chat_id"]) > 0 and await orr.under_cap()
+    ok = await enabled_for(chat) and await orr.left_today("vision", chat["chat_id"]) > 0 and await orr.under_cap()
+    if ok:
+        _auto_last[key] = time.time()
+    return ok
 
 
 SYSTEM = ("Ты глаза участника телеграм-чата. Опиши изображение для того, кто его не видит, коротко и по делу, "
@@ -158,4 +169,5 @@ def block(desc: str, count: int = 1) -> str:
     what = "фото" if count == 1 else f"{count} фото"
     return (f"\nЧто на {what} (ты это видишь): {desc}\n"
             "Отвечай, глядя на это: по делу и своим характером, как будто сам посмотрел. Не пересказывай "
-            "описание целиком и не говори, что тебе его прислали.")
+            "описание целиком и не говори, что тебе его прислали. Не начинай с названия того, что на фото, "
+            f"и без заходов вроде выглядит так, как будто: {random.choice(OPENINGS)}.")

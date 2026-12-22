@@ -87,6 +87,52 @@ def take(chat_id: int, user_id: int, minutes: int) -> None:
     _manual[(chat_id, user_id)] = time.time() + minutes * 60
 
 
+FAS = re.compile(r"^\s*(фас|fas)\s*[!.]*\s*$", re.I)
+FAS_OFF = re.compile(r"^\s*(фу|отбой|стоп)\s*[!.]*\s*$", re.I)
+FAS_MIN = 5
+
+
+async def command(bot: Bot, chat, message: Message, text: str) -> bool:
+    """Владелец ответом на сообщение: «фас» берёт автора на прицел на 5 минут и сразу отвечает ему,
+    «фу» или «отбой» отпускает. Только создатель бота (по ID). True: команда обработана."""
+    if not message.from_user or message.from_user.id not in config.CREATOR_IDS:
+        return False
+    rt = message.reply_to_message
+    if not rt or not rt.from_user or rt.from_user.is_bot or rt.from_user.id in config.CREATOR_IDS:
+        return False
+    if FAS_OFF.match(text or ""):
+        if not hunting(message.chat.id, rt.from_user.id):
+            return False
+        release(message.chat.id, rt.from_user.id)
+        try:
+            await message.delete()
+        except Exception:
+            pass
+        return True
+    if not FAS.match(text or ""):
+        return False
+    take(message.chat.id, rt.from_user.id, FAS_MIN)
+    try:
+        await message.delete()   # команду в чате не светим
+    except Exception:
+        pass
+    user = await db.get_user(message.chat.id, rt.from_user.id)
+    author = (user["name"] if user else "") or rt.from_user.full_name or ""
+    try:
+        reply = await strike(chat, author, rt.text or rt.caption or "", by_hand=True)
+        if reply:
+            _last_hit[(message.chat.id, rt.from_user.id)] = time.time()
+            await pause(bot, message.chat.id)
+            from bot.services import talk
+            from bot.services.out import say
+            from bot.textutil import esc
+            sent = await say(bot, message.chat.id, esc(reply), reply_to=rt)
+            await talk.remember_self(bot, chat, sent, reply, author)
+    except Exception:
+        log.exception("Фас в чате %s", message.chat.id)
+    return True
+
+
 def manual(chat_id: int, user_id: int) -> bool:
     return _manual.get((chat_id, user_id), 0) > time.time()
 
