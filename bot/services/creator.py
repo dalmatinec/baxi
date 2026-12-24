@@ -47,7 +47,24 @@ async def load_cfg() -> dict:
     except ValueError:
         saved = {}
     _cfg = {**DEFAULTS, **{k: v for k, v in saved.items() if k in DEFAULTS}}
+    try:   # ручной прицел переживает перезапуск бота (обновление)
+        for k, until in json.loads(await db.kv_get("guard_manual") or "{}").items():
+            c, u = k.split(":")
+            if until > time.time():
+                _manual[(int(c), int(u))] = until
+    except ValueError:
+        pass
     return dict(_cfg)
+
+
+def _save_manual() -> None:
+    import asyncio
+    now = time.time()
+    data = {f"{c}:{u}": t for (c, u), t in _manual.items() if t > now}
+    try:
+        asyncio.get_running_loop().create_task(db.kv_set("guard_manual", json.dumps(data)))
+    except RuntimeError:
+        pass
 
 
 async def set_cfg(**changes) -> dict:
@@ -79,12 +96,14 @@ def offenders() -> list[tuple[int, int, float]]:
 
 def release(chat_id: int, user_id: int) -> None:
     _offenders.pop((chat_id, user_id), None)
-    _manual.pop((chat_id, user_id), None)
+    if _manual.pop((chat_id, user_id), None):
+        _save_manual()
 
 
 def take(chat_id: int, user_id: int, minutes: int) -> None:
     """Владелец сам взял человека на прицел (задел его или Бакси, а нейросеть не заметила)."""
     _manual[(chat_id, user_id)] = time.time() + minutes * 60
+    _save_manual()
 
 
 FAS = re.compile(r"^\s*(фас|fas)\s*[!.]*\s*$", re.I)
