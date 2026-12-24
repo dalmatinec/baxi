@@ -214,13 +214,27 @@ async def cb_now(cb: CallbackQuery, bot: Bot) -> None:
 @router.callback_query(F.data.startswith("ad:del:"))
 async def cb_delete(cb: CallbackQuery) -> None:
     ad_id = cb.data.split(":")[2]
-    await show(cb, "❌ Удалить этот пост насовсем?",
-               kb([[("Да, удалить", f"ad:del!:{ad_id}"), ("Отмена", f"ad:o:{ad_id}")]]))
+    await show(cb, "❌ Удалить этот пост насовсем?\n\nМожно заодно убрать его из чатов: Telegram даёт удалить только "
+                   "сообщения младше 48 часов.",
+               kb([[("🧹 Удалить и из чатов", f"ad:del!:{ad_id}:all")],
+                   [("Только из списка", f"ad:del!:{ad_id}:list"), ("Отмена", f"ad:o:{ad_id}")]]))
 
 
 @router.callback_query(F.data.startswith("ad:del!:"))
-async def cb_delete_ok(cb: CallbackQuery, state: FSMContext) -> None:
-    await db.delete_ad(int(cb.data.split(":")[2]))
+async def cb_delete_ok(cb: CallbackQuery, state: FSMContext, bot: Bot) -> None:
+    parts = cb.data.split(":")
+    ad_id = int(parts[2])
+    removed = 0
+    if len(parts) > 3 and parts[3] == "all":
+        for s in await db.fetch_all("SELECT chat_id, message_id FROM ad_sends WHERE ad_id = ?", (ad_id,)):
+            if s["message_id"]:
+                try:
+                    await bot.delete_message(s["chat_id"], s["message_id"])
+                    removed += 1
+                except Exception:
+                    pass
+    await db.delete_ad(ad_id)
+    await cb.answer("Удалил" + (f", убрал из {removed} чатов" if removed else ""), show_alert=bool(removed))
     await cb_list(cb, state)
 
 

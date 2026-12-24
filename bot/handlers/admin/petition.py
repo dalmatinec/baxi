@@ -50,7 +50,8 @@ async def _screen(target) -> None:
             "паузе, после окончания включаются обратно.")
     chats_btn = (f"🗂 Чаты: {chats_lbl}", "pet:chats:0")
     run_rows = ([[chats_btn, ("📤 Отправить сейчас", "pet:now")], [("⏹ Остановить", "pet:stop", "danger")]]
-                if cfg["running"] else [[chats_btn, ("▶️ Запустить", "pet:start", "success")]])
+                if cfg["running"] else [[chats_btn, ("▶️ Запустить", "pet:start", "success")],
+                                        [("🗑 Удалить петицию", "pet:del", "danger")]])
     await show(target, text, kb([
         [("✏️ Пост", "pet:post"), ("👁 Предпросмотр", "pet:view")],
         [(f"🎯 Цель: {cfg['goal']}", "pet:goal"), (f"⏱ Каждые {cfg['every_h']} ч", "pet:every")],
@@ -218,3 +219,28 @@ async def cb_now(cb: CallbackQuery, bot: Bot) -> None:
     await cb.answer("Отправляю")
     sent, total = await petition.send_all(bot)
     await cb.message.answer(f"📤 Петиция ушла в {sent} из {total} чатов.")
+
+
+@router.callback_query(F.data == "pet:del")
+async def cb_del(cb: CallbackQuery) -> None:
+    await cb.answer()
+    await show(cb, "🗑 Удалить петицию?\n\nПост очистится, копии петиции уберутся из чатов (если им меньше 48 часов, "
+                   "старше Telegram удалить не даёт). Подписи и итоги прошлой петиции останутся в базе.",
+               kb([[("Да, удалить", "pet:del!", "danger"), ("Отмена", "pet:menu")]]))
+
+
+@router.callback_query(F.data == "pet:del!")
+async def cb_del_ok(cb: CallbackQuery, bot: Bot) -> None:
+    cfg = await petition.settings()
+    if cfg["running"]:
+        await petition.stop(bot, "удалена")
+    removed = 0
+    for c in await db.petition_copies(cfg["id"]):
+        try:
+            await bot.delete_message(c["chat_id"], c["message_id"])
+            removed += 1
+        except Exception:
+            pass
+    await petition.save(post=None)
+    await cb.answer(f"Удалил, убрал из {removed} чатов", show_alert=True)
+    await _screen(cb)
