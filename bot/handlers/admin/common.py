@@ -183,11 +183,25 @@ async def money_text() -> str:
     return "\n".join(lines)
 
 
+async def petition_exists() -> bool:
+    from bot.services import petition
+    cfg = await petition.settings()
+    return bool(cfg["post"] or cfg["running"])
+
+
+async def section(key: str) -> tuple[str, list]:
+    """Текст и кнопки раздела. Пустая петиция в Рекламе не показывается (новую делают из Автопостов)."""
+    text, rows = SECTIONS.get(key, SECTIONS["ads"])
+    if key == "ads" and not await petition_exists():
+        rows = [r for r in ([b for b in row if b[1] != "pet:menu"] for row in rows) if r]
+    return text, rows
+
+
 @router.callback_query(lambda c: c.data and c.data.startswith("sec:"))
 async def cb_section(cb: CallbackQuery, state: FSMContext) -> None:
     await state.clear()
     key = cb.data[4:]
-    text, rows = SECTIONS.get(key, SECTIONS["ads"])
+    text, rows = await section(key)
     if key == "look":
         came_from(cb.from_user.id, ("⬅️ Оформление", "sec:look"), "ph")
     if key == "money":

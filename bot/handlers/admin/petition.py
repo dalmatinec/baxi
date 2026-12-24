@@ -236,6 +236,6 @@ async def cb_del_ok(cb: CallbackQuery, state: FSMContext, bot: Bot) -> None:
     removed = await petition.wipe(bot)
     await cb.answer("Петиция удалена" + (f", убрал из {removed} чатов" if removed else ""), show_alert=True)
     await state.clear()
-    from bot.handlers.admin.common import SECTIONS
-    text, rows = SECTIONS["ads"]
+    from bot.handlers.admin.common import section
+    text, rows = await section("ads")
     await show(cb, text, kb(rows + [[BACK_MENU]]))
