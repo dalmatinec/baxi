@@ -342,7 +342,7 @@ async def guard(bot: Bot, chat, message: Message, user_row, text: str) -> bool:
         if not reply:
             return angry or insult
         _last_hit[key] = time.time()
-        log.info("Чат %s: защищаю создателя от %s", message.chat.id, user_id)
+        log.info("Чат %s: %s %s", message.chat.id, "прицел, отвечаю" if by_hand else "защищаю создателя от", user_id)
         await pause(bot, message.chat.id)   # своя пауза защиты, общая пауза ответов тут не добавляется
         from bot.services.out import say
         from bot.textutil import esc
