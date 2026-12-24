@@ -48,7 +48,6 @@ async def _menu(cb: CallbackQuery) -> None:
 @router.callback_query(F.data == "th:menu")
 async def cb_menu(cb: CallbackQuery, state: FSMContext) -> None:
     await state.clear()
-    await db.kv_set("thanks_hidden", "0")   # открыли из Автопостов: снова видна в Рекламе
     await cb.answer()
     await _menu(cb)
 
@@ -79,7 +78,7 @@ async def cb_text_default(cb: CallbackQuery) -> None:
 
 @router.callback_query(F.data == "th:del")
 async def cb_del(cb: CallbackQuery, state: FSMContext) -> None:
-    """Убрать Раздачу из Рекламы. Вернуть: 🗓 Автопосты → 🎉 Раздача."""
+    """Убрать Раздачу из бота совсем."""
     await db.kv_set("thanks_hidden", "1")
     await db.kv_set("thanks_text", "")
     await cb.answer("Раздача удалена", show_alert=True)
