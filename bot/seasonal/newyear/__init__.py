@@ -6,8 +6,8 @@ from bot import config
 
 ROUTERS, ADMIN_ROUTERS, SETTINGS_BUTTONS, TASKS, WEB = [], [], [], [], []
 if not config.LITE:
-    from bot.seasonal.newyear import admin, bag, handlers, tree
-    ROUTERS = [handlers.router]
+    from bot.seasonal.newyear import admin, bag, handlers, promo, tree
+    ROUTERS = [promo.router, handlers.router]
     ADMIN_ROUTERS = [admin.router]
     SETTINGS_BUTTONS = [("🎄 Новый год", "ny:menu")]
     TASKS = [tree.run_scheduler, bag.run_scheduler]

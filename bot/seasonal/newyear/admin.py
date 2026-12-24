@@ -13,7 +13,7 @@ from aiogram.types import BufferedInputFile, CallbackQuery, Message
 
 from bot import db
 from bot.handlers.admin.common import BACK_MENU, kb, show
-from bot.seasonal.newyear import art, bag, tree
+from bot.seasonal.newyear import art, bag, promo, tree
 from bot.textutil import esc
 
 router = Router(name="admin-newyear")
@@ -24,6 +24,7 @@ class NyEdit(StatesGroup):
     name = State()
     pic = State()
     coins = State()
+    promo = State()
     title = State()
     text = State()
     sponsor = State()
@@ -64,7 +65,7 @@ async def _menu(target) -> None:
         [(f"🎯 Лимит: {cfg['limit']}", "ny:limit"), (f"🎁 Бонус: {cfg['bonus']}", "ny:bonus")],
         [(f"🕚 Зажечь: {hour}", "ny:hour"), (f"💵 Цены ×{cfg['mult']:g}", "ny:mult")],
         [("🤝 Спонсоры", "ny:sp"), ("👁 Предпросмотр", "ny:view")],
-        [("🎁 Мешки", "ny:bag")],
+        [("🎁 Мешки", "ny:bag"), ("🎟 Промокоды", "ny:pr")],
         [("⬅️ Настройки", "cfg:menu"), BACK_MENU],
     ]))
 
@@ -423,3 +424,47 @@ async def cb_g_where(cb: CallbackQuery, state: FSMContext, bot: Bot) -> None:
 def short_title(c) -> str:
     t = c["title"] or str(c["chat_id"])
     return t if len(t) <= 18 else t[:17] + "…"
+
+
+# ---------- 🎟 промокоды ----------
+
+async def _promos(target) -> None:
+    rows = await promo.codes()
+    lines = [f"• <code>{esc(r['code'])}</code>: {r['days']} дн., применён {r['used']} из {r['max_uses']}" for r in rows]
+    text = ("🎟 <b>Промокоды</b>\n\nАдмин чата пишет в чате: промокод КОД. Чат получает полного Бакси на N дней "
+            "(если аренда уже идёт, она продлится). Один код на один чат.\n\n" + ("\n".join(lines) or "Кодов пока нет"))
+    rows_kb = [[(f"🗑 {r['code']}", f"ny:prd:{r['code']}")] for r in rows[:10]]
+    await show(target, text, kb(rows_kb + [[("➕ Новый код", "ny:pra", "success"), BACK]]))
+
+
+@router.callback_query(F.data == "ny:pr")
+async def cb_promo(cb: CallbackQuery, state: FSMContext) -> None:
+    await state.clear()
+    await cb.answer()
+    await _promos(cb)
+
+
+@router.callback_query(F.data.startswith("ny:prd:"))
+async def cb_promo_del(cb: CallbackQuery) -> None:
+    await promo.delete(cb.data.split(":", 2)[2])
+    await cb.answer("Удалил")
+    await _promos(cb)
+
+
+@router.callback_query(F.data == "ny:pra")
+async def cb_promo_add(cb: CallbackQuery, state: FSMContext) -> None:
+    await state.set_state(NyEdit.promo)
+    await cb.answer()
+    await show(cb, "➕ Пришли через пробел: код, на сколько дней, сколько чатов могут применить. Например:\n"
+                   "<code>БАКСИ2027 30 100</code>", kb([[("Отмена", "ny:pr")]]))
+
+
+@router.message(StateFilter(NyEdit.promo), F.text)
+async def on_promo_add(message: Message, state: FSMContext) -> None:
+    parts = message.text.split()
+    if len(parts) != 3 or not parts[1].isdigit() or not parts[2].isdigit() or not 3 <= len(parts[0]) <= 30:
+        return await message.answer("Нужно три части: код дни сколько, например БАКСИ2027 30 100")
+    await promo.create(parts[0], int(parts[1]), int(parts[2]))
+    await state.clear()
+    await message.answer(f"✅ Промокод <code>{esc(promo.norm(parts[0]))}</code> создан: {parts[1]} дн., до {parts[2]} чатов.",
+                         parse_mode="HTML", reply_markup=kb([[("⬅️ Промокоды", "ny:pr")]]))
