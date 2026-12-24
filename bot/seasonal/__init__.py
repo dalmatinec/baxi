@@ -36,6 +36,16 @@ def web_routes(app) -> None:
             add(app)
 
 
+async def on_message(chat_id: int, user_id: int, name: str) -> None:
+    """Каждое сообщение человека в группе (снеговик и т.п.)."""
+    for m in _mods():
+        for hook in getattr(m, "HOOKS", []):
+            try:
+                await hook(chat_id, user_id, name)
+            except Exception:
+                log.exception("Сезонный обработчик сообщений")
+
+
 def start_tasks(bot) -> list:
     import asyncio
     return [asyncio.create_task(t(bot)) for m in _mods() for t in getattr(m, "TASKS", [])]

@@ -13,7 +13,7 @@ from aiogram.types import BufferedInputFile, CallbackQuery, Message
 
 from bot import db
 from bot.handlers.admin.common import BACK_MENU, kb, show
-from bot.seasonal.newyear import art, bag, promo, tree
+from bot.seasonal.newyear import art, bag, promo, snowman, tree
 from bot.textutil import esc
 
 router = Router(name="admin-newyear")
@@ -66,6 +66,7 @@ async def _menu(target) -> None:
         [(f"🕚 Зажечь: {hour}", "ny:hour"), (f"💵 Цены ×{cfg['mult']:g}", "ny:mult")],
         [("🤝 Спонсоры", "ny:sp"), ("👁 Предпросмотр", "ny:view")],
         [("🎁 Мешки", "ny:bag"), ("🎟 Промокоды", "ny:pr")],
+        [("⛄ Снеговик", "ny:sn")],
         [("⬅️ Настройки", "cfg:menu"), BACK_MENU],
     ]))
 
@@ -468,3 +469,51 @@ async def on_promo_add(message: Message, state: FSMContext) -> None:
     await state.clear()
     await message.answer(f"✅ Промокод <code>{esc(promo.norm(parts[0]))}</code> создан: {parts[1]} дн., до {parts[2]} чатов.",
                          parse_mode="HTML", reply_markup=kb([[("⬅️ Промокоды", "ny:pr")]]))
+
+
+# ---------- ⛄ снеговик ----------
+
+async def _snow(target) -> None:
+    cfg = await snowman.settings()
+    hours = ", ".join(f"{h:02d}:00" for h in cfg["hours"]) or "только вручную"
+    goal = "сама по чату +30%" if not cfg["goal"] else f"{cfg['goal']} сообщений"
+    live = len(snowman._live)
+    text = ("⛄ <b>Снеговик на время</b>\n\nБот объявляет: лепим снеговика, нужно N сообщений за время. Шкала растёт "
+            "от сообщений и обновляется раз в 5 минут. Успели: награда всем, кто написал от 5 сообщений, "
+            "тройке самых активных бонус.\n\n"
+            f"Статус: <b>{'вкл' if cfg['on'] else 'выкл'}</b>\nКогда: {hours}\nВремя: {cfg['minutes']} мин\n"
+            f"Цель: {goal}\nНаграда: {cfg['reward']} 💵, тройке ещё {cfg['top']} 💵\nИдёт сейчас: {live} чатов")
+    await show(target, text, kb([
+        [("✅ Вкл" if cfg["on"] else "⛔ Выкл", "ny:sn:on"), (f"🕙 {hours if len(hours) < 12 else 'Когда'}", "ny:sn:h")],
+        [(f"⏱ {cfg['minutes']} мин", "ny:sn:m"), (f"🎯 Цель: {cfg['goal'] or 'авто'}", "ny:sn:g")],
+        [(f"💵 Всем: {cfg['reward']}", "ny:sn:r"), (f"🏅 Тройке: {cfg['top']}", "ny:sn:t")],
+        [("▶️ Запустить сейчас", "ny:sn:go", "success")],
+        [BACK, BACK_MENU],
+    ]))
+
+
+@router.callback_query(F.data == "ny:sn")
+async def cb_snow(cb: CallbackQuery, state: FSMContext) -> None:
+    await state.clear()
+    await cb.answer()
+    await _snow(cb)
+
+
+@router.callback_query(F.data.startswith("ny:sn:"))
+async def cb_snow_set(cb: CallbackQuery, bot: Bot) -> None:
+    cfg = await snowman.settings()
+    key = cb.data.split(":")[2]
+    if key == "go":
+        n = 0
+        await cb.answer("Запускаю")
+        for c in await bag.chats():
+            n += bool(await snowman.start(bot, c["chat_id"]))
+            await asyncio.sleep(1)
+        await bot.send_message(cb.from_user.id, f"⛄ Снеговик начался в {n} чатах.")
+        return await _snow(cb)
+    change = {"on": {"on": 0 if cfg["on"] else 1}, "h": {"hours": _next(snowman.HOURS, cfg["hours"])},
+              "m": {"minutes": _next(snowman.MINUTES, cfg["minutes"])}, "g": {"goal": _next(snowman.GOALS, cfg["goal"])},
+              "r": {"reward": _next(snowman.REWARDS, cfg["reward"])}, "t": {"top": _next(snowman.TOPS, cfg["top"])}}
+    await snowman.save(**change[key])
+    await cb.answer()
+    await _snow(cb)

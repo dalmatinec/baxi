@@ -114,6 +114,8 @@ class GroupTracker(BaseMiddleware):
                     if not config.LITE:   # 🎁 итоги года: часы, медиа, кому отвечал
                         from bot.services import itogi
                         await itogi.track(event, user.id, reply_user_id, data["bot"].id)
+                        from bot import seasonal   # ⛄ снеговик и другие сезонные счётчики
+                        await seasonal.on_message(event.chat.id, user.id, name)
                     from bot.economy import hooks  # опыт и монеты за сообщение (не чаще 2 раз в минуту)
                     await hooks.on_group_message(data["bot"], chat, event, name)
                     # ответили «ахаха» на чужое сообщение: автору плюс в «самого смешного»
