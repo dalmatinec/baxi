@@ -31,8 +31,10 @@ async def on_message(chat_id: int, user_id: int, name: str, text: str) -> dict:
     if now - r["last_award"] >= catalog.AWARD_COOLDOWN:
         cxp = r["xp"] + random.randint(*catalog.XP_PER_MSG)
         clevel = catalog.level_for(cxp)
-        await store.update_chat_rank(chat_id, user_id, xp=cxp, level=clevel, last_award=now)
-        if clevel > r["level"]:
+        fresh = clevel > max(r["level"], r["peak"])   # новый ранг впервые: поздравляем и платим
+        await store.update_chat_rank(chat_id, user_id, xp=cxp, level=clevel, last_award=now,
+                                     peak=max(r["peak"], clevel))
+        if fresh:
             out["chat"] = (r["level"], clevel)
     out["global"] = await _global_award(user_id, name, now)
     return out
@@ -49,8 +51,8 @@ async def _global_award(user_id: int, name: str, now: float) -> tuple[int, int] 
         got = round(got * await life.income_mult(user_id))   # особняк в семье: +10%
     level = catalog.level_for(xp)
     await store.update_wallet(user_id, xp=xp, coins=w["coins"] + got, earned=w["earned"] + got, level=level,
-                              last_award=now)
-    return (w["level"], level) if level > w["level"] else None
+                              last_award=now, peak=max(w["peak"], level))
+    return (w["level"], level) if level > max(w["level"], w["peak"]) else None
 
 
 # ---------- бонус дня ----------

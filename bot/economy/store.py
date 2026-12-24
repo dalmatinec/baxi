@@ -105,6 +105,7 @@ WALLET_COLUMNS = {
     "last_work": "REAL NOT NULL DEFAULT 0",        # последняя смена (раз в 4 часа)
     "last_bet": "REAL NOT NULL DEFAULT 0",         # последняя ставка (пауза 10 секунд)
     "last_rob": "REAL NOT NULL DEFAULT 0",         # последнее ограбление (пауза из настроек)
+    "peak": "INTEGER NOT NULL DEFAULT 0",          # самый высокий уровень, за который уже дали монеты
 }
 
 _IN_CHAT = "user_id IN (SELECT user_id FROM users WHERE chat_id = ?)"
@@ -117,10 +118,34 @@ async def init() -> None:
     for col, ddl in WALLET_COLUMNS.items():
         if col not in have:
             await conn().execute(f"ALTER TABLE eco_users ADD COLUMN {col} {ddl}")
+    async with conn().execute("PRAGMA table_info(eco_chat)") as cur:
+        if "peak" not in {r[1] for r in await cur.fetchall()}:
+            await conn().execute("ALTER TABLE eco_chat ADD COLUMN peak INTEGER NOT NULL DEFAULT 0")
     async with conn().execute("PRAGMA table_info(eco_kids)") as cur:
         if "chat_id" not in {r[1] for r in await cur.fetchall()}:
             await conn().execute("ALTER TABLE eco_kids ADD COLUMN chat_id INTEGER NOT NULL DEFAULT 0")
     await conn().commit()
+    await relevel()
+
+
+async def relevel() -> None:
+    """Один раз после смены кривой уровней: пересчитать уровни и ранги всех по их опыту.
+    Опыт и монеты не трогаем; старый уровень запоминаем в peak, чтобы за повторный подъём не платить."""
+    from bot import db
+    from bot.economy import catalog
+    key = f"levels_step_{catalog.XP_STEP}"
+    if await db.kv_get(key):
+        return
+    for table, keys in (("eco_users", "user_id"), ("eco_chat", "chat_id, user_id")):
+        async with conn().execute(f"SELECT {keys}, xp, level, peak FROM {table}") as cur:
+            rows = await cur.fetchall()
+        where = " AND ".join(f"{k.strip()} = ?" for k in keys.split(","))
+        await conn().executemany(
+            f"UPDATE {table} SET level = ?, peak = ? WHERE {where}",
+            [(catalog.level_for(r["xp"]), max(r["peak"], r["level"]), *[r[k.strip()] for k in keys.split(",")])
+             for r in rows])
+    await conn().commit()
+    await db.kv_set(key, "1")
 
 
 # ---------- кошелёк ----------
