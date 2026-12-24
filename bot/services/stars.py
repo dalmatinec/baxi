@@ -35,6 +35,10 @@ def item_text(key: str) -> str:
 
 async def items_map() -> dict[str, object]:
     await db.seed_shop(DEFAULT_ITEMS)
+    if await db.kv_get("stars_prices_2027") != "1":   # один раз (декабрь 2026): пачки монет на 20% дороже
+        for key, (_, stars, _usd) in catalog.COIN_PACKS.items():
+            await db.update_shop_item(key, stars=stars)
+        await db.kv_set("stars_prices_2027", "1")
     return {i["key"]: i for i in await db.shop_items()}
 
 

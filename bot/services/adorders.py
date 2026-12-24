@@ -22,15 +22,16 @@ from bot.textutil import esc
 log = logging.getLogger(__name__)
 
 DEFAULT_PRODUCTS = [
-    ("groups", "📢 Пост во все группы", 10, 1, 0),
-    ("groups", "📢 Пост в группы 3 дня подряд", 25, 3, 1),
-    ("pin_groups", "📌 Закреп в группах на сутки", 20, 1, 2),
-    ("pin_channel", "📌 Закреп в канале на сутки", 15, 1, 3),
-    ("dm", "✉️ Рассылка в личку бота", 15, 1, 4),
+    ("groups", "📢 Пост во все группы", 12, 1, 0),
+    ("groups", "📢 Пост в группы 3 дня подряд", 30, 3, 1),
+    ("pin_groups", "📌 Закреп в группах на сутки", 24, 1, 2),
+    ("pin_channel", "📌 Закреп в канале на сутки", 18, 1, 3),
+    ("dm", "✉️ Рассылка в личку бота", 18, 1, 4),
 ]
 # не реклама, а оплата аренды и своего бота: продаются через те же заказы и ту же оплату USDT
-SERVICE_PRODUCTS = [("rent", "📅 Аренда бота на 30 дней", 30, 30, 20), ("wl", "💼 Свой бот", 100, 1, 21)]
-RENT_PRICE = 30   # $ в месяц; цену потом можно менять в админке (Реклама → Форматы и цены)
+SERVICE_PRODUCTS = [("rent", "📅 Аренда бота на 30 дней", 35, 30, 20), ("wl", "💼 Свой бот", 500, 1, 21)]
+RENT_PRICE = 35   # $ в месяц; цену потом можно менять в админке (Реклама → Форматы и цены)
+WL_PRICE = 500
 SERVICE_KINDS = {"rent", "wl", "coins"}   # coins: монеты на кошелёк, days = сколько монет
 KIND_TEXT = {
     "rent": "бот в твоём чате на 30 дней, со своим характером и всеми фишками",
@@ -432,6 +433,17 @@ async def run_scheduler(bot: Bot) -> None:
         if rent and rent["price"] == 50:
             await db.update_product(rent["id"], price=RENT_PRICE)
         await db.kv_set("rent_price_30", "1")
+    if await db.kv_get("prices_2027") != "1":   # один раз (декабрь 2026): аренда 35$, свой бот 500$, остальное +20%
+        for p in await db.products(enabled_only=False):
+            if p["kind"] == "rent":
+                price = RENT_PRICE
+            elif p["kind"] == "wl":
+                price = WL_PRICE
+            else:
+                price = round(p["price"] * 1.2, 1)
+                price = int(price) if price == int(price) else price
+            await db.update_product(p["id"], price=price)
+        await db.kv_set("prices_2027", "1")
     while True:
         try:
             await tick(bot)
