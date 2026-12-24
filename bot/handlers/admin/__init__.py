@@ -13,5 +13,8 @@ router.callback_query.filter(_owner)
 router.include_routers(common.router, owner_cmds.router, chats.router, phrases.router, ads.router, support.router,
                       screens.router, orders.router, shop.router, people.router, settings.router, economy.router,
                       tips.router, guard.router, library.router, petition.router)
+from bot import seasonal  # noqa: E402
+
+router.include_routers(*seasonal.admin_routers())
 if config.IS_MAIN:
     router.include_router(clients.router)

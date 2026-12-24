@@ -12,6 +12,8 @@ from bot.handlers.admin.common import BACK_MENU, back_for, came_from, kb, show
 from bot.services import emoji
 from bot.textutil import esc
 
+from bot import seasonal  # noqa: E402
+
 router = Router(name="admin-settings")
 
 
@@ -49,7 +51,7 @@ async def cb_menu(cb: CallbackQuery, state: FSMContext) -> None:
     await show(cb, text, kb([[("💾 Бэкап", "cfg:bk", "primary"), ("🎨 Оформление", "sec:look")],
                              [("🎁 Пробный", "cfg:pl"), ("🎚 Активность", "cfg:cap")],
                              [("📊 Итоги: " + ("выкл" if res_off else "вкл"), "cfg:res"), ("🩺 Сервер", "cfg:hl")],
-                             [("🔄 Меню команд", "cfg:cmds"), BACK_MENU]]))
+                             [("🔄 Меню команд", "cfg:cmds"), *seasonal.settings_buttons()[:1]], [BACK_MENU]]))
 
 
 @router.callback_query(F.data == "cfg:res")

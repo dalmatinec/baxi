@@ -78,6 +78,8 @@ async def main() -> None:
     from bot.services import itogi_card, itogi_web
     itogi_runner = await itogi_web.run(bot)   # 🎁 итоги года: вход для мини-аппа на 127.0.0.1
     year_card = asyncio.create_task(itogi_card.run_scheduler(bot))
+    from bot import seasonal
+    season_tasks = seasonal.start_tasks(bot)   # 🎄 новый год: ёлки зажигаются сами в заданный час
     try:
         await bot.delete_webhook(drop_pending_updates=True)
         await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types())
@@ -87,6 +89,8 @@ async def main() -> None:
         orders.cancel()
         petitions.cancel()
         year_card.cancel()
+        for t in season_tasks:
+            t.cancel()
         if itogi_runner:
             await itogi_runner.cleanup()
         await ai.close()

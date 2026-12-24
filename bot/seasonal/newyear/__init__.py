@@ -1,0 +1,13 @@
+"""🎄 Новогодний пакет: ёлка чата (дальше мешок Деда Мороза, промокоды, снеговик).
+Временный: после праздников выключается в /admin → Настройки → 🎄 Новый год или сам после даты «до».
+Чтобы убрать совсем, удали эту папку и строку "newyear" в bot/seasonal/__init__.py."""
+
+from bot import config
+
+ROUTERS, ADMIN_ROUTERS, SETTINGS_BUTTONS, TASKS = [], [], [], []
+if not config.LITE:
+    from bot.seasonal.newyear import admin, handlers, tree
+    ROUTERS = [handlers.router]
+    ADMIN_ROUTERS = [admin.router]
+    SETTINGS_BUTTONS = [("🎄 Новый год", "ny:menu")]
+    TASKS = [tree.run_scheduler]
