@@ -32,6 +32,10 @@ CREATE TABLE IF NOT EXISTS ny_bags (
     level INTEGER NOT NULL DEFAULT 0, created REAL NOT NULL, winner_id INTEGER NOT NULL DEFAULT 0,
     winner_name TEXT NOT NULL DEFAULT '', won_at REAL NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS ny_bag_msgs (   -- один розыгрыш во много чатов: один победитель на всех
+    bag_id INTEGER NOT NULL, chat_id INTEGER NOT NULL, message_id INTEGER NOT NULL,
+    PRIMARY KEY (bag_id, chat_id)
+);
 """
 _ready = False
 _plan: dict[str, list[float]] = {}   # день → когда кидать авто-мешки
@@ -64,8 +68,8 @@ def prize_text(prize: dict) -> str:
     return prize.get("title") or "приз"
 
 
-def link(username: str, bag_id: int) -> str:
-    return f"https://t.me/{username}?startapp=b{bag_id}"
+def link(username: str, bag_id: int, chat_id: int = 0) -> str:
+    return f"https://t.me/{username}?startapp=b{bag_id}" + (f"c{abs(chat_id)}" if chat_id else "")
 
 
 async def chats() -> list:
@@ -74,14 +78,17 @@ async def chats() -> list:
     return [c for c in await db.list_chats() if c["approved"] and c["active"] and hooks.enabled(c)]
 
 
-async def drop(bot: Bot, chat_id: int, prize: dict, sponsor: str = "", url: str = "", channel: str = "",
+async def drop(bot: Bot, chat_id, prize: dict, sponsor: str = "", url: str = "", channel: str = "",
                level: int = 0) -> int:
-    """Кинуть мешок в чат. Возвращает его номер (0, если не отправился)."""
+    """Кинуть мешок. chat_id: один чат или список чатов. В список уходит ОДИН мешок: кто первый открыл в любом
+    из чатов, тот и забрал, во всех чатах сообщение меняется на итог. Возвращает сколько чатов получили мешок."""
     from bot.textutil import esc
     await ensure()
+    chat_ids = list(chat_id) if isinstance(chat_id, (list, tuple, set)) else [chat_id]
     cur = await db.conn().execute(
         "INSERT INTO ny_bags (chat_id, prize, sponsor, link, channel, level, created) VALUES (?, ?, ?, ?, ?, ?, ?)",
-        (chat_id, json.dumps(prize, ensure_ascii=False), sponsor, url, channel, level, time.time()))
+        (chat_ids[0] if len(chat_ids) == 1 else 0, json.dumps(prize, ensure_ascii=False), sponsor, url, channel,
+         level, time.time()))
     await db.conn().commit()
     bag_id = cur.lastrowid
     me = await bot.me()
@@ -92,16 +99,24 @@ async def drop(bot: Bot, chat_id: int, prize: dict, sponsor: str = "", url: str 
         lines.append(f"Условие: подписка на {esc(channel)}")
     if level:
         lines.append(f"Условие: ранг в чате от {level}")
-    kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🎁 Открыть", url=link(me.username, bag_id),
-                                                                     style="success")]])
-    try:
-        sent = await bot.send_message(chat_id, "\n".join(lines), parse_mode="HTML", reply_markup=kb)
-    except Exception as exc:
-        log.info("Мешок не ушёл в %s: %s", chat_id, exc)
-        return 0
-    await db.conn().execute("UPDATE ny_bags SET message_id = ? WHERE id = ?", (sent.message_id, bag_id))
+    if len(chat_ids) > 1:
+        lines.append(f"Мешок один на {len(chat_ids)} чатов, успей первым!")
+    sent_n = 0
+    for cid in chat_ids:
+        kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(
+            text="🎁 Открыть", url=link(me.username, bag_id, cid), style="success")]])
+        try:
+            sent = await bot.send_message(cid, "\n".join(lines), parse_mode="HTML", reply_markup=kb)
+        except Exception as exc:
+            log.info("Мешок не ушёл в %s: %s", cid, exc)
+            continue
+        sent_n += 1
+        await db.conn().execute("INSERT OR REPLACE INTO ny_bag_msgs (bag_id, chat_id, message_id) VALUES (?, ?, ?)",
+                                (bag_id, cid, sent.message_id))
+        if len(chat_ids) > 1:
+            await asyncio.sleep(0.5)
     await db.conn().commit()
-    return bag_id
+    return sent_n
 
 
 async def get(bag_id: int):
@@ -110,7 +125,7 @@ async def get(bag_id: int):
     return rows[0] if rows else None
 
 
-async def _check(bot: Bot, bag, user_id: int) -> str:
+async def _check(bot: Bot, bag, user_id: int, chat_id: int = 0) -> str:
     """Пусто, если условия выполнены, иначе что сделать."""
     if bag["channel"]:
         try:
@@ -121,13 +136,13 @@ async def _check(bot: Bot, bag, user_id: int) -> str:
             pass   # бот не видит канал: условие не проверить, не мешаем людям
     if bag["level"]:
         from bot.economy import store
-        r = await store.chat_rank(bag["chat_id"], user_id)
+        r = await store.chat_rank(chat_id or bag["chat_id"], user_id)
         if r["level"] < bag["level"]:
             return f"🔒 Нужен уровень {bag['level']}\nТвой уровень: {r['level']}"
     return ""
 
 
-async def open_bag(bot: Bot, bag_id: int, user_id: int, name: str) -> dict:
+async def open_bag(bot: Bot, bag_id: int, user_id: int, name: str, chat_id: int = 0) -> dict:
     """Нажали «Открыть» на странице. Ответ для страницы: won / late / cond / gone."""
     from bot.economy import store
     from bot.textutil import esc, mention
@@ -140,7 +155,7 @@ async def open_bag(bot: Bot, bag_id: int, user_id: int, name: str) -> dict:
         return {**info, "state": "mine" if bag["winner_id"] == user_id else "late", "winner": bag["winner_name"],
                 "secs": round(bag["won_at"] - bag["created"], 1), "text": prize.get("text", "") if
                 bag["winner_id"] == user_id else ""}
-    need = await _check(bot, bag, user_id)
+    need = await _check(bot, bag, user_id, chat_id)
     if need:
         return {**info, "state": "cond", "need": need, "channel": bag["channel"]}
     now = time.time()
@@ -148,7 +163,7 @@ async def open_bag(bot: Bot, bag_id: int, user_id: int, name: str) -> dict:
                                   "WHERE id = ? AND winner_id = 0", (user_id, name, now, bag_id))
     await db.conn().commit()
     if cur.rowcount != 1:   # кто-то успел раньше на долю секунды
-        return await open_bag(bot, bag_id, user_id, name)
+        return await open_bag(bot, bag_id, user_id, name, chat_id)
     secs = round(now - bag["created"], 1)
     if prize.get("kind") == "coins":
         await store.add_coins(user_id, int(prize.get("coins", 0)), name)
@@ -162,14 +177,24 @@ async def open_bag(bot: Bot, bag_id: int, user_id: int, name: str) -> dict:
                                    parse_mode="HTML")
         except Exception:
             pass
-    text = f"🎁 Мешок забрал {mention(user_id, name)} за {secs} сек: {esc(prize_text(prize))}"
+    msgs = await db.fetch_all("SELECT chat_id, message_id FROM ny_bag_msgs WHERE bag_id = ?", (bag_id,))
+    if not msgs and bag["message_id"]:   # мешки до обновления
+        msgs = [{"chat_id": bag["chat_id"], "message_id": bag["message_id"]}]
+    where = ""
+    if len(msgs) > 1 and chat_id:
+        chat = await db.get_chat(chat_id)
+        where = f" (чат {esc((chat['title'] if chat else '') or '')})" if chat and chat["title"] else ""
+    text = f"🎁 Мешок забрал {mention(user_id, name)}{where} за {secs} сек: {esc(prize_text(prize))}"
     if bag["sponsor"]:
         text += f"\n🤝 Подарок от <b>{esc(bag['sponsor'])}</b>"
-    try:
-        await bot.edit_message_text(text, chat_id=bag["chat_id"], message_id=bag["message_id"], parse_mode="HTML",
-                                    reply_markup=_sponsor_kb(bag))
-    except Exception:
-        pass
+    for m in msgs:
+        try:
+            await bot.edit_message_text(text, chat_id=m["chat_id"], message_id=m["message_id"], parse_mode="HTML",
+                                        reply_markup=_sponsor_kb(bag))
+        except Exception:
+            pass
+        if len(msgs) > 1:
+            await asyncio.sleep(0.3)
     return {**info, "state": "won", "secs": secs, "text": prize.get("text", ""),
             "contact": prize.get("kind") == "contact"}
 
@@ -222,12 +247,13 @@ def add_routes(app) -> None:
         data = itogi_web.check_init(request.headers.get("X-Init-Data", ""), config.BOT_TOKEN)
         if not data:
             return None
-        param = data.get("start_param", "") or request.query.get("b", "")
-        if not param.startswith("b") or not param[1:].isdigit():
+        import re
+        m = re.fullmatch(r"b(\d+)(?:c(\d+))?", data.get("start_param", "") or request.query.get("b", ""))
+        if not m:
             return None
         u = data["user"]
         name = " ".join(x for x in (u.get("first_name"), u.get("last_name")) if x) or u.get("username") or "кто-то"
-        return int(param[1:]), int(u["id"]), name
+        return int(m.group(1)), int(u["id"]), name, -int(m.group(2)) if m.group(2) else 0
 
     async def api_get(request):
         w = who(request)
@@ -248,12 +274,12 @@ def add_routes(app) -> None:
         w = who(request)
         if not w:
             return web.json_response({"error": "auth"}, status=403)
-        bag_id, user_id, name = w
+        bag_id, user_id, name, chat_id = w
         bag = await get(bag_id)
-        user = await db.get_user(bag["chat_id"], user_id) if bag else None
+        user = await db.get_user(chat_id or bag["chat_id"], user_id) if bag else None
         if user and user["name"]:
             name = user["name"]
-        return web.json_response(await open_bag(request.app["bot"], bag_id, user_id, name),
+        return web.json_response(await open_bag(request.app["bot"], bag_id, user_id, name, chat_id),
                                  headers={"Cache-Control": "no-store"})
 
     app.router.add_get("/api/bag", api_get)

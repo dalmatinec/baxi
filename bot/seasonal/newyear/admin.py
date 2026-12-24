@@ -254,7 +254,7 @@ async def cb_bag_now(cb: CallbackQuery, bot: Bot) -> None:
     await cb.answer(f"Кидаю в {len(chats)} чатов")
     n = 0
     for c in chats:
-        n += bool(await bag.drop(bot, c["chat_id"], {"kind": "coins", "coins": random.randint(lo, hi) // 50 * 50}))
+        n += await bag.drop(bot, c["chat_id"], {"kind": "coins", "coins": random.randint(lo, hi) // 50 * 50})
         await asyncio.sleep(1)
     await bot.send_message(cb.from_user.id, f"🎁 Мешки упали в {n} чатов.")
 
@@ -272,8 +272,7 @@ async def _g_show(target, state: FSMContext) -> None:
             + ("\nПобедителю: спонсор свяжется, тебе придёт его контакт" if prize and prize["kind"] == "contact" else "")
             + f"\n🤝 Спонсор: {esc(g.get('sponsor') or 'нет')}" + (f" ({esc(g['link'])})" if g.get("link") else "")
             + f"\n🔒 Условие: {esc(cond)}\n\n"
-            "В каждом чате свой победитель. Один код на один чат: выбери ниже конкретный чат или дай код, "
-            "который можно использовать много раз.")
+            "Один розыгрыш: один победитель, даже если мешок упал во все чаты.")
     rows = [[("💵 Монеты", "ny:gp:coins"), ("🎟 Код/текст", "ny:gp:text")],
             [("📞 Со связью", "ny:gp:contact"), ("🤝 Спонсор", "ny:gs")],
             [("📢 Подписка", "ny:gch"), (f"🔒 Ранг: {g.get('level') or 'нет'}", "ny:gl")]]
@@ -415,13 +414,11 @@ async def cb_g_where(cb: CallbackQuery, state: FSMContext, bot: Bot) -> None:
                                                            + [[("⬅️ Назад", "ny:gb")]]))
     targets = chats if cb.data == "ny:gw:all" else [c for c in chats if c["chat_id"] == int(cb.data.split(":")[2])]
     await cb.answer(f"Кидаю в {len(targets)}")
-    n = 0
-    for c in targets:
-        n += bool(await bag.drop(bot, c["chat_id"], g["prize"], g.get("sponsor", ""), g.get("link", ""),
-                                 g.get("channel", ""), int(g.get("level") or 0)))
-        await asyncio.sleep(1)
+    n = await bag.drop(bot, [c["chat_id"] for c in targets], g["prize"], g.get("sponsor", ""), g.get("link", ""),
+                       g.get("channel", ""), int(g.get("level") or 0))
     await state.clear()
-    await show(cb, f"🎁 Розыгрыш запущен: мешки упали в {n} чатов. Кто забрал, видно в 🎁 Мешки.",
+    await show(cb, f"🎁 Розыгрыш запущен: один мешок упал в {n} чатов, победитель будет один. "
+                   "Кто забрал, видно в 🎁 Мешки.",
                kb([[("⬅️ Мешки", "ny:bag"), BACK_MENU]]))
 
 
