@@ -4,13 +4,20 @@
 import asyncio
 
 from aiogram import Bot, F, Router
-from aiogram.types import BufferedInputFile, CallbackQuery
+from aiogram.filters import StateFilter
+from aiogram.fsm.context import FSMContext
+from aiogram.fsm.state import State, StatesGroup
+from aiogram.types import BufferedInputFile, CallbackQuery, Message
 
 from bot import db
 from bot.handlers.admin.common import BACK_MENU, kb, show
 from bot.services import thanks
 
 router = Router(name="admin-thanks")
+
+
+class ThEdit(StatesGroup):
+    text = State()
 
 
 async def _amount() -> int:
@@ -27,17 +34,59 @@ async def _menu(cb: CallbackQuery) -> None:
             f"и монеты каждому, кто писал в этих чатах за последние {thanks.DAYS} дней (каждому один раз).\n\n"
             f"Участников по последнему подсчёту: {thanks.num(reach['members'])} в {reach['chats']} чатах\n"
             f"Карточка уйдёт в: {len(chats)} чатов\nМонеты получат: {len(people)} человек по {thanks.num(amount)} 💵")
+    own = await db.kv_get("thanks_text")
+    text += "\nТекст: " + ("свой" if own else "стандартный, цифры подставляются сами")
     await show(cb, text, kb([
         [(f"💵 Сумма: {thanks.num(amount)}", "th:amt"), ("👁 Предпросмотр", "th:view")],
+        [("✏️ Текст", "th:txt"), ("↩️ Стандартный", "th:txt0") if own else ("🗑 Удалить", "th:del")],
+        *([[("🗑 Удалить", "th:del")]] if own else []),
         [("🎉 Разослать", "th:go", "success")],
         [("⬅️ Реклама", "sec:ads"), BACK_MENU],
     ]))
 
 
 @router.callback_query(F.data == "th:menu")
-async def cb_menu(cb: CallbackQuery) -> None:
+async def cb_menu(cb: CallbackQuery, state: FSMContext) -> None:
+    await state.clear()
+    await db.kv_set("thanks_hidden", "0")   # открыли из Автопостов: снова видна в Рекламе
     await cb.answer()
     await _menu(cb)
+
+
+@router.callback_query(F.data == "th:txt")
+async def cb_text(cb: CallbackQuery, state: FSMContext) -> None:
+    await state.set_state(ThEdit.text)
+    await cb.answer()
+    await show(cb, "✏️ Пришли новый текст под картинкой (можно с жирным, курсивом и премиум-эмодзи). "
+                   "Цифры в своём тексте пиши сами, картинка остаётся прежней.", kb([[("Отмена", "th:menu")]]))
+
+
+@router.message(StateFilter(ThEdit.text), F.text)
+async def on_text(message: Message, state: FSMContext) -> None:
+    if len(message.text) > 1024:
+        return await message.answer("Под картинкой Telegram пускает до 1024 символов. Сократи.")
+    await db.kv_set("thanks_text", message.html_text)
+    await state.clear()
+    await message.answer("✅ Текст сохранён. Глянь в 👁 Предпросмотре.", reply_markup=kb([[("⬅️ Раздача", "th:menu")]]))
+
+
+@router.callback_query(F.data == "th:txt0")
+async def cb_text_default(cb: CallbackQuery) -> None:
+    await db.kv_set("thanks_text", "")
+    await cb.answer("Вернул стандартный текст")
+    await _menu(cb)
+
+
+@router.callback_query(F.data == "th:del")
+async def cb_del(cb: CallbackQuery, state: FSMContext) -> None:
+    """Убрать Раздачу из Рекламы. Вернуть: 🗓 Автопосты → 🎉 Раздача."""
+    await db.kv_set("thanks_hidden", "1")
+    await db.kv_set("thanks_text", "")
+    await cb.answer("Раздача удалена", show_alert=True)
+    await state.clear()
+    from bot.handlers.admin.common import section
+    text, rows = await section("ads")
+    await show(cb, text, kb(rows + [[BACK_MENU]]))
 
 
 @router.callback_query(F.data == "th:amt")

@@ -84,7 +84,9 @@ async def cb_list(cb: CallbackQuery, state: FSMContext) -> None:
     else:
         pause_btn = []
     from bot.handlers.admin.common import petition_exists
-    extra = [] if await petition_exists() else [[("✍️ Новая петиция", "pet:menu")]]
+    extra = [[b for b in ((None if await petition_exists() else ("✍️ Новая петиция", "pet:menu")),
+                          (("🎉 Раздача", "th:menu") if await db.kv_get("thanks_hidden") == "1" else None)) if b]]
+    extra = [r for r in extra if r]
     await show(cb, text, kb(rows + [[("➕ Новый пост", "ad:new", "success")] + pause_btn, *extra,
                                     [("⬅️ Реклама", "sec:ads"), BACK_MENU]]))
 

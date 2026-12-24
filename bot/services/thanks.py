@@ -141,7 +141,8 @@ async def preview(amount: int) -> tuple[bytes | None, str, int, int]:
     talked = await db.people_count()
     img = await asyncio.to_thread(render, reach["members"], reach["chats"], amount, talked)
     people = await recipients([c["chat_id"] for c in chats])
-    return img, caption(reach["members"], reach["chats"], amount, talked), len(chats), len(people)
+    text = await db.kv_get("thanks_text") or caption(reach["members"], reach["chats"], amount, talked)
+    return img, text, len(chats), len(people)
 
 
 async def run(bot: Bot, amount: int) -> tuple[int, int]:

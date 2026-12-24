@@ -192,8 +192,13 @@ async def petition_exists() -> bool:
 async def section(key: str) -> tuple[str, list]:
     """Текст и кнопки раздела. Пустая петиция в Рекламе не показывается (новую делают из Автопостов)."""
     text, rows = SECTIONS.get(key, SECTIONS["ads"])
-    if key == "ads" and not await petition_exists():
-        rows = [r for r in ([b for b in row if b[1] != "pet:menu"] for row in rows) if r]
+    if key == "ads":
+        hide = set()
+        if not await petition_exists():
+            hide.add("pet:menu")
+        if await db.kv_get("thanks_hidden") == "1":
+            hide.add("th:menu")
+        rows = [r for r in ([b for b in row if b[1] not in hide] for row in rows) if r]
     return text, rows
 
 
