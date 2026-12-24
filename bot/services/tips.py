@@ -63,13 +63,15 @@ async def load() -> list[dict]:
         if not await db.kv_get(flag):   # подсказки уже меняли: новые фишки дописываем в конец один раз
             have = {t.get("html") for t in items}
             items += [dict(t) for t in new if t["html"] not in have]
-            await save(items)
+            await db.kv_set("tips", json.dumps(items, ensure_ascii=False))
             await db.kv_set(flag, "1")
     return items
 
 
 async def save(items: list[dict]) -> None:
     await db.kv_set("tips", json.dumps(items, ensure_ascii=False))
+    for flag in ("tips_v2_added", "tips_v3_added"):   # список уже правили руками: удалённые не возвращать
+        await db.kv_set(flag, "1")
 
 
 async def chosen_chats() -> set[int]:
