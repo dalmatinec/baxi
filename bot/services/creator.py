@@ -314,12 +314,16 @@ async def strike(chat, author: str, text: str, by_hand: bool = False) -> str:
 
 async def guard(bot: Bot, chat, message: Message, user_row, text: str) -> bool:
     """Защита создателя. True: бот ответил обидчику, дальше сообщение не обрабатываем."""
-    if not config.CREATOR_IDS or not _cfg["on"] or not text or not message.from_user:
+    if not config.CREATOR_IDS or not message.from_user:
         return False
     user_id = message.from_user.id
     if user_id in config.CREATOR_IDS or message.from_user.is_bot:
         return False
     key = (message.chat.id, user_id)
+    if manual(*key):   # взят на прицел вручную или фасом: работает, даже если защита выключена, и на стикеры
+        text = text or "[прислал стикер или картинку без текста]"
+    elif not _cfg["on"] or not text:
+        return False
     angry = hunting(*key)
     if not angry and not touches(message, text):
         return False
