@@ -481,12 +481,14 @@ async def _snow(target) -> None:
     text = ("⛄ <b>Снеговик на время</b>\n\nБот объявляет: лепим снеговика, нужно N сообщений за время. Шкала растёт "
             "от сообщений и обновляется раз в 5 минут. Успели: награда всем, кто написал от 5 сообщений, "
             "тройке самых активных бонус.\n\n"
-            f"Статус: <b>{'вкл' if cfg['on'] else 'выкл'}</b>\nКогда: {hours}\nВремя: {cfg['minutes']} мин\n"
+            f"Статус: <b>{'вкл' if cfg['on'] else 'выкл'}</b>\nКогда: {hours}"
+            f" и ещё {cfg.get('random', 0)} раз в день в случайное время с 12 до 22\nВремя: {cfg['minutes']} мин\n"
             f"Цель: {goal}\nНаграда: {cfg['reward']} 💵, тройке ещё {cfg['top']} 💵\nИдёт сейчас: {live} чатов")
     await show(target, text, kb([
         [("✅ Вкл" if cfg["on"] else "⛔ Выкл", "ny:sn:on"), (f"🕙 {hours if len(hours) < 12 else 'Когда'}", "ny:sn:h")],
         [(f"⏱ {cfg['minutes']} мин", "ny:sn:m"), (f"🎯 Цель: {cfg['goal'] or 'авто'}", "ny:sn:g")],
         [(f"💵 Всем: {cfg['reward']}", "ny:sn:r"), (f"🏅 Тройке: {cfg['top']}", "ny:sn:t")],
+        [(f"🎲 Случайно: {cfg.get('random', 0)}", "ny:sn:x")],
         [("▶️ Запустить сейчас", "ny:sn:go", "success")],
         [BACK, BACK_MENU],
     ]))
@@ -513,7 +515,8 @@ async def cb_snow_set(cb: CallbackQuery, bot: Bot) -> None:
         return await _snow(cb)
     change = {"on": {"on": 0 if cfg["on"] else 1}, "h": {"hours": _next(snowman.HOURS, cfg["hours"])},
               "m": {"minutes": _next(snowman.MINUTES, cfg["minutes"])}, "g": {"goal": _next(snowman.GOALS, cfg["goal"])},
-              "r": {"reward": _next(snowman.REWARDS, cfg["reward"])}, "t": {"top": _next(snowman.TOPS, cfg["top"])}}
+              "r": {"reward": _next(snowman.REWARDS, cfg["reward"])}, "t": {"top": _next(snowman.TOPS, cfg["top"])},
+              "x": {"random": _next(snowman.RANDOMS, cfg.get("random", 0))}}
     await snowman.save(**change[key])
     await cb.answer()
     await _snow(cb)
