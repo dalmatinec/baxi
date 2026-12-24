@@ -230,17 +230,12 @@ async def cb_del(cb: CallbackQuery) -> None:
 
 
 @router.callback_query(F.data == "pet:del!")
-async def cb_del_ok(cb: CallbackQuery, bot: Bot) -> None:
-    cfg = await petition.settings()
-    if cfg["running"]:
-        await petition.stop(bot, "удалена")
-    removed = 0
-    for c in await db.petition_copies(cfg["id"]):
-        try:
-            await bot.delete_message(c["chat_id"], c["message_id"])
-            removed += 1
-        except Exception:
-            pass
-    await petition.save(post=None)
-    await cb.answer(f"Удалил, убрал из {removed} чатов", show_alert=True)
-    await _screen(cb)
+async def cb_del_ok(cb: CallbackQuery, state: FSMContext, bot: Bot) -> None:
+    """Удалить петицию целиком: остановить, убрать копии из чатов, сбросить всё к чистому листу
+    (новый номер, 0 подписей, пост пустой, все чаты). Группа для ответов остаётся."""
+    removed = await petition.wipe(bot)
+    await cb.answer("Петиция удалена" + (f", убрал из {removed} чатов" if removed else ""), show_alert=True)
+    await state.clear()
+    from bot.handlers.admin.common import SECTIONS
+    text, rows = SECTIONS["ads"]
+    await show(cb, text, kb(rows + [[BACK_MENU]]))
