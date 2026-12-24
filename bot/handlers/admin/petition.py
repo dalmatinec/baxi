@@ -224,15 +224,14 @@ async def cb_now(cb: CallbackQuery, bot: Bot) -> None:
 @router.callback_query(F.data == "pet:del")
 async def cb_del(cb: CallbackQuery) -> None:
     await cb.answer()
-    await show(cb, "🗑 Удалить петицию?\n\nПост очистится, копии петиции уберутся из чатов (если им меньше 48 часов, "
-                   "старше Telegram удалить не даёт). Подписи и итоги прошлой петиции останутся в базе.",
+    await show(cb, "🗑 Удалить петицию?\n\nОна уберётся из чатов и из бота совсем: пост, подписи, ответы и настройки "
+                   "сотрутся из базы.",
                kb([[("Да, удалить", "pet:del!", "danger"), ("Отмена", "pet:menu")]]))
 
 
 @router.callback_query(F.data == "pet:del!")
 async def cb_del_ok(cb: CallbackQuery, state: FSMContext, bot: Bot) -> None:
-    """Удалить петицию целиком: остановить, убрать копии из чатов, сбросить всё к чистому листу
-    (новый номер, 0 подписей, пост пустой, все чаты). Группа для ответов остаётся."""
+    """Удалить петицию целиком: остановить, убрать копии из чатов, стереть из базы."""
     removed = await petition.wipe(bot)
     await cb.answer("Петиция удалена" + (f", убрал из {removed} чатов" if removed else ""), show_alert=True)
     await state.clear()

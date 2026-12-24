@@ -188,7 +188,7 @@ async def stop(bot: Bot, why: str = "остановлена") -> None:
 
 async def wipe(bot: Bot) -> int:
     """Удалить петицию: стоп без итога, копии из чатов (боту-админу Telegram даёт удалять и старые),
-    чистый лист с новым номером. Возвращает, из скольких чатов убрал."""
+    подписи, копии и ответы стираются из базы, настройки сбрасываются. Возвращает, из скольких чатов убрал."""
     cfg = await settings()
     if cfg["running"]:
         async with _lock:
@@ -196,15 +196,17 @@ async def wipe(bot: Bot) -> int:
                 if await db.get_ad(ad_id):
                     await db.update_ad(ad_id, enabled=1)
     removed = 0
-    for pid in {cfg["id"], cfg["id"] - 1}:
+    for pid in range(max(0, cfg["id"] - 5), cfg["id"] + 1):
         for c in await db.petition_copies(pid):
             try:
                 await bot.delete_message(c["chat_id"], c["message_id"])
                 removed += 1
             except Exception:
                 pass
-    fresh = {**DEFAULTS, "id": cfg["id"] + 1, "reply_group": cfg["reply_group"]}
-    await db.kv_set("petition", json.dumps(fresh))
+    for table in ("petition_signs", "petition_copies", "petition_replies"):   # удалить значит удалить из базы
+        await db.conn().execute(f"DELETE FROM {table}")
+    await db.conn().commit()
+    await db.kv_set("petition", json.dumps(DEFAULTS))
     return removed
 
 

@@ -79,8 +79,9 @@ async def cb_text_default(cb: CallbackQuery) -> None:
 @router.callback_query(F.data == "th:del")
 async def cb_del(cb: CallbackQuery, state: FSMContext) -> None:
     """Убрать Раздачу из бота совсем."""
-    await db.kv_set("thanks_hidden", "1")
-    await db.kv_set("thanks_text", "")
+    await db.kv_set("thanks_hidden", "1")   # остаётся только отметка, что раздача удалена
+    await db.conn().execute("DELETE FROM kv WHERE key IN ('thanks_text', 'thanks_amount') OR key LIKE 'thanks_done:%'")
+    await db.conn().commit()
     await cb.answer("Раздача удалена", show_alert=True)
     await state.clear()
     from bot.handlers.admin.common import section
