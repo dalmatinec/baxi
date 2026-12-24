@@ -23,8 +23,8 @@ def num(n: int) -> str:
 
 
 async def targets() -> list:
-    """Все одобренные живые чаты (и где реклама выключена тоже: это благодарность, а не реклама)."""
-    return [c for c in await db.list_chats() if c["approved"] and c["active"]]
+    """Чаты, где включена реклама (как у рассылки и автопостов)."""
+    return [c for c in await db.list_chats() if c["approved"] and c["active"] and c["ads"]]
 
 
 def site_kb():

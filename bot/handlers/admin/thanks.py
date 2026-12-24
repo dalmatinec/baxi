@@ -30,7 +30,7 @@ async def _menu(cb: CallbackQuery) -> None:
     chats = await thanks.targets()
     people = await thanks.recipients([c["chat_id"] for c in chats])
     reach = await db.reach()
-    text = ("🎉 <b>Раздача</b>\n\nКрасивая карточка «Нас уже N!» с благодарностью и кнопкой на сайт во все чаты, "
+    text = ("🎉 <b>Раздача</b>\n\nКрасивая карточка «Нас уже N!» с благодарностью и кнопкой на сайт во все чаты, где включена реклама, "
             f"и монеты каждому, кто писал в этих чатах за последние {thanks.DAYS} дней (каждому один раз).\n\n"
             f"Участников по последнему подсчёту: {thanks.num(reach['members'])} в {reach['chats']} чатах\n"
             f"Карточка уйдёт в: {len(chats)} чатов\nМонеты получат: {len(people)} человек по {thanks.num(amount)} 💵")
