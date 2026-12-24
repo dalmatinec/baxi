@@ -152,7 +152,7 @@ SECTIONS = {
         [("🧾 Заказы", "or:list", "primary"), ("🛍 Цены", "pr:list")],
         [("📢 Рассылка", "bc:new", "success"), ("🗓 Автопосты", "ad:list")],
         [("💡 Подсказки", "tip:list"), ("💳 USDT", "pay:info")],
-        [("✍️ Петиция", "pet:menu")],
+        [("✍️ Петиция", "pet:menu"), ("🎉 Раздача", "th:menu")],
     ]),
     "money": ("", [
         [("🧾 Заказы", "or:list"), ("📅 Аренды", "rent:list")],

@@ -15,6 +15,8 @@ router.include_routers(common.router, owner_cmds.router, chats.router, phrases.r
                       tips.router, guard.router, library.router, petition.router)
 from bot import seasonal  # noqa: E402
 
-router.include_routers(*seasonal.admin_routers())
+from bot.handlers.admin import thanks  # noqa: E402
+
+router.include_routers(thanks.router, *seasonal.admin_routers())
 if config.IS_MAIN:
     router.include_router(clients.router)
