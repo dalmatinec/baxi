@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Мешок Деда Мороза</title>
+<meta name="robots" content="noindex">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&family=Unbounded:wght@700;800&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#0b1030;color:#fff;font-family:Manrope,system-ui,sans-serif;user-select:none}
+#app{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:28px;text-align:center}
+.sky{position:fixed;inset:0;background:radial-gradient(120% 80% at 50% 0%,#24307a 0%,#0b1030 60%,#070a20 100%);z-index:-2}
+.glow{position:fixed;width:120vw;height:120vw;max-width:560px;max-height:560px;border-radius:50%;filter:blur(60px);opacity:.55;z-index:-1;animation:d 9s ease-in-out infinite}
+.g1{background:#c9184a;left:-40vw;top:-10vh}.g2{background:#06a77d;right:-45vw;bottom:-10vh;animation-direction:reverse}
+@keyframes d{50%{transform:translate(10vw,6vh) scale(1.15)}}
+.flake{position:fixed;top:-10px;border-radius:50%;background:#fff;animation:fall linear infinite;pointer-events:none}
+@keyframes fall{to{transform:translateY(110vh) translateX(30px)}}
+.bag{position:relative;width:220px;height:240px;margin:10px auto 18px;cursor:pointer;animation:shake 1.6s ease-in-out infinite}
+.bag:active{transform:scale(.96)}
+@keyframes shake{0%,70%,100%{transform:rotate(0)}75%{transform:rotate(-6deg)}80%{transform:rotate(6deg)}85%{transform:rotate(-4deg)}90%{transform:rotate(3deg)}}
+.sack{position:absolute;left:10px;right:10px;bottom:0;height:180px;border-radius:46% 46% 40% 40%/38% 38% 62% 62%;background:radial-gradient(circle at 35% 30%,#ef3b5f,#a3122f 70%);box-shadow:inset -18px -20px 40px rgba(0,0,0,.35)}
+.neck{position:absolute;left:70px;right:70px;top:30px;height:44px;border-radius:40% 40% 20% 20%;background:#c81d3f}
+.tie{position:absolute;left:60px;right:60px;top:66px;height:16px;border-radius:8px;background:#ffd166}
+.puff{position:absolute;left:50%;top:6px;width:110px;height:40px;margin-left:-55px;border-radius:50%;background:#fff}
+.star{position:absolute;left:50%;bottom:58px;margin-left:-24px;font-size:48px;filter:drop-shadow(0 0 12px #ffd166)}
+.open .bag{animation:none}.open .neck,.open .tie,.open .puff{transition:.5s;transform:translateY(-40px) rotate(-20deg);opacity:0}
+.burst{position:absolute;inset:0;pointer-events:none}
+.burst i{position:absolute;left:50%;top:50%;width:10px;height:10px;border-radius:50%;animation:b 1s ease-out forwards}
+@keyframes b{to{transform:translate(var(--x),var(--y)) scale(.4);opacity:0}}
+h1{font-family:Unbounded,sans-serif;font-size:26px;line-height:1.2;margin:6px 0}
+p{font-size:16px;line-height:1.5;margin:8px 0;opacity:.92}
+.prize{font-family:Unbounded,sans-serif;font-size:34px;color:#ffd166;margin:6px 0}
+.code{margin:14px auto 0;padding:14px 18px;border-radius:16px;background:#fff;color:#1d1b2e;font-weight:800;font-size:18px;word-break:break-all;user-select:text}
+.btn{display:inline-block;margin-top:16px;padding:14px 22px;border-radius:24px;background:#ffd166;color:#2b1d00;font-weight:800;text-decoration:none;border:0;font-size:16px}
+.ghost{background:rgba(255,255,255,.14);color:#fff}
+.sp{margin-top:18px;font-size:14px;opacity:.75}
+.spin{width:42px;height:42px;border-radius:50%;border:4px solid rgba(255,255,255,.2);border-top-color:#ffd166;animation:r 1s linear infinite}
+@keyframes r{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<div class="sky"></div><div class="glow g1"></div><div class="glow g2"></div>
+<div id="app"><div class="spin"></div></div>
+<script>
+(function () {
+  var tg = window.Telegram && Telegram.WebApp, app = document.getElementById('app');
+  if (tg) { try { tg.ready(); tg.expand(); tg.setHeaderColor && tg.setHeaderColor('#0b1030'); tg.disableVerticalSwipes && tg.disableVerticalSwipes(); } catch (e) {} }
+  for (var k = 0; k < 34; k++) { var f = document.createElement('div'), s = (k * 37) % 5 + 2; f.className = 'flake';
+    f.style.cssText = 'left:' + ((k * 53) % 100) + '%;width:' + s + 'px;height:' + s + 'px;opacity:' + (0.35 + ((k * 17) % 6) / 10) +
+      ';animation-duration:' + (7 + (k * 13) % 9) + 's;animation-delay:-' + ((k * 29) % 14) + 's'; document.body.appendChild(f); }
+  function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]; }); }
+  var init = tg ? tg.initData : '';
+  var param = (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) || '';
+  if (!init || param.charAt(0) !== 'b') { app.innerHTML = '<p>Открой мешок кнопкой в чате с Бакси</p>'; return; }
+  var q = '?b=' + encodeURIComponent(param), H = {'X-Init-Data': init};
+  function sponsor(d) { return d.sponsor ? '<div class="sp">🤝 Подарок от ' + esc(d.sponsor) + '</div>' +
+    (d.link ? '<a class="btn ghost" href="' + esc(d.link) + '" target="_blank">Перейти к ' + esc(d.sponsor) + '</a>' : '') : ''; }
+  function haptic(t) { try { tg.HapticFeedback.notificationOccurred(t); } catch (e) {} }
+  function show(d) {
+    if (d.state === 'gone') { app.innerHTML = '<h1>Мешка нет</h1><p>Похоже, его уже убрали</p>'; return; }
+    if (d.state === 'late') { haptic('error'); app.innerHTML = '<div style="font-size:72px">😢</div><h1>Опоздал!</h1><p>Мешок уже забрал <b>' +
+      esc(d.winner) + '</b> за ' + d.secs + ' сек</p><p>Внутри было: ' + esc(d.prize) + '</p>' + sponsor(d) +
+      '<p style="margin-top:18px">Следующий мешок может упасть в любой момент, следи за чатом</p>'; return; }
+    if (d.state === 'won' || d.state === 'mine') { haptic('success'); app.innerHTML = '<div style="font-size:72px">🎉</div><h1>Ты первый!</h1><p>Внутри:</p><div class="prize">' +
+      esc(d.prize) + '</div>' + (d.text ? '<div class="code">' + esc(d.text) + '</div><p>Этот же текст бот прислал тебе в личку, если ты его запускал</p>' : '') +
+      (d.contact ? '<p>Спонсор свяжется с тобой в Telegram</p>' : '') + sponsor(d); return; }
+    if (d.state === 'cond') { haptic('warning'); app.innerHTML = '<div style="font-size:64px">🔒</div><h1>Почти!</h1><p>' + esc(d.need).replace(/\n/g, '<br>') + '</p>' +
+      (d.channel ? '<a class="btn" href="https://t.me/' + esc(d.channel.replace('@', '')) + '" target="_blank">Подписаться</a>' : '') +
+      '<br><button class="btn ghost" id="again">Открыть ещё раз</button>' + sponsor(d);
+      document.getElementById('again').onclick = tryOpen; return; }
+    app.innerHTML = '<h1>Мешок Деда Мороза</h1><p>Жми на мешок, пока не забрали!</p>' +
+      '<div class="bag" id="bag"><div class="sack"></div><div class="neck"></div><div class="tie"></div><div class="puff"></div><div class="star">⭐</div><div class="burst" id="burst"></div></div>' + sponsor(d);
+    document.getElementById('bag').onclick = tryOpen;
+  }
+  var busy = false;
+  function tryOpen() {
+    if (busy) return; busy = true; app.classList.add('open');
+    var b = document.getElementById('burst');
+    if (b) for (var i = 0; i < 26; i++) { var s = document.createElement('i'), a = Math.random() * 6.28, r = 90 + Math.random() * 90;
+      s.style.cssText = 'background:' + ['#ffd166', '#ef476f', '#06d6a0', '#4cc9f0', '#fff'][i % 5] + ';--x:' + Math.cos(a) * r + 'px;--y:' + Math.sin(a) * r + 'px'; b.appendChild(s); }
+    fetch('/api/bag/open' + q, {method: 'POST', headers: H}).then(function (r) { return r.json(); })
+      .then(function (d) { setTimeout(function () { busy = false; app.classList.remove('open'); show(d); }, 700); })
+      .catch(function () { busy = false; app.innerHTML = '<p>Не получилось открыть, попробуй ещё раз</p>'; });
+  }
+  fetch('/api/bag' + q, {headers: H, cache: 'no-store'}).then(function (r) { if (!r.ok) throw 0; return r.json(); })
+    .then(show).catch(function () { app.innerHTML = '<p>Мешок сейчас недоступен, попробуй чуть позже</p>'; });
+})();
+</script>
+</body>
+</html>

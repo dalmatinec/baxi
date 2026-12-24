@@ -29,6 +29,13 @@ def settings_buttons() -> list[tuple]:
     return [b for m in _mods() for b in getattr(m, "SETTINGS_BUTTONS", [])]
 
 
+def web_routes(app) -> None:
+    """Входы для страниц на сайте (через тот же 127.0.0.1 и Caddy /api)."""
+    for m in _mods():
+        for add in getattr(m, "WEB", []):
+            add(app)
+
+
 def start_tasks(bot) -> list:
     import asyncio
     return [asyncio.create_task(t(bot)) for m in _mods() for t in getattr(m, "TASKS", [])]

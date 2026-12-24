@@ -102,6 +102,7 @@ html,body{margin:0;height:100%;background:#070a1c;color:#fff;font-family:Manrope
   var init = tg ? tg.initData : '';
   if (!init) { fail('Открой итоги через кнопку 🎁 Мои итоги в чате с Бакси'); return; }
   var param = (tg.initDataUnsafe && tg.initDataUnsafe.start_param) || '';
+  if (param.charAt(0) === 'b') { location.replace('/bag/' + location.search + location.hash); return; }   // 🎁 мешок Деда Мороза
   var api = '/api/itogi?c=' + encodeURIComponent(param);
 
   function load(cb) {

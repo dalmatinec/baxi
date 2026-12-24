@@ -154,6 +154,8 @@ def make_app(bot: Bot) -> web.Application:
     app.router.add_get("/api/itogi", api_itogi)
     app.router.add_post("/api/itogi/share", api_share)
     app.router.add_get("/api/itogi/p/{key}.jpg", api_portrait)
+    from bot import seasonal
+    seasonal.web_routes(app)   # 🎁 мешок Деда Мороза и другие сезонные страницы
     return app
 
 

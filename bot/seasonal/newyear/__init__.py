@@ -4,10 +4,11 @@
 
 from bot import config
 
-ROUTERS, ADMIN_ROUTERS, SETTINGS_BUTTONS, TASKS = [], [], [], []
+ROUTERS, ADMIN_ROUTERS, SETTINGS_BUTTONS, TASKS, WEB = [], [], [], [], []
 if not config.LITE:
-    from bot.seasonal.newyear import admin, handlers, tree
+    from bot.seasonal.newyear import admin, bag, handlers, tree
     ROUTERS = [handlers.router]
     ADMIN_ROUTERS = [admin.router]
     SETTINGS_BUTTONS = [("🎄 Новый год", "ny:menu")]
-    TASKS = [tree.run_scheduler]
+    TASKS = [tree.run_scheduler, bag.run_scheduler]
+    WEB = [bag.add_routes]
