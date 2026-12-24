@@ -23,7 +23,7 @@ async def _menu(cb: CallbackQuery) -> None:
     chats = await thanks.targets()
     people = await thanks.recipients([c["chat_id"] for c in chats])
     reach = await db.reach()
-    text = ("🎉 <b>Раздача</b>\n\nКрасивая карточка «Нас уже N!» с благодарностью во все чаты, где включена реклама, "
+    text = ("🎉 <b>Раздача</b>\n\nКрасивая карточка «Нас уже N!» с благодарностью и кнопкой на сайт во все чаты, "
             f"и монеты каждому, кто писал в этих чатах за последние {thanks.DAYS} дней (каждому один раз).\n\n"
             f"Участников по последнему подсчёту: {thanks.num(reach['members'])} в {reach['chats']} чатах\n"
             f"Карточка уйдёт в: {len(chats)} чатов\nМонеты получат: {len(people)} человек по {thanks.num(amount)} 💵")
@@ -54,9 +54,10 @@ async def cb_view(cb: CallbackQuery, bot: Bot) -> None:
     await cb.answer("Рисую...")
     img, text, _, _ = await thanks.preview(await _amount())
     if img:
-        await bot.send_photo(cb.from_user.id, BufferedInputFile(img, "thanks.jpg"), caption=text, parse_mode="HTML")
+        await bot.send_photo(cb.from_user.id, BufferedInputFile(img, "thanks.jpg"), caption=text, parse_mode="HTML",
+                             reply_markup=thanks.site_kb())
     else:
-        await bot.send_message(cb.from_user.id, text, parse_mode="HTML")
+        await bot.send_message(cb.from_user.id, text, parse_mode="HTML", reply_markup=thanks.site_kb())
 
 
 @router.callback_query(F.data == "th:go")
