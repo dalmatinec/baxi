@@ -306,7 +306,8 @@ def test_who_game_not_questions():
 
 def test_economy_catalog():
     from bot.economy import catalog
-    assert catalog.level_for(0) == 1 and catalog.level_for(250) == 2 and catalog.level_for(30250) == 12
+    assert catalog.level_for(0) == 1 and catalog.level_for(1199) == 1 and catalog.level_for(1200) == 2
+    assert 2900 <= catalog.xp_for(3) <= 3100 and 29000 <= catalog.xp_for(12) <= 32000   # Свой ~500, Легенда ~5000
     assert all(catalog.level_for(catalog.xp_for(n)) == n for n in range(1, 30))
     assert catalog.title_for(1) == "Новичок" and catalog.title_for(20) == "Бог чата"
     assert catalog.AWARD_COOLDOWN >= 30   # не чаще 2 раз в минуту

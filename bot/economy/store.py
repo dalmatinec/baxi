@@ -133,7 +133,7 @@ async def relevel() -> None:
     Опыт и монеты не трогаем; старый уровень запоминаем в peak, чтобы за повторный подъём не платить."""
     from bot import db
     from bot.economy import catalog
-    key = f"levels_step_{catalog.XP_STEP}"
+    key = f"levels_curve_{catalog.CURVE}"
     if await db.kv_get(key):
         return
     for table, keys in (("eco_users", "user_id"), ("eco_chat", "chat_id, user_id")):
