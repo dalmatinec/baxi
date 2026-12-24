@@ -114,6 +114,9 @@ async def cb_view(cb: CallbackQuery, bot: Bot) -> None:
     full += [{"slot": art.STAR, "kind": "star", "user_id": 1}]
     for items_, lit, cap in ((half, False, "Ёлка в процессе"), (full, True, "Полная, зажжена")):
         img = await asyncio.to_thread(art.render, items_, lit)
+        if not img:
+            return await bot.send_message(cb.from_user.id, "Не смог нарисовать ёлку: на сервере нет Pillow или numpy. "
+                                                           "Запусти обновление: bash deploy/update.sh")
         await bot.send_photo(cb.from_user.id, BufferedInputFile(img, "tree.jpg"), caption=cap)
 
 
