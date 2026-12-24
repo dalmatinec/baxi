@@ -44,7 +44,7 @@ async def recipients(chat_ids: list[int]) -> dict[int, str]:
     return {r["user_id"]: r["name"] or "" for r in rows if r["user_id"] > 0}
 
 
-def render(members: int, chats: int, amount: int) -> bytes | None:
+def render(members: int, chats: int, amount: int, talked: int = 0) -> bytes | None:
     """Карточка: кот в золотом круге с сиянием, конфетти, большое число, плашки, подарок и адрес сайта."""
     try:
         from PIL import Image, ImageDraw, ImageFilter
@@ -81,7 +81,7 @@ def render(members: int, chats: int, amount: int) -> bytes | None:
     except Exception:
         d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=(40, 20, 80))
     d = ImageDraw.Draw(img)
-    rib = "НАС УЖЕ"
+    rib = "В ЧАТАХ С БАКСИ"
     f = _font(34)
     tw = d.textlength(rib, font=f)
     d.rounded_rectangle((cx - tw / 2 - 30, cy + r - 6, cx + tw / 2 + 30, cy + r + 50), 28, fill=(239, 71, 111))
@@ -98,7 +98,7 @@ def render(members: int, chats: int, amount: int) -> bytes | None:
     d = ImageDraw.Draw(img)
     center(big, 690, 170, GOLD)
     col = (W - 2 * 110 - 24) // 2
-    for i, (label, value) in enumerate((("чатов", str(chats)), ("участников", big))):
+    for i, (label, value) in enumerate((("чатов", str(chats)), ("уже общались с Бакси", num(talked)))):
         x = 110 + i * (col + 24)
         _panel(img, (x, 900, x + col, 1010), alpha=34)
         d = ImageDraw.Draw(img)
@@ -126,10 +126,10 @@ def render(members: int, chats: int, amount: int) -> bytes | None:
     return out.getvalue()
 
 
-def caption(members: int, chats: int, amount: int) -> str:
-    return (f"🎉 <b>Нас уже {num(members)}!</b>\n\n"
-            f"Бакси живёт в {chats} чатах, и это всё благодаря вам. Спасибо, что общаетесь, играете и спорите "
-            "с котом 😼\n\n"
+def caption(members: int, chats: int, amount: int, talked: int = 0) -> str:
+    return (f"🎉 <b>Бакси уже в {chats} чатах, где {num(members)} человек!</b>\n\n"
+            + (f"{num(talked)} из вас уже общались с котом лично. " if talked else "")
+            + "Спасибо, что болтаете, играете и спорите с Бакси 😼\n\n"
             f"🎁 В честь этого каждому, кто писал в чате за последний месяц, <b>+{num(amount)} 💵</b> на кошелёк. "
             "Уже начислено!\nПроверить: /baksi\n\n"
             "<i>🎄 Монеты можно потратить на украшение ёлки вашего чата: напишите ёлка или /tree</i>")
@@ -138,9 +138,10 @@ def caption(members: int, chats: int, amount: int) -> str:
 async def preview(amount: int) -> tuple[bytes | None, str, int, int]:
     reach = await db.reach()
     chats = await targets()
-    img = await asyncio.to_thread(render, reach["members"], reach["chats"], amount)
+    talked = await db.people_count()
+    img = await asyncio.to_thread(render, reach["members"], reach["chats"], amount, talked)
     people = await recipients([c["chat_id"] for c in chats])
-    return img, caption(reach["members"], reach["chats"], amount), len(chats), len(people)
+    return img, caption(reach["members"], reach["chats"], amount, talked), len(chats), len(people)
 
 
 async def run(bot: Bot, amount: int) -> tuple[int, int]:
