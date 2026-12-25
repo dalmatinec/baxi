@@ -187,10 +187,11 @@ async def open_bag(bot: Bot, bag_id: int, user_id: int, name: str, chat_id: int 
     text = f"🎁 Мешок забрал {mention(user_id, name)}{where} за {secs} сек: {esc(prize_text(prize))}"
     if bag["sponsor"]:
         text += f"\n🤝 Подарок от <b>{esc(bag['sponsor'])}</b>"
+    me = await bot.me()
     for m in msgs:
         try:
             await bot.edit_message_text(text, chat_id=m["chat_id"], message_id=m["message_id"], parse_mode="HTML",
-                                        reply_markup=_sponsor_kb(bag))
+                                        reply_markup=after_kb(bag, me.username, m["chat_id"]))
         except Exception:
             pass
         if len(msgs) > 1:
@@ -199,11 +200,33 @@ async def open_bag(bot: Bot, bag_id: int, user_id: int, name: str, chat_id: int 
             "contact": prize.get("kind") == "contact"}
 
 
-def _sponsor_kb(bag):
-    if not bag["link"]:
-        return None
-    return InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=f"🤝 {bag['sponsor'] or 'Спонсор'}",
-                                                                       url=bag["link"])]])
+def after_kb(bag, username: str, chat_id: int) -> InlineKeyboardMarkup:
+    """После того как мешок забрали: кнопка остаётся. Победитель снова видит свой приз (и код),
+    остальные видят красивое Опоздал. Плюс кнопка спонсора, если есть."""
+    rows = [[InlineKeyboardButton(text="🎁 Открыть", url=link(username, bag["id"], chat_id))]]
+    if bag["link"]:
+        rows.append([InlineKeyboardButton(text=f"🤝 {bag['sponsor'] or 'Спонсор'}", url=bag["link"])])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+async def fix_old(bot: Bot) -> None:
+    """Один раз: мешкам, которые уже забрали (за последние 2 дня), вернуть кнопку Открыть."""
+    if await db.kv_get("bag_kb_fix") == "1":
+        return
+    await db.kv_set("bag_kb_fix", "1")
+    await ensure()
+    me = await bot.me()
+    for b in await db.fetch_all("SELECT * FROM ny_bags WHERE winner_id != 0 AND created > ?", (time.time() - 2 * 86400,)):
+        msgs = await db.fetch_all("SELECT chat_id, message_id FROM ny_bag_msgs WHERE bag_id = ?", (b["id"],))
+        if not msgs and b["message_id"]:
+            msgs = [{"chat_id": b["chat_id"], "message_id": b["message_id"]}]
+        for m in msgs:
+            try:
+                await bot.edit_message_reply_markup(chat_id=m["chat_id"], message_id=m["message_id"],
+                                                    reply_markup=after_kb(b, me.username, m["chat_id"]))
+            except Exception:
+                pass
+            await asyncio.sleep(0.3)
 
 
 # ---------- авто-мешки по расписанию ----------
@@ -216,6 +239,10 @@ def _day_plan(day: str, per_day: int) -> list[float]:
 
 
 async def run_scheduler(bot: Bot) -> None:
+    try:
+        await fix_old(bot)
+    except Exception:
+        log.exception("Мешки: вернуть кнопки")
     while True:
         try:
             cfg = await settings()

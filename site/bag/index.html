@@ -60,10 +60,11 @@ p{font-size:16px;line-height:1.5;margin:8px 0;opacity:.92}
   function haptic(t) { try { tg.HapticFeedback.notificationOccurred(t); } catch (e) {} }
   function show(d) {
     if (d.state === 'gone') { app.innerHTML = '<h1>Мешка нет</h1><p>Похоже, его уже убрали</p>'; return; }
-    if (d.state === 'late') { haptic('error'); app.innerHTML = '<div style="font-size:72px">😢</div><h1>Опоздал!</h1><p>Мешок уже забрал <b>' +
-      esc(d.winner) + '</b> за ' + d.secs + ' сек</p><p>Внутри было: ' + esc(d.prize) + '</p>' + sponsor(d) +
-      '<p style="margin-top:18px">Следующий мешок может упасть в любой момент, следи за чатом</p>'; return; }
-    if (d.state === 'won' || d.state === 'mine') { haptic('success'); app.innerHTML = '<div style="font-size:72px">🎉</div><h1>Ты первый!</h1><p>Внутри:</p><div class="prize">' +
+    if (d.state === 'late') { haptic('error'); app.innerHTML = '<div class="bag" style="animation:none;opacity:.55;filter:grayscale(.6)"><div class="sack"></div><div class="star">💨</div></div>' +
+      '<h1>Опоздал!</h1><p>Мешок забрал <b>' + esc(d.winner) + '</b> всего за ' + d.secs + ' сек</p>' +
+      '<p>Внутри было: <b>' + esc(d.prize) + '</b></p><div class="prize" style="font-size:24px;margin-top:14px">Удачи в следующий раз 🍀</div>' +
+      '<p>Дед Мороз ещё вернётся: мешки падают в чат в любой момент, следи и жми первым</p>' + sponsor(d); return; }
+    if (d.state === 'won' || d.state === 'mine') { haptic('success'); app.innerHTML = '<div style="font-size:72px">🎉</div><h1>' + (d.state === 'mine' ? 'Это твой мешок!' : 'Ты первый!') + '</h1><p>Внутри:</p><div class="prize">' +
       esc(d.prize) + '</div>' + (d.text ? '<div class="code">' + esc(d.text) + '</div><p>Этот же текст бот прислал тебе в личку, если ты его запускал</p>' : '') +
       (d.contact ? '<p>Спонсор свяжется с тобой в Telegram</p>' : '') + sponsor(d); return; }
     if (d.state === 'cond') { haptic('warning'); app.innerHTML = '<div style="font-size:64px">🔒</div><h1>Почти!</h1><p>' + esc(d.need).replace(/\n/g, '<br>') + '</p>' +
