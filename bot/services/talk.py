@@ -414,25 +414,49 @@ async def phrase_answer(bot: Bot, chat, message: Message, author: str) -> None:
     # по ситуации: смеются, матерятся или обычный разговор
     text = message.text or message.caption or ""
     cat = "laugh" if is_laugh(text) else "mat" if is_mat(text) else "text"
-    phrase = await db.random_phrase(cat) or await db.random_phrase("text")
+    phrase = await _fresh_phrase(chat_id, cat) or await _fresh_phrase(chat_id, "text")
     if not phrase:
         return
-    if cat != "text" or random.random() < 0.5:
+    if cat != "text" or random.random() >= TAG_CHANCE:
         await send_text(bot, chat, esc(phrase), phrase, reply_to=message, reply_name=author)
         return
-    # тегнуть кого-нибудь из недавно писавших, как живой участник
+    # тегнуть кого-нибудь из недавно писавших, как живой участник (одного человека не чаще раза в 3 часа)
+    now = time.time()
+    seen = _tagged.setdefault(chat_id, {})
     people = [u for u in await db.active_users(chat_id, days=1, limit=30)
-              if u["user_id"] != bot.id and u["user_id"] not in config.CREATOR_IDS]
+              if u["user_id"] != bot.id and u["user_id"] not in config.CREATOR_IDS
+              and now - seen.get(u["user_id"], 0) > TAG_GAP]
     if not people:
         await send_text(bot, chat, esc(phrase), phrase, reply_to=message, reply_name=author)
         return
     who = random.choice(people)
-    tagged = await db.random_phrase("tag")
+    seen[who["user_id"]] = now
+    tagged = await _fresh_phrase(chat_id, "tag")
     if tagged and "{name}" in tagged:
         html_text = esc(tagged).replace("{name}", mention(who["user_id"], who["name"]), 1)
         return await send_text(bot, chat, html_text, tagged.replace("{name}", who["name"]), thread=thread_of(message))
     await send_text(bot, chat, f"{mention(who['user_id'], who['name'])}, {esc(phrase)}",
                     f"{who['name']}, {phrase}", thread=thread_of(message))
+
+
+TAG_CHANCE = 0.2          # из заготовленных реплик тегом кого-то: было 0.5, выходило слишком часто
+TAG_GAP = 3 * 3600        # одного человека заготовкой тегаем не чаще раза в 3 часа
+_tagged: dict[int, dict[int, float]] = {}    # чат → кого когда тегнул заготовкой
+_said: dict[tuple[int, str], list[str]] = {}  # (чат, вид) → последние заготовки, чтобы не повторяться
+
+
+async def _fresh_phrase(chat_id: int, cat: str) -> str:
+    """Заготовка, которой не было среди 12 последних такого вида в этом чате."""
+    recent = _said.setdefault((chat_id, cat), [])
+    phrase = ""
+    for _ in range(8):
+        phrase = await db.random_phrase(cat) or ""
+        if phrase and phrase not in recent:
+            break
+    if phrase:
+        recent.append(phrase)
+        del recent[:-12]
+    return phrase
 
 
 _greeted: dict[int, list[str]] = {}   # последние приветствия в чате, чтобы не повторяться
