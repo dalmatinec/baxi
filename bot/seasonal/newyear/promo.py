@@ -22,7 +22,7 @@ CREATE TABLE IF NOT EXISTS ny_promo_used (
     PRIMARY KEY (code, chat_id)
 );
 """
-_PROMO = re.compile(r"^\s*(?:промокод|promo|/promo)(?:@\w+)?\s+([A-Za-zА-Яа-яЁё0-9_-]{3,30})\s*$", re.I)
+_PROMO = re.compile(r"^\s*(?:промокод|promo|/promo)(?:@\w+)?\s+([A-Za-zА-Яа-яЁё0-9 _-]{3,30}?)\s*$", re.I)
 _ready = False
 
 
@@ -35,7 +35,20 @@ async def ensure() -> None:
 
 
 def norm(code: str) -> str:
-    return code.strip().upper().replace("Ё", "Е")
+    return code.strip().upper().replace("Ё", "Е").replace(" ", "")
+
+
+_BARE = re.compile(r"^\s*[A-Za-zА-Яа-яЁё0-9 _-]{3,30}\s*$")
+
+
+async def bare_code(message) -> dict | bool:
+    """Человек написал в чате просто код (Бакси 2027, БАКСИ2027): если такой промокод есть, ловим."""
+    text = message.text or ""
+    if not _BARE.match(text) or not any(ch.isdigit() for ch in text):
+        return False
+    await ensure()
+    rows = await db.fetch_all("SELECT code FROM ny_promo WHERE code = ?", (norm(text),))
+    return {"code": rows[0]["code"]} if rows else False
 
 
 async def codes() -> list:
@@ -90,11 +103,19 @@ async def activate(chat_id: int, user_id: int, code: str) -> str:
 
 @router.message(F.chat.type.in_(GROUPS), F.text.regexp(_PROMO))
 async def on_promo(message: Message, bot: Bot, chat_row=None) -> None:
+    await _apply(message, bot, chat_row, _PROMO.match(message.text).group(1))
+
+
+@router.message(F.chat.type.in_(GROUPS), F.text, bare_code)
+async def on_bare(message: Message, bot: Bot, code: str, chat_row=None) -> None:
+    await _apply(message, bot, chat_row, code)
+
+
+async def _apply(message: Message, bot: Bot, chat_row, code: str) -> None:
     from bot.services import perms
     from bot.services.out import say
     if chat_row is None:
         return
-    code = _PROMO.match(message.text).group(1)
     if not await perms.is_admin(bot, message):
         return await say(bot, message.chat.id, "Промокод вводят админы чата", reply_to=message)
     await say(bot, message.chat.id, await activate(message.chat.id, message.from_user.id, code), reply_to=message)
