@@ -28,6 +28,9 @@ START_LAYOUT = 8   # 2,4: новые кнопки, 3: аватарка на пр
 async def upgrade_start() -> None:
     """Если главное меню сохранено в базе (менял текст в админке): текст не трогаем, кнопки ставим новые
     (если ещё не ставили), картинку ставим, только если её не было."""
+    if await db.kv_get("wl_screen_v2") != "1":   # свой бот теперь 100$ в месяц или 300$ навсегда: старый экран убираем
+        await db.reset_screen("wl")
+        await db.kv_set("wl_screen_v2", "1")
     done = await db.kv_get("start_layout") or "0"
     if done == str(START_LAYOUT):
         return
@@ -90,7 +93,7 @@ async def render(bot: Bot, key: str, user: User | None) -> tuple[str, str, Inlin
               "botname": esc(config.DEFAULT_NAME or getattr(me, "first_name", "") or "")}
     if any(f"{{{k}}}" in text for k in ("chats", "members", "dm")):
         values.update({k: f"{v:,}".replace(",", " ") for k, v in (await db.reach()).items()})
-    for key_, kind in (("rent_price", "rent"), ("wl_price", "wl")):
+    for key_, kind in (("rent_price", "rent"), ("wl_price", "wl"), ("wlf_price", "wlf")):
         if f"{{{key_}}}" in text:
             product = await db.product_by_kind(kind)
             values[key_] = f"{product['price']:g}" if product else "?"

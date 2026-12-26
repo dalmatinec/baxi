@@ -45,6 +45,10 @@ async def cmd_start(message: Message, bot: Bot, state: FSMContext, command: Comm
     if args == "nick":  # купил ник в чате: сразу экран настройки
         from bot.handlers.stars import look_screen
         return await look_screen(message, message.from_user)
+    if args.startswith("r") and args[1:].isdigit():   # 🎁 пришёл по реферальной ссылке: запоминаем, кто позвал
+        from bot.services import referral
+        await referral.bind(message.from_user.id, int(args[1:]))
+        return await menu.show(bot, message, "start")
     if args == "val":   # 💌 кнопка из подсказки: сразу валентинка
         from bot.handlers.extras import start_valentine
         return await start_valentine(message, message.from_user)

@@ -222,4 +222,9 @@ async def cb_rent_chat(cb: CallbackQuery, bot: Bot) -> None:
 
 @router.callback_query(F.data == "act:wl_pay")
 async def cb_wl_pay(cb: CallbackQuery, bot: Bot) -> None:
-    await _service_order(bot, cb, "wl", "Свой бот")
+    await _service_order(bot, cb, "wl", "Свой бот на 30 дней")
+
+
+@router.callback_query(F.data == "act:wlf_pay")
+async def cb_wlf_pay(cb: CallbackQuery, bot: Bot) -> None:
+    await _service_order(bot, cb, "wlf", "Свой бот навсегда")

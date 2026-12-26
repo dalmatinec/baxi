@@ -29,13 +29,16 @@ DEFAULT_PRODUCTS = [
     ("dm", "✉️ Рассылка в личку бота", 18, 1, 4),
 ]
 # не реклама, а оплата аренды и своего бота: продаются через те же заказы и ту же оплату USDT
-SERVICE_PRODUCTS = [("rent", "📅 Аренда бота на 30 дней", 35, 30, 20), ("wl", "💼 Свой бот", 500, 1, 21)]
-RENT_PRICE = 35   # $ в месяц; цену потом можно менять в админке (Реклама → Форматы и цены)
-WL_PRICE = 500
-SERVICE_KINDS = {"rent", "wl", "coins"}   # coins: монеты на кошелёк, days = сколько монет
+SERVICE_PRODUCTS = [("rent", "📅 Аренда бота на 30 дней", 60, 30, 20), ("wl", "🤖 Свой бот на 30 дней", 100, 30, 21),
+                    ("wlf", "🤖 Свой бот навсегда", 300, 0, 22)]
+RENT_PRICE = 60   # $ в месяц; цену потом можно менять в админке (Реклама → Форматы и цены)
+WL_PRICE, WLF_PRICE = 100, 300
+SERVICE_KINDS = {"rent", "wl", "wlf", "coins"}   # coins: монеты на кошелёк, days = сколько монет
+REF_SHARE = 0.30   # 🎁 пригласивший получает 30% от оплаты аренды и своего бота
 KIND_TEXT = {
     "rent": "бот в твоём чате на 30 дней, со своим характером и всеми фишками",
-    "wl": "свой бот: исходный код, любые настройки, установка на твой сервер",
+    "wl": "свой бот на 30 дней: своё имя, аватарка и @username, только ваши чаты",
+    "wlf": "свой бот навсегда: своё имя, аватарка и @username, только ваши чаты",
     "coins": "монеты на кошелёк (общий во всех чатах)",
     "groups": "пост выходит во всех чатах сети, где включена реклама",
     "pin_groups": "пост выходит во всех чатах сети и висит в закрепе сутки",
@@ -268,6 +271,12 @@ async def mark_paid(bot: Bot, order_id: int, tx: str = "manual") -> None:
     if not order or order["status"] not in ("awaiting", "moderation"):
         return
     await db.update_order(order_id, status="paid", tx=tx, paid_at=time.time())
+    if order["kind"] in ("rent", "wl", "wlf"):   # 🎁 30% пригласившему
+        try:
+            from bot.services import referral
+            await referral.on_paid(bot, order)
+        except Exception:
+            log.exception("Рефералы: начисление за заказ %s", order_id)
     await _tell(bot, order["user_id"], f"💸 Оплата заказа #{order_id} получена, спасибо!"
                                        + ("" if order["kind"] in SERVICE_KINDS else " Публикую."))
     await notify.owners(bot, f"💸 Заказ #{order_id} оплачен ({esc(order['title'])}), запускаю")
@@ -347,8 +356,8 @@ async def run_service(bot: Bot, order) -> None:
         await notify.owners(bot, f"📅 Аренда в {esc(chat['title'])} оплачена до {until} ({esc(order['user_name'])})")
         return
     await db.update_order(oid, status="done", result="оплачено, ждёт установки")
-    await _tell(bot, order["user_id"], "✅ Оплата получена! Скоро с тобой свяжутся, чтобы настроить твоего бота. "
-                                       "Можешь сразу написать пожелания: имя, характер, для каких чатов.",
+    await _tell(bot, order["user_id"], "✅ Оплата получена! Твой бот будет готов в течение суток. Напиши сразу: "
+                                       "имя бота, характер и в каких чатах он будет работать.",
                 InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(
                     text="📝 Написать пожелания", callback_data="act:support:свой бот", style="primary")]]))
     kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(
@@ -444,6 +453,15 @@ async def run_scheduler(bot: Bot) -> None:
                 price = int(price) if price == int(price) else price
             await db.update_product(p["id"], price=price)
         await db.kv_set("prices_2027", "1")
+    if await db.kv_get("prices_2027b") != "1":   # один раз (27.12.2026): аренда 60$, свой бот 100$ в месяц или 300$ навсегда
+        for p in await db.products(enabled_only=False):
+            if p["kind"] == "rent":
+                await db.update_product(p["id"], price=RENT_PRICE)
+            elif p["kind"] == "wl":
+                await db.update_product(p["id"], price=WL_PRICE, days=30, title="🤖 Свой бот на 30 дней")
+            elif p["kind"] == "wlf":
+                await db.update_product(p["id"], price=WLF_PRICE)
+        await db.kv_set("prices_2027b", "1")
     while True:
         try:
             await tick(bot)

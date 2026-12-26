@@ -345,3 +345,78 @@ async def cb_val_ban(cb: CallbackQuery) -> None:
 async def cb_val_off(cb: CallbackQuery) -> None:
     await _kv_add("val_off", cb.from_user.id)
     await cb.answer("🚫 Валентинки тебе больше не придут", show_alert=True)
+
+
+# ---------- 🎁 рефералы ----------
+
+_ref_wait: set[int] = set()
+
+
+async def ref_screen(user_id: int, bot: Bot) -> tuple[str, InlineKeyboardMarkup]:
+    from bot.services import referral
+    me = await bot.me()
+    w = await referral.wallet(user_id)
+    text = ("🎁 <b>Приглашай и зарабатывай</b>\n\n"
+            "Дай свою ссылку админу другого чата. Когда он оплатит Бакси или своего бота, ты получишь "
+            f"<b>30%</b> от суммы. С аренды за 60$ это <b>18$</b> тебе, и так за каждую оплату.\n\n"
+            f"🔗 Твоя ссылка:\n<code>{referral.link(me.username or '', user_id)}</code>\n\n"
+            f"👥 Пришли по ссылке: <b>{w['invited']}</b> · платят: <b>{w['paying']}</b>\n"
+            f"💰 Баланс: <b>{w['balance']:g}$</b> · всего заработано: {w['earned']:g}$\n"
+            f"<i>Вывод от {referral.MIN_OUT}$ на кошелёк USDT, обычно в течение суток.</i>")
+    from urllib.parse import quote
+    share = ("https://t.me/share/url?url=" + quote(referral.link(me.username or "", user_id))
+             + "&text=" + quote("Бакси: живой бот для чата с играми и модерацией 🤖"))
+    kb_ = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="📤 Поделиться", url=share, style="success"),
+         InlineKeyboardButton(text="💸 Вывести", callback_data="rf:out")],
+        [InlineKeyboardButton(text="⬅️ Профиль", callback_data="pf:home")]])
+    return text, kb_
+
+
+@router.callback_query(F.data == "rf:menu")
+async def cb_ref(cb: CallbackQuery, bot: Bot) -> None:
+    text, markup = await ref_screen(cb.from_user.id, bot)
+    await cb.answer()
+    try:
+        await cb.message.edit_text(text, parse_mode="HTML", reply_markup=markup)
+    except Exception:
+        await cb.message.answer(text, parse_mode="HTML", reply_markup=markup)
+
+
+@router.callback_query(F.data == "rf:out")
+async def cb_ref_out(cb: CallbackQuery) -> None:
+    from bot.services import referral
+    w = await referral.wallet(cb.from_user.id)
+    if w["balance"] < referral.MIN_OUT:
+        return await cb.answer(f"Вывести можно от {referral.MIN_OUT}$, у тебя {w['balance']:g}$", show_alert=True)
+    _ref_wait.add(cb.from_user.id)
+    await cb.answer()
+    await cb.message.answer(f"💸 Пришли адрес кошелька USDT (TON или TRC20) одним сообщением. Выведу "
+                            f"<b>{w['balance']:g}$</b>.", parse_mode="HTML", reply_markup=kb([[("✖️ Отмена", "rf:x")]]))
+
+
+@router.callback_query(F.data == "rf:x")
+async def cb_ref_cancel(cb: CallbackQuery) -> None:
+    _ref_wait.discard(cb.from_user.id)
+    await cb.answer("Отменено")
+
+
+@router.message(F.chat.type == "private", F.text, F.from_user.id.func(lambda uid: uid in _ref_wait))
+async def on_ref_wallet(message: Message, bot: Bot) -> None:
+    from bot.services import referral
+    _ref_wait.discard(message.from_user.id)
+    ok, text = await referral.request_payout(bot, message.from_user, message.text.strip())
+    await message.answer(("✅ " if ok else "😔 ") + text)
+
+
+@router.callback_query(F.data.startswith("rf:paid:"))
+async def cb_ref_paid(cb: CallbackQuery, bot: Bot) -> None:
+    if cb.from_user.id not in config.OWNER_IDS:
+        return await cb.answer()
+    from bot.services import referral
+    text = await referral.mark_paid(bot, int(cb.data.split(":")[2]))
+    await cb.answer(text, show_alert=True)
+    try:
+        await cb.message.edit_reply_markup(reply_markup=None)
+    except Exception:
+        pass
