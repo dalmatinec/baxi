@@ -448,6 +448,7 @@ NEW_COLUMNS = {
         "rules_text": "TEXT NOT NULL DEFAULT ''",         # правила чата (HTML): /rules, кнопка под приветствием
         "greet_rules_btn": "INTEGER NOT NULL DEFAULT 1",  # кнопка 📜 Правила под приветствием
         "biggames": "INTEGER NOT NULL DEFAULT 0",         # 🏆 большие игры (аукцион, детектив, последний день)
+        "greet_buttons": "TEXT NOT NULL DEFAULT ''",      # свои кнопки под приветствием (JSON, до 5)
         "last_qday": "TEXT NOT NULL DEFAULT ''",          # когда последний раз задавали
         "qday_queue": "TEXT NOT NULL DEFAULT ''",         # свои вопросы дня от админа, по строке
         "revive": "INTEGER NOT NULL DEFAULT 0",           # через сколько минут тишины оживлять чат (0 выкл)
@@ -485,7 +486,7 @@ CHAT_FIELDS = {"bot_name", "aliases", "persona", "topic", "chance", "ai_share",
                "quiet_until", "humor", "mat", "banned", "protect_admins", "call_text", "call_who", "call_style",
                "call_max", "trial", "rand", "news", "words", "vision_chance", "draw", "qday", "last_qday", "qday_queue", "revive", "revive_mode", "b2b_jump", "last_revive", "free", "trial_used", "last_nudge",
                "spor", "spor_hour", "spor_len", "last_spor", "hero", "last_hero", "comeback", "comeback_days", "moved_to", "call_by",
-               "greet_text", "rules_text", "greet_rules_btn", "biggames"}
+               "greet_text", "rules_text", "greet_rules_btn", "biggames", "greet_buttons"}
 AD_FIELDS = {"title", "media_kind", "file_id", "text_html", "buttons", "interval",
              "enabled", "delete_prev"}
 
@@ -540,6 +541,8 @@ async def connect() -> None:
             await part.init()
     except ImportError:
         pass
+    from bot.services import sponsors   # 🤝 спонсоры в приветствии
+    await sponsors.ensure()
     # другие боты (бот-друг) не участники: из топов, пары дня, репутации и игр. Юзернейм на «bot» бывает только у ботов
     await _db.execute("DELETE FROM users WHERE lower(username) LIKE '%bot'")
     await _db.commit()
@@ -724,7 +727,7 @@ async def migrate_chat(old_id: int, new_id: int) -> None:
     if await get_chat(old_id):
         await conn().execute("DELETE FROM chats WHERE chat_id = ?", (new_id,))
     for table in ("chats", "users", "history", "ad_sends", "couples", "daily_stats", "msg_reacts",
-                  "pair_polls", "rep_points", "rep_log", "quiz_scores"):
+                  "pair_polls", "rep_points", "rep_log", "quiz_scores", "greet_sponsors"):
         await conn().execute(f"UPDATE OR IGNORE {table} SET chat_id = ? WHERE chat_id = ?", (new_id, old_id))
     try:   # 🛡 bot/guard: модерация, должники, топы, ФК
         from bot.guard.moderation import transfer
@@ -2004,7 +2007,7 @@ SETTING_FIELDS = ["bot_name", "aliases", "persona", "topic", "chance", "ai_share
                   "pairpoll", "results", "results_hour", "rep", "bday", "shop", "quiz", "quiz_count", "quiet_from",
                   "quiet_to", "humor", "mat", "banned", "protect_admins", "call_text", "call_who", "call_style",
                   "call_max", "spor", "spor_hour", "spor_len", "hero", "comeback", "comeback_days", "call_by",
-                  "greet_text", "rules_text", "greet_rules_btn", "biggames"]
+                  "greet_text", "rules_text", "greet_rules_btn", "biggames", "greet_buttons"]
 MOVE_TABLES = ["rep_points", "quiz_scores", "call_list"]   # переносятся целиком, с заменой chat_id
 
 
@@ -2075,6 +2078,10 @@ async def move_chat(src: int, dst: int) -> dict:
                                "WHERE chat_id = ? AND word NOT IN (SELECT word FROM triggers WHERE chat_id = ?)",
                                (dst, src, dst))
     counts["triggers"] = cur.rowcount
+    # 🤝 спонсоры приветствия: дописываем тех, кого в новом чате ещё нет
+    await conn().execute("INSERT INTO greet_sponsors (chat_id, name, url, about, created) SELECT ?, name, url, about, created "
+                         "FROM greet_sponsors WHERE chat_id = ? AND name NOT IN (SELECT name FROM greet_sponsors "
+                         "WHERE chat_id = ?)", (dst, src, dst))
     # люди: заметки бота, дни рождения, счётчик сообщений. Кого бот уже видел в новом чате, дописываем
     cols = [c for c in await _columns("users") if c != "chat_id"]
     names = ", ".join(cols)

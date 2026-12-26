@@ -506,12 +506,24 @@ async def greet(bot: Bot, chat, user_id: int, name: str, thread: int | None = No
         tpl = await _greet_phrase(chat["chat_id"])
         plain = prompts.drop_commas(tpl.replace("{name}", name))
         html_text = esc(plain).replace(esc(name), mention(user_id, name), 1)
-    me = await bot.me()
-    markup = rules_markup(me.username or "", chat)
-    if markup is not None:   # правила заданы: приветствие с кнопкой 📜 Правила
-        await say(bot, chat["chat_id"], html_text, thread=thread, markup=markup)
+    tail, markup = await greet_extras(bot, chat, name)
+    if tail or markup is not None:   # спонсор, свои кнопки или 📜 Правила
+        await say(bot, chat["chat_id"], html_text + tail, thread=thread, markup=markup)
         return
     await send_text(bot, chat, html_text, plain, thread=thread)
+
+
+async def greet_extras(bot: Bot, chat, newbie: str) -> tuple[str, object]:
+    """Под приветствием: намёк на спонсора (по очереди, каждого до 2 раз в день), его кнопка, свои кнопки, 📜 Правила."""
+    from bot.services import sponsors
+    me = await bot.me()
+    try:
+        sponsor = await sponsors.next_one(chat["chat_id"])
+        tail = f"\n\n🤝 {await sponsors.hint(chat, sponsor, newbie)}" if sponsor is not None else ""
+        return tail, sponsors.buttons(chat, sponsor, me.username or "")
+    except Exception:
+        log.exception("Спонсоры в приветствии, чат %s", chat["chat_id"])
+        return "", rules_markup(me.username or "", chat)
 
 
 def rules_markup(bot_username: str, chat):
@@ -537,8 +549,8 @@ async def greet_custom(bot: Bot, chat, user_id: int, name: str, thread: int | No
         add = prompts.clean_reply(add or "", chat["bot_name"], limit=200)
         if add:
             html += f"\n\n<i>{esc(add)}</i>"
-    me = await bot.me()
-    await say(bot, chat["chat_id"], html, thread=thread, markup=rules_markup(me.username or "", chat))
+    tail, markup = await greet_extras(bot, chat, name)
+    await say(bot, chat["chat_id"], html + tail, thread=thread, markup=markup)
 
 
 def plans_persona(chat) -> str:

@@ -49,6 +49,10 @@ class McQday(StatesGroup):
     add = State()
 
 
+class McSponsor(StatesGroup):
+    add = State()
+
+
 def _kb(rows: list[list[tuple]]) -> InlineKeyboardMarkup:
     out = []
     for row in rows:
@@ -412,21 +416,46 @@ async def section(target, chat_id: int, sec: str) -> None:
                 ([("🎮 Игры с записью", f"mm:g:{cid}")] if _guard_on() else []) + [("📊 Статистика", f"mc:s:{cid}:stats")],
                 back]
     elif sec == "hello":
+        from bot.services import sponsors
         rules_set = bool((c["rules_text"] or "").strip())
         own = (c["greet_text"] or "").strip()
+        spons = await sponsors.listing(cid)
+        own_btns = _greet_btn_count(c)
         text = ("👋 <b>Приветствие и правила</b>\n\n"
                 f"Приветствие новичков: <b>{'включено' if c['greet'] else 'выключено'}</b>\n"
                 f"Текст: <b>{'свой' if own else 'придумываю сам каждый раз'}</b>\n"
                 f"Кнопка 📜 Правила под приветствием: <b>{'есть' if c['greet_rules_btn'] and rules_set else 'нет'}</b>\n"
                 f"Правила чата: <b>{'заданы' if rules_set else 'не заданы'}</b>, в чате по команде /rules или слову "
-                "правила\n\n"
+                "правила\n"
+                f"🤝 Спонсоры: <b>{len(spons) or 'нет'}</b> · 🔘 Свои кнопки: <b>{own_btns or 'нет'}</b>\n\n"
                 + (f"<b>Свой текст:</b>\n<blockquote>{own}</blockquote>\n" if own else "")
                 + "<i>В своём тексте {name} заменится на имя новичка. Я всё равно добавлю к нему пару слов от себя.</i>")
         rows = [[(f"{'✅' if c['greet'] else '❌'} Приветствие", f"mc:t:{cid}:greet"),
                  ("✏️ Свой текст", f"mc:e:{cid}:greet_text")],
                 [("📜 Правила чата", f"mc:e:{cid}:rules_text"),
                  (f"{'✅' if c['greet_rules_btn'] else '❌'} Кнопка правил", f"mc:t:{cid}:greet_rules_btn")],
+                [(f"🤝 Спонсоры ({len(spons)})", f"mc:s:{cid}:spons"),
+                 (f"🔘 Кнопки ({own_btns})", f"mc:e:{cid}:greet_buttons")],
                 [("⬅️ Управление", f"mc:s:{cid}:kit")]]
+    elif sec == "spons":
+        from bot.services import sponsors
+        spons = await sponsors.listing(cid)
+        day = sponsors._today()
+        listing = "\n".join(
+            f"{i}. <b>{esc(s['name'])}</b>" + (" 🔗" if s["url"] else "")
+            + (f"\n   <i>{esc(short(s['about'], 80))}</i>" if s["about"] else "")
+            + f"\n   сегодня показан {s['shown'] if s['day'] == day else 0} из {sponsors.PER_DAY}"
+            for i, s in enumerate(spons, 1)) or "Пока нет"
+        text = ("🤝 <b>Спонсоры в приветствии</b>\n\n"
+                "Когда в чат заходит новичок, под приветствием я упоминаю одного спонсора и ставлю его кнопку. "
+                f"Спонсоры идут по очереди, каждый не больше {sponsors.PER_DAY} раз в день. Когда все показаны, "
+                f"приветствие идёт без рекламы. До {sponsors.MAX_SPONSORS} спонсоров.\n\n"
+                "Есть своя фраза: показываю её слово в слово. Нет фразы: сам упоминаю название в одной шутке.\n\n"
+                f"{listing}")
+        rows = [[(f"🗑 {short(s['name'], 16)}", f"mc:sd:{cid}:{s['id']}")] for s in spons]
+        rows = [sum(rows[i:i + 2], []) for i in range(0, len(rows), 2)]
+        rows += [[("➕ Добавить спонсора", f"mc:sa:{cid}", "success")] if len(spons) < sponsors.MAX_SPONSORS else [],
+                 [("⬅️ Приветствие", f"mc:s:{cid}:hello")]]
     elif sec == "tools":
         text = ("🧰 <b>Перенос и экспорт</b>\n\n"
                 "📦 <b>Перенести в другой чат</b>: если этот чат пропал, забанили или вы переехали в новую группу. "
@@ -622,8 +651,16 @@ async def cb_value(cb: CallbackQuery, bot: Bot) -> None:
 
 
 EDIT_BACK = {"banned": "rules", "call_text": "call", "voice_every": "fx_voice", "ai_share": "act",
-             "greet_text": "hello", "rules_text": "hello"}
-CAN_BE_EMPTY = {"aliases", "banned", "call_text", "greet_text", "rules_text"}
+             "greet_text": "hello", "rules_text": "hello", "greet_buttons": "hello"}
+CAN_BE_EMPTY = {"aliases", "banned", "call_text", "greet_text", "rules_text", "greet_buttons"}
+
+
+def _greet_btn_count(chat) -> int:
+    import json
+    try:
+        return sum(len(r) for r in json.loads(chat["greet_buttons"] or "[]"))
+    except ValueError:
+        return 0
 
 
 @router.callback_query(F.data.startswith("mc:ai:"))
@@ -670,6 +707,13 @@ async def cb_edit(cb: CallbackQuery, bot: Bot, state: FSMContext) -> None:
     await state.set_state(McEdit.value)
     await state.update_data(chat_id=int(cid), field=field)
     current = chat[field] if field in ("call_text", "greet_text", "rules_text") else esc(short(str(chat[field]), 1500))
+    if field == "greet_buttons":
+        import json
+        try:
+            current = "\n".join(" | ".join(f"{esc(b[0])} - {esc(b[1])}" for b in row)
+                                for row in json.loads(chat[field] or "[]"))
+        except ValueError:
+            current = ""
     await _show(cb, f"✏️ <b>{title}</b>\n\nСейчас: {current or 'пусто'}\n\n{hint}\n\n"
                     f"Пришли новое значение сообщением (до {limit} символов).",
                 _kb([[("Отмена", f"mc:s:{cid}:{EDIT_BACK.get(field, 'who')}")]]))
@@ -706,6 +750,21 @@ async def on_value(message: Message, bot: Bot, state: FSMContext) -> None:
         return await section(message, cid, "act")
     if field in CAN_BE_EMPTY and message.text.strip() == "-":
         value = ""
+    elif field == "greet_buttons":
+        import json
+
+        from bot.textutil import parse_buttons
+        rows, errors = parse_buttons(message.text)
+        if errors:
+            return await message.answer("Не понял:\n" + "\n".join(errors[:5]) + "\n\nПример:\n"
+                                        "Наш канал - https://t.me/kanal | Сайт - https://site.kz - зелёная")
+        if not rows:
+            return await message.answer("Пришли хотя бы одну кнопку: Текст - ссылка")
+        if sum(len(r) for r in rows) > 5:
+            return await message.answer("Максимум 5 кнопок.")
+        if any(len(r) > 2 for r in rows):
+            return await message.answer("В одном ряду не больше 2 кнопок, иначе они обрезаются.")
+        value = json.dumps(rows, ensure_ascii=False)
     if isinstance(value, str) and len(value) > limit:
         return await message.answer(f"Слишком длинно, максимум {limit} символов. Сократи и пришли ещё раз.")
     if field not in CAN_BE_EMPTY and not value:
@@ -751,6 +810,52 @@ async def on_try(message: Message, bot: Bot, state: FSMContext) -> None:
 
 
 # ---------- триггеры ----------
+
+@router.callback_query(F.data.startswith("mc:sa:"))
+async def cb_sponsor_add(cb: CallbackQuery, bot: Bot, state: FSMContext) -> None:
+    from bot.services import sponsors
+    cid = int(cb.data.split(":")[2])
+    if not await _guard(cb, bot, cid):
+        return
+    if len(await sponsors.listing(cid)) >= sponsors.MAX_SPONSORS:
+        return await cb.answer(f"Максимум {sponsors.MAX_SPONSORS} спонсоров, удали лишних", show_alert=True)
+    await state.set_state(McSponsor.add)
+    await state.update_data(chat_id=cid)
+    await _show(cb, "🤝 <b>Новый спонсор</b>\n\nПришли одной строкой: <b>Название - ссылка - фраза</b>\n"
+                    "Ссылка и фраза необязательны.\n\nПримеры:\n"
+                    "<code>Кофейня Арабика - https://t.me/arabica - Лучший латте в городе, скажи что от Бакси</code>\n"
+                    "<code>Шиномонтаж 24 - @shina24</code>\n\n"
+                    "<i>Фразу покажу слово в слово. Без фразы сам упомяну название в одной шутке.</i>",
+                _kb([[("Отмена", f"mc:s:{cid}:spons")]]))
+
+
+@router.message(McSponsor.add, F.text)
+async def on_sponsor_add(message: Message, bot: Bot, state: FSMContext) -> None:
+    from bot.services import sponsors
+    cid = (await state.get_data())["chat_id"]
+    if not await can_manage(bot, message.from_user.id, cid):
+        await state.clear()
+        return await message.answer(DENIED)
+    got = sponsors.parse(message.text)
+    if isinstance(got, str):
+        return await message.answer(f"{got}. Пришли так: Название - ссылка - фраза")
+    await sponsors.add(cid, *got)
+    await state.clear()
+    await message.answer(f"✅ Спонсор <b>{esc(got[0])}</b> добавлен", parse_mode="HTML")
+    await section(message, cid, "spons")
+
+
+@router.callback_query(F.data.startswith("mc:sd:"))
+async def cb_sponsor_del(cb: CallbackQuery, bot: Bot) -> None:
+    from bot.services import sponsors
+    _, _, cid, sid = cb.data.split(":")
+    if not await _guard(cb, bot, int(cid)):
+        return
+    if any(s["id"] == int(sid) for s in await sponsors.listing(int(cid))):
+        await sponsors.delete(int(sid))
+    await cb.answer("Спонсор удалён")
+    await section(cb, int(cid), "spons")
+
 
 @router.callback_query(F.data.startswith("mc:tn:"))
 async def cb_trig_new(cb: CallbackQuery, bot: Bot, state: FSMContext) -> None:
