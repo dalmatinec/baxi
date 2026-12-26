@@ -54,7 +54,7 @@ async def profile_screen(user: User) -> tuple[str, object]:
     text += await _games_line(user.id)
     rows = [[("🎁 Забрать бонус", "pf:bonus", "success")] if service.bonus_ready(w) else [],
             [("🛒 Магазин", "pf:shop"), ("💳 Купить монеты", "pf:top")],
-            [("🏠 Дом и животные", "pf:life"), ("🎨 Оформление", "pf:look")],
+            [("💍 Браки", "pf:life"), ("🎨 Оформление", "pf:look")],
             [("🎁 Пригласить", "rf:menu"), ("💡 Как заработать", "pf:earn")],
             [("⬅️ Меню", "sc:start")],
             [("🧪 Тесты (видишь только ты)", "eca:menu")] if user.id in config.OWNER_IDS else []]
@@ -73,12 +73,12 @@ async def shop_screen(user: User) -> tuple[str, object]:
             f"✨ <b>Свой ник навсегда</b> · {catalog.money(catalog.NICK_PRICE)}\n"
             "<i>Премиум-эмодзи и жирный ник у имени везде, где бот тебя упоминает: топы, итоги, игры. "
             "Любой шрифт, какой пришлёшь.</i>\n\n"
-            "🏠 <b>Дома и животные</b>: в разделе Жизнь\n\n"
+            f"🖼 <b>Стикер профиля</b> · {catalog.money(catalog.STICKER_PRICE)}\n"
+            "<i>Любой стикер, его видят все, когда ты пишешь в чате профиль или /me.</i>\n\n"
             "💳 <b>Пополнить</b> звёздами или криптой")
-    rows = [[("✏️ Настроить мой ник", "st:vip")] if has_nick else
-            [(f"✨ Ник навсегда · {catalog.num(catalog.NICK_PRICE)}", "pf:nick")],
-            [("🏠 Дома и животные", "pf:life", "success"), ("💳 Пополнить", "pf:top")],
-            [BACK]]
+    rows = [[("✏️ Мой ник", "st:vip") if has_nick else (f"✨ Ник · {catalog.num(catalog.NICK_PRICE)}", "pf:nick"),
+             ("🖼 Сменить стикер" if w["sticker"] else f"🖼 Стикер · {catalog.num(catalog.STICKER_PRICE)}", "pf:stk")],
+            [("💳 Пополнить", "pf:top", "success"), BACK]]
     return text, kb(rows)
 
 
@@ -102,8 +102,8 @@ async def about_screen(bot: Bot) -> tuple[str, object]:
     me = await bot.me()
     text = (f"🤖 <b>{esc(config.DEFAULT_NAME or me.first_name or 'Бот')}</b>\n\n"
             "Живой участник твоего чата: болтает в своём характере, помнит людей, подводит итоги дня, "
-            "устраивает викторины, большие игры и модерацию, а ещё 💵, уровни, дома и животные.\n\n"
-            "<b>Главное в чате:</b> /baksi всё, что я умею, /shop магазин, /me кошелёк, /bonus бонус, "
+            "устраивает викторины, большие игры и модерацию, а ещё 💵, уровни и свадьбы.\n\n"
+            "<b>Главное в чате:</b> /baksi всё, что я умею, /shop магазин, /marry, /family, /me кошелёк, /bonus бонус, "
             "/rich богачи, /dice 1000 ответом, /give 1000 ответом.\n\n"
             "Все команды и описание на сайте 👇")
     rows = [[("➕ Добавить в свой чат", f"https://t.me/{me.username}?startgroup=true", "success")],
@@ -159,10 +159,8 @@ async def look_menu(user: User) -> tuple[str, object]:
 
 
 async def open_shop(message: Message) -> None:
-    """Магазин из чата и по /shop: сразу Жизнь (дома, животные), оттуда же назад в профиль."""
-    from bot.handlers.economy.life import home_screen
-    text, rows = await home_screen(message.from_user.id, name_of(message.from_user), in_chat=False)
-    await show(message, text, kb(rows))
+    """Магазин из чата и по /shop: ник навсегда и пополнение, оттуда назад в профиль."""
+    await show(message, *await shop_screen(message.from_user))
 
 
 # кнопка «👤 Профиль и магазин» стоит в главном меню (bot/screens.py, действие pf:home)
@@ -170,7 +168,7 @@ async def open_shop(message: Message) -> None:
 
 # ---------- команды ----------
 
-@router.message(Command("shop", "life"))
+@router.message(Command("shop"))
 async def cmd_shop(message: Message, state: FSMContext) -> None:
     await state.clear()
     await open_shop(message)

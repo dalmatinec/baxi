@@ -140,7 +140,7 @@ async def stats(chat_id: int, user_id: int) -> dict | None:
         (chat_id, user_id, datetime(YEAR, 1, 1, tzinfo=config.TZ).timestamp(),
          datetime(YEAR + 1, 1, 1, tzinfo=config.TZ).timestamp()))
 
-    from bot.economy import catalog, store
+    from bot.economy import store
     wallet = await store.wallet(user_id)
     rank = await store.chat_rank(chat_id, user_id, "")
     eco_rows = await db.fetch_all("SELECT user_id, earned FROM eco_users WHERE user_id IN "
@@ -149,15 +149,9 @@ async def stats(chat_id: int, user_id: int) -> dict | None:
     married = await store.marriage(chat_id, user_id)
     spouse = ""
     married_days = 0
-    kids = 0
     if married:
         spouse = await _name(chat_id, married["spouse"])
         married_days = max(1, int((time.time() - married["since"]) // 86400))
-        kids = len(await store.chat_kids(chat_id, user_id, married["spouse"]))
-    house = catalog.HOUSES.get(wallet["house"] or "", {}).get("name", "") if "house" in wallet.keys() else ""
-    animals = await store.animals_of(user_id)
-    animal_names = [f"{catalog.LIFE_PETS.get(a['species'], {}).get('name', 'зверь')} {a['name']}".strip()
-                    for a in animals][:3]
 
     couples = await db.fetch_all("SELECT user1, user2 FROM couples WHERE chat_id = ? AND day >= ? AND day < ? "
                                  "AND (user1 = ? OR user2 = ?)", (chat_id, START, END, user_id, user_id))
@@ -188,8 +182,8 @@ async def stats(chat_id: int, user_id: int) -> dict | None:
         "clean": round(100 * (msgs - mat) / msgs),
         "earned": wallet["earned"] or 0, "richer": richer, "level": rank["level"] if rank else 1,
         "bonus_streak": wallet["streak"] or 0,
-        "spouse": spouse, "married_days": married_days, "kids": kids, "house": house,
-        "animals": animal_names,
+        "spouse": spouse, "married_days": married_days, "kids": 0, "house": "",
+        "animals": [],   # дома, дети и животные убраны 27.12.2026
         "pairs": sum(partner.values()), "pair_with": pair_with, "rep": rep[0]["points"] if rep else 0,
         "daypart": part, "peak_hour": peak,
         "stickers": counts.get("sticker", 0), "voices": counts.get("voice", 0), "photos": counts.get("photo", 0),

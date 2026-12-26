@@ -42,22 +42,18 @@ def _family_short(fam, single: str = "Не в браке") -> list[str]:
     from bot.economy import life
     first = (f"💍 {life.married_word(esc(fam.spouse['name']))} · {life.days_since(fam.since)} дн." if fam.spouse
              else f"💍 {single}")
-    first += f" · {fam.house['emoji']} {fam.house['name']}" if fam.house else " · без дома"
-    rest = [" · ".join(esc(life.kid_line(k)) for k in fam.kids)] if fam.kids else []
-    rest += [" · ".join(esc(life.animal_line(a)) for a in fam.animals)] if fam.animals else []
-    return [first, *rest]
+    return [first]
 
 
 async def family_all_lines(user_id: int) -> list[str]:
     """Для профиля в личке: браки во всех чатах, дом и животные."""
     from bot.economy import life
-    w = await store.wallet(user_id)
-    house = catalog.HOUSES.get(w["house"])
     lines = []
-    lines.append(f"🏠 {house['emoji']} {house['name']}" if house else "🏠 Без дома")
-    animals = await store.animals_of(user_id)
-    if animals:
-        lines.append(" · ".join(esc(life.animal_line(a)) for a in animals))
+    for m in await store.marriages_of(user_id):
+        lines.append(f"💍 {life.married_word(esc(m['spouse_name'] or 'кем-то'))} · {esc((m['title'] or 'чат')[:24])} · "
+                     f"{life.days_since(m['since'])} дн.")
+    if not lines:
+        lines.append("💍 Не в браке")
     return lines
 
 
@@ -73,17 +69,21 @@ async def chat_ranks_lines(user_id: int) -> list[str]:
 async def profile_values(user: User, chat_id: int = 0) -> dict:
     """Подстановки для карточек профиля (шаблоны eco_profile и eco_card, меняются в админке)."""
     from bot import db
+    from bot.economy import life
     name = name_of(user)
     w = await store.wallet(user.id, name)
     lvl = w["level"]
     lo, hi = catalog.xp_for(lvl), catalog.xp_for(lvl + 1)
+    fam = await life.family(user.id, chat_id, name)
     perks = await db.get_perks(user.id)
     vals = {"ник": mention(user.id, name), "деньги": catalog.money(w["coins"]), "уровень": lvl,
             "звание": catalog.title_for(lvl), "место": await store.global_place(user.id),
             "прогресс": f"{bar(w['xp'] - lo, hi - lo, 8)} {w['xp'] - lo}/{hi - lo}",
             "бонус": (f"можно забрать 🎁 (+{catalog.money(service.next_bonus(w['streak'] if w['bonus_day'] else 0, lvl))})"
                       if service.bonus_ready(w) else f"забран ✅, серия {w['streak']} дн."),
-            "семья": "\n".join(await family_all_lines(user.id)) if not chat_id else "",
+            "семья": ("\n".join(f"   {line}" if i else line for i, line in enumerate(
+                _family_short(fam, "" if fam.spouse else await married_elsewhere(user.id, chat_id)))) if chat_id
+                      else "\n".join(await family_all_lines(user.id))),
             "плюшки": catalog.perks_text(catalog.perks_for(lvl)),
             "ранги": "\n".join(await chat_ranks_lines(user.id)),
             "ник_навсегда": "✨ Свой ник: навсегда ✅" if perks and perks["look_forever"] else ""}
@@ -167,13 +167,14 @@ async def marriages_text(chat_id: int | None) -> str:
     for i, r in enumerate(rows):
         place = MEDALS[i] if i < 3 else f"{i + 1}."
         where = f" · {esc((r['title'] or 'чат')[:20])}" if not chat_id else ""
-        kids = f" · 👶 {r['kids']}" if r["kids"] else ""
+        kids = ""
         lines.append(f"{place} {mention(r['a'], r['a_name'])} 💞 {mention(r['b'], r['b_name'])}{where}\n"
                      f"      ⏳ {life.days_since(r['since'])} дн.{kids}")
     return "\n".join(lines)
 
 
 TOPS_KB_ROWS = [[("🏅 Ранги чата", "eco:ranks"), ("🌍 Общий топ", "eco:global")],
+                [("💍 Браки чата", "eco:marr"), ("💞 Браки везде", "eco:marrg")],
                 [("💵 Богачи", "eco:rich"), ("🎲 Кости", "eco:dice")],
                 [("💜 Репутация", "gm:rep_top"), ("🧠 Викторина", "gm:quiz_top")]]
 
@@ -194,7 +195,7 @@ EARN_TEXT = (
     "🎖 <b>Плюшки ранга</b>: чем выше уровень, тем выгоднее.\n"
     + "\n".join(f"• {lvl} ур. {catalog.title_for(lvl)}: {catalog.perks_text(catalog.perks_for(lvl))}"
                 for lvl, *_ in catalog.RANK_PERKS[1:]) + "\n\n"
-    "🏠 <b>На что тратить</b>: дом, животные, свой ник навсегда. Магазин: /shop в чате или "
-    "🏠 Дом и животные в профиле.\n"
-    "Кошелёк общий во всех чатах."
+    "💍 <b>На что тратить</b>: свадьба, свой ник навсегда, ставки и кости. Магазин: /shop в чате или "
+    "🛒 Магазин в профиле.\n"
+    "Кошелёк общий во всех чатах, брак в каждом чате свой."
 )

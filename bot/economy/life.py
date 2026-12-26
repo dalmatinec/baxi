@@ -91,8 +91,7 @@ def animal_line(a) -> str:
 
 async def income_mult(user_id: int) -> float:
     """Свой особняк: +10% к доходу (сообщения, бонус, работа)."""
-    house = catalog.HOUSES.get((await store.wallet(user_id))["house"])
-    return 1 + (house["bonus"] / 100 if house else 0)
+    return 1.0   # бонус дома к доходу убран вместе с домами (27.12.2026)
 
 
 # ---------- предложения: свадьба и ребёнок ----------

@@ -28,7 +28,7 @@ async def _menu(target, user_id: int) -> None:
     await show(target, "💰 <b>Экономика</b>\n\n"
                        f"👥 Людей с кошельком: <b>{t['people']}</b>\n"
                        f"💵 Денег у всех: <b>{catalog.money(t['coins'])}</b>\n"
-                       f"🏠 домов: <b>{lt['houses']}</b> · 🐾 животных: <b>{lt['animals']}</b>\n\n"
+                       f"💍 Браков: <b>{lt['married']}</b>\n\n"
                        f"🧪 <b>Ты:</b> {catalog.money(w['coins'])}, {w['level']} ур.\n\n"
                        "Цены и награды: bot/economy/catalog.py (в админку переедут отдельным шагом)",
                kb([[("🎁 Выдать монеты людям", "eca:give", "success")],

@@ -112,7 +112,7 @@ async def tick(bot: Bot) -> None:
             await say(bot, chat_id, f"⏳ Бросок не дождался, вернул {catalog.money(amount)} {mention(user_id, 'игроку')}")
         except Exception:
             pass
-    # семьи больше нет: роды не доставляем
+    # дети убраны 27.12.2026: роды больше не доставляем
 
 
 _migrated = False

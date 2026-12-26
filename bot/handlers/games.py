@@ -22,8 +22,9 @@ HELP_KB = InlineKeyboardMarkup(inline_keyboard=[
     [InlineKeyboardButton(text="🏆 Топы", callback_data="gm:tops"),
      InlineKeyboardButton(text="👤 Мой ранг", callback_data="eco:w")],
     [InlineKeyboardButton(text="🎁 Бонус", callback_data="eco:b"),
-     InlineKeyboardButton(text="🎲 Дуэль костей", callback_data="eco:dice")],
-    [InlineKeyboardButton(text="🛒 Магазин", callback_data="eco:shop")],
+     InlineKeyboardButton(text="💍 Брак", callback_data="eco:fam")],
+    [InlineKeyboardButton(text="🎲 Дуэль костей", callback_data="eco:dice"),
+     InlineKeyboardButton(text="🛒 Магазин", callback_data="eco:shop")],
     [InlineKeyboardButton(text="🌤 Погода", callback_data="gm:weather"),
      InlineKeyboardButton(text="💱 Курсы", callback_data="gm:rates")],
 ] + ([[InlineKeyboardButton(text="📖 Всё о Бакси и команды", url=f"{config.SITE_URL}/baxi#commands")]]
@@ -159,7 +160,7 @@ def menu_kb() -> InlineKeyboardMarkup:
 
 SECTION_BUTTONS = {
     "games": [("🏆 Большие игры", "pl:menu"), ("🎯 Викторина", "gm:quiz"), ("💘 Пара дня", "gm:couple")],
-    "life": [("🛒 Магазин", "eco:shop")],
+    "life": [("💍 Мой брак", "eco:fam"), ("🛒 Магазин", "eco:shop")],
     "money": [("👤 Кошелёк", "eco:w"), ("🎁 Бонус", "eco:b")],
     "tops": [("🏆 Топы", "gm:tops")],
     "fun": [("🔮 Предсказание", "gm:predict")],

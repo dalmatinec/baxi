@@ -163,7 +163,7 @@ html,body{margin:0;height:100%;background:#070a1c;color:#fff;font-family:Manrope
         '<div class="grid in d2"><div class="tile"><small>Уровень в чате</small><b>' + d.level + '</b></div><div class="tile"><small>Бонус подряд</small><b>' + d.bonus_streak + ' ' + plural(d.bonus_streak, 'день', 'дня', 'дней') + '</b></div></div>' +
         '<p class="note in d3">' + (d.richer === 0 ? 'Богаче тебя в чате никого нет.' : d.richer < 4 ? 'Богаче тебя в чате только ' + d.richer + ' ' + plural(d.richer, 'человек', 'человека', 'человек') + '.' : 'Есть куда расти в новом году.') + '</p>');
     }
-    if (d.spouse || d.house || d.animals.length) {
+    if (d.spouse) {
       var fam = d.spouse ? '<h2 class="in d1" style="margin:10px 0 0;font-family:Unbounded,sans-serif;font-size:min(9vw,34px);line-height:1.15">В браке с ' + esc(d.spouse) + '</h2>' +
         '<div class="big in d1" data-n="' + d.married_days + '" style="font-size:min(16vw,64px);margin-top:14px">0</div><p class="sub in d1">' + plural(d.married_days, 'день', 'дня', 'дней') + ' вместе</p>' :
         '<h2 class="in d1" style="margin:10px 0 0;font-family:Unbounded,sans-serif;font-size:min(9vw,34px)">Свободен как ветер</h2>';
@@ -171,7 +171,7 @@ html,body{margin:0;height:100%;background:#070a1c;color:#fff;font-family:Manrope
       if (d.kids) extra.push(d.kids + ' ' + plural(d.kids, 'ребёнок', 'ребёнка', 'детей'));
       if (d.house) extra.push(esc(d.house));
       if (d.animals.length) extra.push(d.animals.map(esc).join(', '));
-      out.push('<p class="lbl in" style="color:#ffc2d1">Семья и дом</p>' + fam + (extra.length ? '<div class="box in d2">' + extra.join('<br>') + '</div>' : ''));
+      out.push('<p class="lbl in" style="color:#ffc2d1">Брак</p>' + fam + (extra.length ? '<div class="box in d2">' + extra.join('<br>') + '</div>' : ''));
     }
     if (d.friend || d.pairs || d.rep) {
       out.push('<p class="lbl in" style="color:#cdb4ff">Твои люди</p>' +
