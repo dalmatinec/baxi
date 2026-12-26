@@ -121,7 +121,7 @@ async def start_valentine(message_or_cb, user) -> None:
     chats = await _chats_of(user.id)
     if not chats:
         return await target.answer("💌 Валентинку можно отправить только в чат, где мы оба есть. Напиши хоть раз в "
-                                   "чате с Бакси, и он появится здесь.")
+                                   "таком чате, и он появится здесь.")
     _val[user.id] = {"step": "chat"}
     rows = [[(f"💬 {(c['title'] or 'чат')[:28]}", f"vl:c:{c['chat_id']}")] for c in chats]
     rows.append([("✖️ Отмена", "vl:x")])
