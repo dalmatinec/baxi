@@ -364,7 +364,7 @@ async def section(target, chat_id: int, sec: str) -> None:
                 "• удалить: <code>-т прайс</code> или /delt прайс\n"
                 "• список: <code>триггеры</code> или /triggers\n"
                 "<i>Можно переслать в чат сразу пачку заготовленных команд, я выполню все по очереди.</i>")
-        rows = [[(short(t["word"], 18), f"mc:td:{t['id']}") for t in items[i:i + 3]] for i in range(0, len(items), 3)]
+        rows = [[(short(t["word"], 18), f"mc:td:{t['id']}") for t in items[i:i + 2]] for i in range(0, len(items), 2)]
         rows += [[("➕ Новый триггер", f"mc:tn:{cid}", "success")], [("⬅️ Управление", f"mc:s:{cid}:kit")]]
     elif sec == "call":
         people = len(await db.call_list(cid))
