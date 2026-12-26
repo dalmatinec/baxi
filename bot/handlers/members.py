@@ -39,7 +39,7 @@ async def on_join(message: Message, bot: Bot, chat_row=None) -> None:
             except Exception:
                 pass
             continue
-        if not chat_row["greet"]:
+        if not chat_row["greet"] or chat_row["free"]:   # 💳 приветствие по подписке
             continue
         from bot.services import b2b
         if not await b2b.my_turn(bot, message.chat.id, user.id):

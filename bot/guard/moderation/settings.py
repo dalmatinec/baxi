@@ -234,6 +234,10 @@ async def cb_change(cb: CallbackQuery, bot: Bot) -> None:
     cid = int(cid)
     if not await _guard(cb, bot, cid):
         return
+    from bot.services import plans
+    if plans.is_free(await db.get_chat(cid)):   # 💳 модерация по подписке
+        return await cb.answer("🔒 Модерация доступна по подписке. Оплатить: карточка чата, кнопка 💳 Подключить",
+                               show_alert=True)
     c = await store.settings(cid)
     if op == "t" and key in BOOLS:
         await store.set_setting(cid, key, not c.get(key, True if key == "spam_links" else False))

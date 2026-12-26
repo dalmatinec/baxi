@@ -64,10 +64,12 @@ def is_free(chat) -> bool:
 
 
 # 💳 только по подписке (платный или пробный чат). В бесплатном чате вместо них окно «Доступно по подписке».
-# Бесплатно остаются: игры с записью, модерация, приветствие, правила, триггеры, обычный призыв.
-PAID_TOGGLES = {"spor": "⚔️ Спор дня", "hero": "🥇 Человек недели", "biggames": "🏆 Большие игры"}
+# Бесплатно остаются: болтовня заготовками, обычные игры, викторины, монеты и свадьбы.
+PAID_TOGGLES = {"spor": "⚔️ Спор дня", "hero": "🥇 Человек недели", "biggames": "🏆 Большие игры",
+                "greet": "👋 Приветствие новичков"}
 PAID_EXTRA = {"sponsors": "🤝 Спонсоры в приветствии", "buttons": "🔘 Свои кнопки под приветствием",
-              "callall": "📣 Призыв всех"}
+              "callall": "📣 Призыв всех", "call": "📣 Призыв", "moderation": "👮 Модерация",
+              "rules": "📜 Правила чата", "triggers": "📝 Триггеры", "signup": "🎮 Игры с записью"}
 
 
 def locked(chat, feature: str) -> bool:
@@ -78,9 +80,25 @@ def locked(chat, feature: str) -> bool:
 def paywall_text(feature: str) -> str:
     name = PAID_TOGGLES.get(feature) or PAID_EXTRA.get(feature) or "Эта функция"
     return (f"🔒 <b>{name}</b>\nДоступно по подписке\n\n"
-            "Сейчас чат на бесплатном тарифе: работают игры с записью, модерация, приветствие, правила, триггеры "
-            "и призыв.\n\nС подпиской: живые ответы в характере чата, большие игры, спор дня, человек недели, "
-            "спонсоры и свои кнопки под приветствием, призыв всех.")
+            "<b>С подпиской Бакси работает на чат в полную силу:</b>\n"
+            "💬 живые ответы в характере вашего чата\n"
+            "👮 модерация, приветствие, правила и триггеры\n"
+            "🏆 большие игры, спор дня, человек недели, игры с записью\n"
+            "📣 призыв и спонсоры под приветствием\n\n"
+            "<i>Бесплатно: болтовня заготовками, обычные игры, викторины, монеты и свадьбы.</i>")
+
+
+async def paywall_in_chat(bot, chat_id: int, feature: str, reply_to=None) -> None:
+    """В самом чате: коротко, что это по подписке, и кнопка в настройки чата, где оплата."""
+    from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+
+    from bot.services.out import say
+    me = await bot.me()
+    name = PAID_TOGGLES.get(feature) or PAID_EXTRA.get(feature) or "Эта функция"
+    kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(
+        text="💳 Подключить", url=f"https://t.me/{me.username}?start=mc{chat_id}", style="success")]])
+    await say(bot, chat_id, f"🔒 {name}: доступно по подписке. Подключает админ в настройках чата",
+              reply_to=reply_to, markup=kb)
 
 
 def status(chat) -> str:

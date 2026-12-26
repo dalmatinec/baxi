@@ -293,7 +293,7 @@ async def section(target, chat_id: int, sec: str) -> None:
         fields = [f for f in fields if f in CLIENT_TOGGLES]
         lines = [f"{'✅' if c[f] else '❌'} <b>{FX_SHORT.get(f, CLIENT_TOGGLES[f])}</b>: {_fx_info(f, c)}" for f in fields]
         from bot.services import plans
-        rows = [[(f"{'🔒' if plans.locked(c, f) and not c[f] else '✅' if c[f] else '❌'} "
+        rows = [[(f"{'🔒' if plans.locked(c, f) else '✅' if c[f] else '❌'} "
                   f"{FX_SHORT.get(f, CLIENT_TOGGLES[f])}", f"mc:t:{cid}:{f}")
                  for f in fields[i:i + 2]] for i in range(0, len(fields), 2)]
         extra = []   # настройки раздела: нажатием по кругу, по две в ряд
@@ -377,7 +377,7 @@ async def section(target, chat_id: int, sec: str) -> None:
         sample = c["call_text"] or esc(presets.CALL_DEFAULT_TEXT)
         style = "имена спрятаны в эмодзи" if c["call_style"] == "emoji" else "именами"
         by_all = (c["call_by"] or "admins") == "all"
-        text = (f"📣 <b>Зазывала</b>\nОтмечаю людей пачками по {presets.CALL_BATCH} в сообщении.\n\n"
+        text = (f"📣 <b>Призыв</b>\nОтмечаю людей пачками по {presets.CALL_BATCH} в сообщении.\n\n"
                 f"👮 Кто может звать: <b>{'все участники' if by_all else 'только админы'}</b>\n"
                 f"⚡ Кого по /call: <b>{presets.CALL_WHO.get(c['call_who'], '')}</b>\n"
                 f"👤 Как отмечать: <b>{style}</b>\n\n<b>Текст по умолчанию:</b>\n<blockquote>{sample}</blockquote>\n\n"
@@ -410,12 +410,19 @@ async def section(target, chat_id: int, sec: str) -> None:
                 + ("👮 <b>Модерация</b>: мут, бан, предупреждения, антиспам, пересылки\n" if _guard_on() else "")
                 + "👋 <b>Приветствие и правила</b>: как встречаю новичков, правила чата\n"
                 "📝 <b>Триггеры</b>: слово в чате, и я отвечаю готовым текстом, фото или видео\n"
-                "📣 <b>Зазывала</b>: отмечаю людей по /call\n"
+                "📣 <b>Призыв</b>: отмечаю людей по /call\n"
                 + ("🎮 <b>Игры с записью</b>: рулетка, перестрелка, спорт. список\n" if _guard_on() else "")
                 + "📊 <b>Статистика</b>: кто и сколько пишет")
-        rows = [([("👮 Модерация", f"mm:o:{cid}")] if _guard_on() else []) + [("👋 Приветствие", f"mc:s:{cid}:hello")],
-                [("📝 Триггеры", f"mc:s:{cid}:trig"), ("📣 Зазывала", f"mc:s:{cid}:call")],
-                ([("🎮 Игры с записью", f"mm:g:{cid}")] if _guard_on() else []) + [("📊 Статистика", f"mc:s:{cid}:stats")],
+        from bot.services import plans
+        free = plans.is_free(c)
+
+        def _btn(label: str, data: str, feature: str) -> tuple:   # 💳 по подписке: в бесплатном чате 🔒 и окно оплаты
+            return (f"🔒 {label[2:]}", f"mc:pw:{cid}:{feature}:kit") if free else (label, data)
+        rows = [([_btn("👮 Модерация", f"mm:o:{cid}", "moderation")] if _guard_on() else [])
+                + [_btn("👋 Приветствие", f"mc:s:{cid}:hello", "greet")],
+                [_btn("📝 Триггеры", f"mc:s:{cid}:trig", "triggers"), _btn("📣 Призыв", f"mc:s:{cid}:call", "call")],
+                ([_btn("🎮 Игры с записью", f"mm:g:{cid}", "signup")] if _guard_on() else [])
+                + [("📊 Статистика", f"mc:s:{cid}:stats")],
                 back]
     elif sec == "hello":
         from bot.services import plans, sponsors
@@ -585,7 +592,7 @@ async def cb_change(cb: CallbackQuery, bot: Bot) -> None:
         await db.update_chat(cid, **{field: presets.next_value(steps, chat[field])})
         return await section(cb, cid, "act")
     from bot.services import plans
-    if op == "t" and field in TOGGLE_FIELDS and not chat[field] and plans.locked(chat, field):
+    if op == "t" and field in TOGGLE_FIELDS and plans.locked(chat, field):
         return await _paywall(cb, cid, field, f"fx_{FX_OF.get(field, 'talk')}")
     if op == "t" and field in TOGGLE_FIELDS:
         await db.update_chat(cid, **{field: 0 if chat[field] else 1})
@@ -953,7 +960,7 @@ async def _call_list(target, cid: int) -> None:
     people = await db.call_list(cid)
     rows = [[(f"❌ {short(p['name'] or str(p['user_id']), 20)}", f"mc:cr:{cid}:{p['user_id']}")
              for p in people[i:i + 2]] for i in range(0, min(len(people), 60), 2)]
-    rows += [[("➕ Добавить людей", f"mc:ca:{cid}", "success")], [("⬅️ Зазывала", f"mc:s:{cid}:call")]]
+    rows += [[("➕ Добавить людей", f"mc:ca:{cid}", "success")], [("⬅️ Призыв", f"mc:s:{cid}:call")]]
     await _show(target, f"📋 <b>Мой список для зазывалы</b>: {len(people)}\n\nКого звать, когда выбрано "
                         "Мой список. Нажми на человека, чтобы убрать.", _kb(rows))
 

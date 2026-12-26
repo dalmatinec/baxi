@@ -429,7 +429,7 @@ _rules_seen: dict[int, float] = {}
 
 
 async def rules_filter(message: Message, chat_row=None) -> bool:
-    if chat_row is None or not (chat_row["rules_text"] or "").strip():
+    if chat_row is None or chat_row["free"] or not (chat_row["rules_text"] or "").strip():   # 💳 правила по подписке
         return False
     t = re.sub(r"@\w+", "", (message.text or "").lower()).strip(" !?.")
     return t in ("/rules", "правила", "правила чата")

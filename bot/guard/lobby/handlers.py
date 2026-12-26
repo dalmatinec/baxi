@@ -346,6 +346,11 @@ async def on_menu(cb: CallbackQuery, bot: Bot) -> None:
         return await cb.answer()
     if not await rights.user_can(bot, msg.chat.id, cb.from_user.id, None):
         return await cb.answer("Только для администраторов", show_alert=True)
+    from bot import db
+    chat = await db.get_chat(msg.chat.id)
+    if chat is not None and chat["free"]:   # 💳 игры с записью по подписке
+        return await cb.answer("🔒 Игры с записью доступны по подписке. Подключает админ в настройках чата",
+                               show_alert=True)
     what = cb.data[3:]
     if what == "bingo":
         await cb.answer()

@@ -121,6 +121,9 @@ async def _admin_tools(bot: Bot, message: Message, chat, command: str, admin: bo
     elif command == "stopcall":
         stopped = caller.stop(chat_id)
         await say(bot, chat_id, "ок, больше не зову" if stopped else "я и так никого не зову", reply_to=message)
+    elif chat["free"]:   # 💳 призыв по подписке
+        from bot.services import plans
+        await plans.paywall_in_chat(bot, chat_id, "call", reply_to=message)
     else:
         n = await caller.start(bot, chat, message, starter=message.from_user.id if message.from_user else 0)
         if n == -1:

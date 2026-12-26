@@ -47,7 +47,7 @@ async def on_message(message: Message, bot: Bot, chat_row=None, user_row=None, f
     if (message.text or "").lstrip().startswith("/") and \
             not (message.text or "").lstrip().lower().startswith(("/draw", "/search")):
         return   # команда, которую никто из наших разделов не взял (чужому боту или неизвестная): не болтаем на неё
-    trig = await triggers.find(chat_id, message.text or "")
+    trig = None if chat_row["free"] else await triggers.find(chat_id, message.text or "")   # 💳 триггеры по подписке
     if trig:
         try:
             await triggers.send(bot, chat_id, trig, reply_to=message)

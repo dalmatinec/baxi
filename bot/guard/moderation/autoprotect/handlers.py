@@ -130,7 +130,7 @@ async def spam_reason(message: Message, cfg: dict, user_row) -> str:
 
 @router.message(lambda m: m.chat.type in GROUPS)
 async def on_message(message: Message, bot: Bot, chat_row=None, user_row=None) -> None:
-    if chat_row is None:
+    if chat_row is None or chat_row["free"]:   # 💳 автоматическая защита по подписке
         raise SkipHandler
     if message.content_type in SERVICE:
         return await on_service(message, bot)
