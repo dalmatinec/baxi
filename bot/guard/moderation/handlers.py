@@ -54,6 +54,8 @@ def _by(message: Message) -> int:
 @router.message(F.text, _filter)
 async def on_command(message: Message, bot: Bot, mod: logic.Parsed, chat_row=None) -> None:
     action = mod.action
+    if not (await store.settings(message.chat.id)).get("enabled"):
+        raise SkipHandler   # 👮 в этом чате команды выключены (по умолчанию): дальше старые /call, рандом и болтовня
     args = logic.split_args(mod.rest, action)
     if not mod.slash and args.extra and (action not in logic.TAKES_TEXT
                                          or (action == "pin" and args.extra.lower() != "тихо")):

@@ -33,7 +33,7 @@ CYCLES = {
     "notice_ttl": [0, 15, 30, 60],
 }
 ACTION_TEXT = {"delete": "удалить", "warn": "удалить + пред", "mute": "удалить + мут 1 ч", "ban": "удалить + бан"}
-BOOLS = {"fwd_on", "spam_on", "spam_links", "stop_on", "flood_on", "attack_auto", "svc_join", "svc_left", "svc_pin",
+BOOLS = {"enabled", "fwd_on", "spam_on", "spam_links", "stop_on", "flood_on", "attack_auto", "svc_join", "svc_left", "svc_pin",
          "svc_photo", "svc_title", "game_roul", "game_shoot", "trig_reply"}
 SVC = [("svc_join", "Вошёл"), ("svc_left", "Вышел"), ("svc_pin", "Закрепил"), ("svc_photo", "Фото чата"),
        ("svc_title", "Название")]
@@ -59,11 +59,17 @@ async def main(target, bot: Bot, cid: int) -> None:
     marks = []
     for right, label in ((rights.DELETE, "удаление"), (rights.RESTRICT, "блокировка"), (rights.PIN, "закреп")):
         marks.append(f"{ON(await rights.bot_can(bot, cid, right))} {label}")
+    on = c.get("enabled")
     text = (f"👮 <b>Модерация</b> · {esc(short(title, 40))}\n\n"
+            f"Команды в чате: <b>{'включены' if on else 'выключены'}</b>\n"
+            "<i>мут, бан, преды, +админ, +т, зов, игры с записью, топы, долги. Если в чате уже есть другой "
+            "бот-модератор, можно оставить выключенным.</i>\n\n"
             f"Права бота: {' '.join(marks)}\n"
             f"Предупреждения: {c['warn_limit']}, затем {logic.WARN_ACTION_TEXT[c['warn_action']]}\n"
             f"Сегодня: {await _today(cid)}")
     rows = [
+        [(f"{'✅ Команды включены' if on else '❌ Команды выключены'}", f"mm:t:{cid}:enabled",
+          "success" if not on else None)],
         [(f"{ON(c['spam_on'])} Антиспам", f"mm:s:{cid}:spam"), (f"{ON(c['stop_on'])} Стоп-слова", f"mm:s:{cid}:stop")],
         [(f"{ON(c['fwd_on'])} Пересылки", f"mm:s:{cid}:fwd"), (f"{ON(c['flood_on'])} Антифлуд", f"mm:s:{cid}:flood")],
         [(f"{ON(any(c[k] for k, _ in SVC))} Служебные", f"mm:s:{cid}:svc"),
@@ -191,6 +197,8 @@ def _section_for(key: str) -> str:
 
 
 async def _back_to(cb: CallbackQuery, bot: Bot, cid: int, key: str) -> None:
+    if key == "enabled":
+        return await main(cb, bot, cid)
     sec = _section_for(key)
     if sec == "games":
         return await games(cb, cid)
