@@ -210,3 +210,51 @@ async def join_from_dm(bot: Bot, message: Message, arg: str) -> bool:
     if res not in ("Ты в игре ✅",):
         await message.answer(res if res != "dm" else "Не получилось, попробуй ещё раз в чате")
     return True
+
+
+@router.callback_query(F.data == "pl:dm")
+async def cb_dm_games(cb: CallbackQuery) -> None:
+    """🎮 Игры из главного меню лички: какие есть и как запустить в чате."""
+    text, _ = showcase()
+    rows, line = [], []
+    for m in play.games():
+        line.append((f"{m.INFO['emoji']} {m.INFO['button']}", f"pl:dmi:{m.INFO['key']}"))
+        if len(line) == 2:
+            rows.append(line)
+            line = []
+    if line:
+        rows.append(line)
+    rows.append([("⬅️ Меню", "sc:start")])
+    text = text.replace("Все команды: /baksi", "Запускаются в чате, где есть Бакси")
+    await cb.answer()
+    await _dm_show(cb, text + "\n\nНапиши в чате название игры, например <b>аукцион</b>, или /games.", lb.kb(rows))
+
+
+@router.callback_query(F.data.startswith("pl:dmi:"))
+async def cb_dm_info(cb: CallbackQuery) -> None:
+    m = play.game(cb.data.split(":")[2])
+    if m is None:
+        return await cb.answer()
+    i = m.INFO
+    words = sorted(w for w in i["words"] if not w.startswith("/"))
+    cmd = next((w for w in sorted(i["words"]) if w.startswith("/")), "")
+    text = (rules_text(m) + f"\n\n👥 {i['min']}-{i['max']} игроков · ⏱ {i['time']}\n"
+            f"▶️ Как начать: напиши в чате <b>{esc(words[0]) if words else ''}</b> или {cmd}")
+    await cb.answer()
+    await _dm_show(cb, text, lb.kb([[("⬅️ Игры", "pl:dm"), ("🏠 Меню", "sc:start")]]))
+
+
+async def _dm_show(cb: CallbackQuery, text: str, markup) -> None:
+    """В личке экран меню может быть с картинкой: тогда удаляем его и шлём текст."""
+    if cb.message.photo or cb.message.caption is not None:
+        try:
+            await cb.message.delete()
+        except Exception:
+            pass
+        await cb.message.answer(text, parse_mode="HTML", reply_markup=markup)
+        return
+    try:
+        await cb.message.edit_text(text, parse_mode="HTML", reply_markup=markup)
+    except Exception as exc:
+        if "not modified" not in str(exc):
+            await cb.message.answer(text, parse_mode="HTML", reply_markup=markup)

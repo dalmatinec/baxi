@@ -31,15 +31,31 @@ class StickerWait(StatesGroup):
 
 # ---------- экраны ----------
 
+async def _games_line(user_id: int) -> str:
+    """🎮 Большие игры в профиле: сколько сыграл и выиграл (если играл)."""
+    try:
+        from bot import play
+        from bot.play.core import store as pstore
+        stats = await pstore.stats_of(user_id)
+    except Exception:
+        return ""
+    parts = []
+    for m in play.games():
+        s = stats.get(m.INFO["key"])
+        if s:
+            parts.append(f"{m.INFO['emoji']} {m.INFO['button']}: игр {s['played']}, побед {s['won']}")
+    return ("\n🎮 " + " · ".join(parts)) if parts else ""
+
+
 async def profile_screen(user: User) -> tuple[str, object]:
     w = await store.wallet(user.id, name_of(user))
     text = await profile_text(user)
     # профиль отдельно от общего меню (/start): только своё, мало кнопок, зелёная одна
+    text += await _games_line(user.id)
     rows = [[("🎁 Забрать бонус", "pf:bonus", "success")] if service.bonus_ready(w) else [],
-            [("🏠 Жизнь", "pf:life", "success"), ("🛒 Магазин", "pf:shop")],
-            [("🎨 Оформление", "pf:look"), ("💳 Пополнить", "pf:top")],
-            [("💡 Как заработать", "pf:earn")],
-            [("📜 Правила", "sc:terms"), ("🤖 О боте", "pf:about")],
+            [("🛒 Магазин", "pf:shop"), ("💳 Купить монеты", "pf:top")],
+            [("👨‍👩‍👧 Семья и дом", "pf:life"), ("🎨 Оформление", "pf:look")],
+            [("💡 Как заработать", "pf:earn"), ("⬅️ Меню", "sc:start")],
             [("🧪 Тесты (видишь только ты)", "eca:menu")] if user.id in config.OWNER_IDS else []]
     if user.id in config.OWNER_IDS:   # из тестов «назад» вернёт в профиль, а не в деньги админки
         from bot.handlers.admin.common import came_from
@@ -102,6 +118,11 @@ async def show(target: Message | CallbackQuery, text: str, markup) -> None:
         if target.message.text:
             try:
                 return await target.message.edit_text(text, parse_mode="HTML", reply_markup=markup)
+            except Exception:
+                pass
+        elif target.message.photo:   # главное меню с картинкой: убираем его, чтобы не висело два меню
+            try:
+                await target.message.delete()
             except Exception:
                 pass
         target = target.message

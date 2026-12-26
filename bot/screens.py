@@ -50,7 +50,8 @@ def defaults() -> dict[str, dict]:
                                 "🎧 <b>Голосовые:</b> ответь на голосовое словом текст, расшифрую.\n\n"
                                 "⚙️ <b>Админ чата?</b> Имя, характер, частоту, тихие часы и фишки настраиваешь сам: "
                                 "/mychats в личке или /settings в чате.\n\nВсе команды в чате: /" + config.HELP_CMD)
-        data["start"]["buttons"] = [b for b in data["start"]["buttons"] if b.get("action") not in ("screen:wl",)]
+        data["start"]["buttons"] = [b for b in data["start"]["buttons"]
+                                    if b.get("action") not in ("screen:wl", "pf:home", "pl:dm")]
         for b in data["start"]["buttons"]:   # компактно: Реклама и Что я умею в один ряд, Поддержка ниже
             b["row"] = {"screen:add": 0, "screen:ads": 1, "screen:help": 1, "act:support": 2}.get(b["action"], b["row"])
         data["add"]["text"] = ("➕ <b>Бот в твой чат</b>\n\n"
@@ -86,14 +87,16 @@ def _defaults() -> dict[str, dict]:
     # /start: общее меню. Профиль, монеты и магазин сюда не входят: это команда /profile.
     # Мои чаты нигде кнопкой не показываем: только команда /mychats в личке и /settings в самом чате.
     # Добавить в чат (единственная цветная) / Свой бот, Реклама / Что я умею, Сайт и команды / Поддержка
-    start_buttons = [btn("➕ Добавить в чат", "screen:add", 0, "success")]
+    # 👤 Мой профиль, 🎮 Игры / ➕ Добавить в чат, ⚙️ Мои чаты (если есть свои) / 📣 Реклама, 🤖 Что я умею /
+    # 💼 Свой бот, 🌐 Сайт / 💬 Поддержка
+    start_buttons = [btn("👤 Мой профиль", "pf:home", 0, "primary"), btn("🎮 Игры", "pl:dm", 0, "primary"),
+                     btn("➕ Добавить в чат", "screen:add", 1, "success"), btn("⚙️ Мои чаты", "act:mychats", 1),
+                     btn("📣 Реклама", "screen:ads", 2), btn("🤖 Что я умею", "screen:help", 2)]
     if config.IS_MAIN:
-        start_buttons.append(btn("💼 Свой бот", "screen:wl", 1))
-    start_buttons.append(btn("📣 Реклама", "screen:ads", 1))
-    start_buttons.append(btn("🤖 Что я умею", "screen:help", 2))
+        start_buttons.append(btn("💼 Свой бот", "screen:wl", 3))
     if config.SITE_URL:
-        start_buttons.append(btn("🌐 Сайт и команды", f"url:{config.SITE_URL}/baxi", 2))
-    start_buttons.append(btn("💬 Поддержка", "act:support", 3))
+        start_buttons.append(btn("🌐 Сайт", f"url:{config.SITE_URL}/baxi", 3))
+    start_buttons.append(btn("💬 Поддержка", "act:support", 4))
     return {
         "start": {
             "text": "👋 <b>Привет, {name}!</b>\n\n"

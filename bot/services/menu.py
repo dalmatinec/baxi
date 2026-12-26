@@ -22,7 +22,7 @@ EXTRA_ROWS: dict[str, Callable[[User], Awaitable[list[list[InlineKeyboardButton]
 SHOW_IF: dict[str, Callable[[User], Awaitable[bool]]] = {}
 
 
-START_LAYOUT = 7   # 2,4: новые кнопки, 3: аватарка на приветствии. Сохранённое в базе меню обновляется один раз
+START_LAYOUT = 8   # 2,4: новые кнопки, 3: аватарка на приветствии. Сохранённое в базе меню обновляется один раз
 
 
 async def upgrade_start() -> None:
@@ -68,6 +68,18 @@ def make_button(b: dict, bot_username: str) -> InlineKeyboardButton:
     return InlineKeyboardButton(**kwargs)
 
 
+async def _me_line(user: User) -> str:
+    """Строка под приветствием: уровень и монеты человека (видно сразу, без команды)."""
+    try:
+        from bot.economy import catalog
+        from bot.economy import store as eco
+        w = await eco.wallet(user.id)
+        return (f"\n\n👤 Ты: <b>{esc(catalog.title_for(w['level']))}</b>, уровень {w['level']} · "
+                f"{catalog.money(w['coins'])}")
+    except Exception:
+        return ""
+
+
 async def render(bot: Bot, key: str, user: User | None) -> tuple[str, str, InlineKeyboardMarkup]:
     global CURRENT_BOT
     CURRENT_BOT = bot
@@ -83,6 +95,8 @@ async def render(bot: Bot, key: str, user: User | None) -> tuple[str, str, Inlin
             product = await db.product_by_kind(kind)
             values[key_] = f"{product['price']:g}" if product else "?"
     text = screens.fill(text, values)
+    if key == "start" and user and not config.LITE:
+        text += await _me_line(user)
     from bot.services import emoji
     text = emoji.decorate(text)   # обычные эмодзи из пака становятся премиум, свои премиум остаются
 
