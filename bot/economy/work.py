@@ -63,6 +63,43 @@ async def shift(user_id: int, name: str = "") -> dict | str:
     return {"job": job, "line": random.choice(job["lines"]), "pay": pay, "event": event, "senior": senior}
 
 
+def skip_price(job: dict) -> int:
+    """⚡ Сразу на смену: столько, сколько в среднем платят за смену (выгоды нет, только время и стаж)."""
+    lo, hi = job["pay"]
+    return max(1000, -(-(lo + hi) // 2 // 100) * 100)
+
+
+async def skips_left(user_id: int) -> int:
+    from bot import db
+    from bot.economy.service import today
+    used = int(await db.kv_get(f"wskip:{user_id}:{today()}", "0") or 0)
+    return max(0, catalog.WORK_SKIPS_PER_DAY - used)
+
+
+async def skip(user_id: int, name: str = "") -> dict | str:
+    """Пропустить ожидание: списать цену и сразу отработать смену. Возвращает итог смены или причину."""
+    from bot import db
+    from bot.economy.service import today
+    w = await store.wallet(user_id, name)
+    job = catalog.JOBS.get(w["job"])
+    if not job:
+        return "Сначала выбери профессию: /work"
+    if w["last_work"] + catalog.WORK_EVERY - time.time() <= 0:
+        return await shift(user_id, name)
+    left = await skips_left(user_id)
+    if not left:
+        return f"⚡ Сегодня уже {catalog.WORK_SKIPS_PER_DAY} раза без ожидания, дальше только по времени"
+    price = skip_price(job)
+    if not await store.spend(user_id, price):
+        return f"💸 Нужно {catalog.money(price)}, у тебя {catalog.money(w['coins'])}"
+    await db.kv_set(f"wskip:{user_id}:{today()}", str(catalog.WORK_SKIPS_PER_DAY - left + 1))
+    await store.update_wallet(user_id, last_work=0)
+    res = await shift(user_id, name)
+    if isinstance(res, dict):
+        res["paid"] = price
+    return res
+
+
 async def status(user_id: int) -> str:
     """Строка для профиля: «🚕 Таксист · стаж +4% · смена через 1 ч 20 мин» или «не работаешь»."""
     w = await store.wallet(user_id)

@@ -84,11 +84,20 @@ async def on_work(message: Message, bot: Bot, wcmd: str) -> None:
             return await say(bot, chat_id, "💼 Сначала выбери профессию 👇\n\n" + text, reply_to=message,
                              markup=kb(rows))
         if isinstance(res, str):
-            return await say(bot, chat_id, res, reply_to=message)
+            return await say(bot, chat_id, res, reply_to=message, markup=await _skip_kb(user.id))
         await say(bot, chat_id, shift_text(user.id, name, res), reply_to=message,
                   markup=kb([[("💼 Сменить профессию", f"wk:{user.id}:list")]]))
     except Exception:
         log.exception("Работа: команда в чате %s", chat_id)
+
+
+async def _skip_kb(user_id: int):
+    """Под «смена через ...»: кнопка ⚡ Сразу на смену с ценой, если сегодня ещё можно."""
+    w = await store.wallet(user_id)
+    job = catalog.JOBS.get(w["job"])
+    if not job or not await work.skips_left(user_id):
+        return None
+    return kb([[(f"⚡ Сразу на смену · {catalog.num(work.skip_price(job))} 💵", f"wk:{user_id}:skip")]])
 
 
 @router.callback_query(F.data.startswith("wk:"))
@@ -105,6 +114,20 @@ async def on_button(cb: CallbackQuery, bot: Bot) -> None:
             return await cb.message.delete()
         except Exception:
             return await cb.message.edit_reply_markup(reply_markup=None)
+    if action == "skip":
+        res = await work.skip(user.id, name)
+        if isinstance(res, str):
+            return await cb.answer(res, show_alert=True)
+        await cb.answer(f"⚡ -{catalog.num(res['paid'])} 💵" if res.get("paid") else "")
+        text = shift_text(user.id, name, res)
+        if res.get("paid"):
+            text += f"\n⚡ Без ожидания: -{catalog.money(res['paid'])}"
+        try:
+            await cb.message.edit_text(text, parse_mode="HTML",
+                                       reply_markup=kb([[("💼 Сменить профессию", f"wk:{user.id}:list")]]))
+        except Exception:
+            await say(bot, cb.message.chat.id, text)
+        return
     if action == "list":
         await cb.answer()
         text, rows = await jobs_screen(user.id, name)
