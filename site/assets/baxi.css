@@ -1,0 +1,123 @@
+/* Бакси: общий стиль сайта и справки. Концепт: рабочий стол мака. Строка меню сверху, док снизу, окна. */
+:root{
+  --paper:#f6f4fb; --win:#fff; --ink:#1a1430; --ink2:#5b5375; --ink3:#8d86a6; --line:#e7e2f3;
+  --violet:#6e3cf0; --violet2:#8b5cf6; --gold:#ffbf1f; --mint:#14b87a; --rose:#ef4f6f;
+  --night:#140a2e; --shadow:0 1px 2px rgba(26,20,48,.06),0 12px 40px rgba(26,20,48,.10);
+}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;scroll-padding-top:64px}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation:none!important;transition:none!important}}
+body{margin:0;background:var(--paper);color:var(--ink);font:500 16.5px/1.6 Manrope,system-ui,-apple-system,sans-serif;
+  -webkit-font-smoothing:antialiased;overflow-x:clip;padding-bottom:110px}
+a{color:var(--violet)}
+img{max-width:100%;height:auto;display:block}
+h1,h2,h3{font-family:Unbounded,Manrope,sans-serif;margin:0;line-height:1.08;letter-spacing:-.015em;color:var(--ink)}
+h2{font-size:clamp(28px,3.6vw,42px);font-weight:800}
+h3{font-size:18px;font-weight:600}
+p{margin:0}
+:focus-visible{outline:3px solid var(--violet2);outline-offset:3px;border-radius:10px}
+.wrap{max-width:1180px;margin:0 auto;padding:0 24px}
+.muted{color:var(--ink2)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:46px;padding:0 22px;border-radius:12px;
+  font:800 15px Manrope,sans-serif;text-decoration:none;border:1px solid var(--line);background:var(--win);color:var(--ink);
+  cursor:pointer;transition:transform .12s,box-shadow .12s}
+.btn:hover{transform:translateY(-1px);box-shadow:var(--shadow)}
+.btn.primary{background:var(--violet);border-color:var(--violet);color:#fff}
+.btn.gold{background:var(--gold);border-color:var(--gold);color:#2a1a00}
+.btn svg{width:18px;height:18px}
+
+/* ---------- строка меню сверху ---------- */
+.menubar{position:fixed;inset:0 0 auto 0;z-index:60;height:44px;display:flex;align-items:center;gap:18px;padding:0 18px;
+  background:rgba(250,248,255,.72);backdrop-filter:blur(20px) saturate(1.6);-webkit-backdrop-filter:blur(20px) saturate(1.6);
+  border-bottom:1px solid rgba(26,20,48,.08);font-size:14px}
+.menubar.dark{background:rgba(20,10,46,.45);border-bottom-color:rgba(255,255,255,.08);color:#fff}
+.menubar .me{display:flex;align-items:center;gap:9px;font-weight:800;text-decoration:none;color:inherit}
+.menubar .me img{width:24px;height:24px;border-radius:7px}
+.menubar nav{display:flex;gap:4px}
+.menubar nav a{color:inherit;text-decoration:none;font-weight:600;padding:4px 10px;border-radius:7px;opacity:.85}
+.menubar nav a:hover,.menubar nav a.on{background:rgba(110,60,240,.12);opacity:1}
+.menubar.dark nav a:hover,.menubar.dark nav a.on{background:rgba(255,255,255,.14)}
+.menubar .sp{flex:1}
+.menubar .clock{font-weight:600;opacity:.8;font-variant-numeric:tabular-nums;white-space:nowrap}
+.menubar .add{font-weight:800;text-decoration:none;color:#fff;background:var(--violet);padding:6px 12px;border-radius:8px;white-space:nowrap}
+@media (max-width:860px){.menubar nav,.menubar .clock{display:none}}
+
+/* ---------- док снизу ---------- */
+.dock-zone{position:fixed;left:0;right:0;bottom:0;z-index:70;display:flex;justify-content:center;pointer-events:none;
+  padding-bottom:max(10px,env(safe-area-inset-bottom))}
+.dock{pointer-events:auto;display:flex;align-items:flex-end;gap:4px;padding:6px 8px 7px;border-radius:22px;
+  background:rgba(246,243,255,.42);backdrop-filter:blur(26px) saturate(1.8);-webkit-backdrop-filter:blur(26px) saturate(1.8);
+  border:1px solid rgba(255,255,255,.55);box-shadow:0 0 0 .5px rgba(26,20,48,.18),0 18px 50px rgba(26,20,48,.28),inset 0 1px 0 rgba(255,255,255,.6)}
+.dock a{--s:1;position:relative;display:flex;flex-direction:column;align-items:center;text-decoration:none;
+  width:calc(52px * var(--s));transition:width .09s linear}
+.dock .app{width:100%;aspect-ratio:1;border-radius:23%;position:relative;display:grid;place-items:center;
+  box-shadow:0 2px 6px rgba(0,0,0,.18),inset 0 1px 0 rgba(255,255,255,.35),inset 0 -1px 0 rgba(0,0,0,.12);
+  transform:translateY(calc((var(--s) - 1) * -10px));transition:transform .09s linear}
+.dock .app::after{content:"";position:absolute;inset:0;border-radius:inherit;
+  background:linear-gradient(180deg,rgba(255,255,255,.32),rgba(255,255,255,0) 48%)}
+.dock .app svg{width:56%;height:56%;position:relative;z-index:1;filter:drop-shadow(0 1px 1.5px rgba(0,0,0,.25))}
+.dock .tip{position:absolute;bottom:calc(100% + 14px + (var(--s) - 1) * 52px);white-space:nowrap;
+  background:rgba(40,34,58,.86);color:#fff;font-size:13px;font-weight:600;padding:5px 11px;border-radius:8px;
+  opacity:0;pointer-events:none;transition:opacity .1s;backdrop-filter:blur(8px)}
+.dock .tip::after{content:"";position:absolute;left:50%;top:100%;transform:translateX(-50%);border:6px solid transparent;
+  border-top-color:rgba(40,34,58,.86)}
+.dock a:hover .tip,.dock a:focus-visible .tip{opacity:1}
+.dock .run{width:4px;height:4px;border-radius:50%;background:rgba(26,20,48,.75);margin-top:3px;opacity:0}
+.dock a.on .run{opacity:1}
+.dock .lbl{display:none}
+.dock .sep{width:1px;align-self:stretch;margin:6px 5px;background:rgba(26,20,48,.18)}
+.dock a.bounce .app{animation:bounce .5s ease-out}
+@keyframes bounce{30%{transform:translateY(-22px)}60%{transform:translateY(0)}80%{transform:translateY(-6px)}}
+@media (max-width:700px){
+  body{padding-bottom:96px}
+  .dock-zone{padding:0 8px max(8px,env(safe-area-inset-bottom))}
+  .dock{width:100%;justify-content:space-around;gap:0;padding:7px 4px 6px;border-radius:24px}
+  .dock a{width:auto;flex:1 1 0}
+  .dock .app{width:44px;transform:none}
+  .dock .tip,.dock .sep,.dock .run{display:none}
+  .dock a.pc{display:none}
+  .dock .lbl{display:block;font-size:10.5px;font-weight:700;color:var(--ink);margin-top:4px;white-space:nowrap}
+  .dock a.on .lbl{color:var(--violet)}
+}
+
+/* ---------- окно мака ---------- */
+.window{background:var(--win);border-radius:14px;box-shadow:0 0 0 .5px rgba(26,20,48,.14),0 24px 70px rgba(26,20,48,.22);overflow:hidden}
+.titlebar{height:40px;display:flex;align-items:center;gap:8px;padding:0 14px;border-bottom:1px solid var(--line);
+  background:linear-gradient(#fbfaff,#f3f0fb);font-size:13px;font-weight:700;color:var(--ink2)}
+.lights{display:flex;gap:8px;margin-right:6px}
+.lights i{width:12px;height:12px;border-radius:50%;background:#ff5f57;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.15)}
+.lights i:nth-child(2){background:#febc2e}.lights i:nth-child(3){background:#28c840}
+.titlebar .t{flex:1;text-align:center;margin-right:58px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* ---------- чат Telegram внутри окна ---------- */
+.tg{background:#e9e4f7 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='80'%3E%3Cg fill='none' stroke='%23d9d1ef' stroke-width='1.4'%3E%3Ccircle cx='14' cy='16' r='5'/%3E%3Cpath d='M50 10l6 6-6 6M60 56c4-6 12-6 16 0M20 60l8-6 8 6'/%3E%3C/g%3E%3C/svg%3E");
+  padding:14px;display:flex;flex-direction:column;gap:7px}
+.b{max-width:84%;align-self:flex-start;background:#fff;border-radius:14px 14px 14px 5px;padding:7px 11px 7px;font-size:14px;
+  line-height:1.42;box-shadow:0 1px 1px rgba(26,20,48,.08);animation:pop .22s ease-out}
+.b .n{display:block;font-weight:800;font-size:12.5px;margin-bottom:1px}
+.b.bot{background:#fff}
+.b.bot .n{color:var(--violet)}
+.b.me{align-self:flex-end;background:#e3f7cf;border-radius:14px 14px 5px 14px}
+.b.sys{align-self:center;background:rgba(40,30,80,.35);color:#fff;font-size:12.5px;font-weight:700;border-radius:999px;padding:3px 12px}
+.b.card b{font-weight:800}
+.b .kb{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:8px -5px -3px}
+.b .kb span{background:rgba(110,60,240,.1);color:var(--violet);font-weight:800;font-size:12.5px;text-align:center;padding:7px 4px;border-radius:9px}
+.b .kb span.g{background:#21b66f;color:#fff}.b .kb span.p{background:#3b82f6;color:#fff}.b .kb span.r{background:#ef4444;color:#fff}
+.b .kb span.w{grid-column:span 2}
+.typing{align-self:flex-start;background:#fff;border-radius:14px;padding:10px 14px;display:flex;gap:4px}
+.typing i{width:6px;height:6px;border-radius:50%;background:var(--ink3);animation:blink 1s infinite}
+.typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}
+@keyframes pop{from{opacity:0;transform:translateY(4px) scale(.98)}}
+@keyframes blink{50%{opacity:.3}}
+
+/* ---------- значок-приложение маленький (в списках) ---------- */
+.ico{width:40px;height:40px;border-radius:23%;display:grid;place-items:center;flex:none;position:relative;
+  box-shadow:0 1px 3px rgba(0,0,0,.15),inset 0 1px 0 rgba(255,255,255,.35)}
+.ico::after{content:"";position:absolute;inset:0;border-radius:inherit;background:linear-gradient(180deg,rgba(255,255,255,.3),transparent 50%)}
+.ico svg{width:56%;height:56%;position:relative;z-index:1}
+
+/* ---------- подвал ---------- */
+.foot{border-top:1px solid var(--line);margin-top:90px;padding:28px 0 10px;display:flex;flex-wrap:wrap;gap:14px 28px;
+  justify-content:space-between;color:var(--ink3);font-size:14px}
+.foot a{color:var(--ink2);text-decoration:none;margin-right:18px}
+.foot a:hover{color:var(--violet)}

@@ -2,221 +2,441 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Бакси: бот, который свой в каждом чате</title>
-<meta name="description" content="Бакси общается в Telegram-группе как живой участник: помнит людей, шутит, подводит итоги дня, устраивает викторины, зовёт всех в игру. Все команды и тарифы.">
+<meta name="description" content="Бакси общается в Telegram-группе как живой участник: помнит людей, шутит, ведёт большие игры и итоги дня, встречает новичков и следит за порядком. Тарифы, справка и все команды.">
 <meta property="og:title" content="Бакси: свой в каждом чате">
-<meta property="og:description" content="Бот для Telegram-чатов, который общается как живой участник.">
+<meta property="og:description" content="Бот для Telegram-чатов: болтает как живой, ведёт игры и следит за порядком.">
 <meta property="og:image" content="https://satpaev.ceo/img/og.png">
-<meta name="theme-color" content="#fff8f1">
-<link rel="icon" href="/img/favicon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#0f0726">
+<link rel="icon" href="img/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Unbounded:wght@600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/assets/style.css">
-<style>
-  .bhero h1{font-size:clamp(52px,8vw,96px);margin:18px 0 4px}
-  .bhero .tagline{font-family:Unbounded;font-weight:700;font-size:clamp(20px,2.6vw,28px);color:var(--coral)}
-  .bhero .ava.big{width:110px;height:110px;font-size:46px;box-shadow:5px 5px 0 var(--ink);border-width:3px}
-  .bhero .stage{min-height:620px}
-  .baxi{--coral:#7c3aed;--pink:#c026d3}
-  .baxi .btn.coral{background:#7c3aed}
-  .bhero .phone{position:absolute;right:-20px;bottom:0;width:300px;transform:rotate(3deg)}
-  .baxi .logo i{background:#ff6b4a}
-  .art{position:absolute;left:0;top:0;width:310px;border:3px solid var(--ink);border-radius:30px;box-shadow:8px 8px 0 var(--ink);
-    transform:rotate(-4deg);overflow:hidden;background:#140a26}
-  .art img{width:100%;display:block}
-  @media (max-width:640px){.art{width:72%}.bhero .phone{width:84%}}
-  .bhero .feed{min-height:300px}
-</style>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Unbounded:wght@600;800;900&family=Dela+Gothic+One&family=Rubik+Spray+Paint&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/baxi.css">
+<script>if (location.hash === "#commands") location.replace("help.html#commands");</script>
 </head>
-<body class="baxi">
-<nav class="nav"><div class="wrap">
-  <a class="logo" href="/"><i>S</i><b>satpaev<span>.ceo</span></b></a>
-  <div class="menu">
-    <a href="/">Главная</a><a class="on" href="/baxi">Бакси</a><a href="#commands">Команды</a><a href="#price">Тарифы</a><a href="#faq">Вопросы</a>
-  </div>
-  <a class="btn sm coral" href="/add">➕ Добавить в чат</a>
-  <button class="burger" aria-label="Меню">☰</button>
-</div></nav>
+<body>
 
-<header class="hero bhero">
-  <div class="blob" style="width:560px;height:560px;background:#e2d2ff;top:-200px;left:-180px"></div>
-  <div class="blob" style="width:480px;height:480px;background:#ffe39a;top:160px;right:-160px"></div>
-  <div class="wrap">
-    <div>
-      <div class="ava big">Б<img src="/img/baxi.jpg" alt="Бакси" onerror="this.remove()"></div>
-      <h1>Бакси</h1>
-      <div class="tagline">Свой в каждом чате</div>
-      <p class="lead" style="margin-top:18px">Бот, который общается в группе как живой участник. Помнит людей и что они писали, шутит в своём характере, подводит итоги дня, устраивает викторины и зовёт всех в игру.</p>
-      <div class="cta">
-        <a class="btn coral" href="/add">➕ Добавить в чат</a>
-        <a class="btn" href="/bot">💬 Написать Бакси</a>
-      </div>
-      <div class="stats">
-        <div class="stat stat-live"><b data-stat="chats">…</b><span>чатов</span></div>
-        <div class="stat stat-live"><b data-stat="members">…</b><span>участников</span></div>
-        <div class="stat"><b>~2 сек</b><span>на ответ</span></div>
-      </div>
-    </div>
-    <div class="stage" aria-hidden="true">
-      <div class="art"><img src="/img/baxi-art.jpg" alt="Бакси"></div>
-      <div class="phone">
-        <div class="top"><div class="ava">🔥</div><div><div class="nm">Наш чат</div><div class="sb">Бакси в чате · онлайн</div></div></div>
-        <div class="feed" id="feed"></div>
-      </div>
-      <div class="sticker" style="top:-24px;left:300px">👑</div>
-      <div class="sticker" style="bottom:30px;left:10px;animation-delay:-2s">💸</div>
-    </div>
-  </div>
+<header class="menubar">
+  <a class="me" href="#top"><img src="img/baxi.jpg" alt="">Бакси</a>
+  <nav><a href="#demo">В деле</a><a href="#features">Возможности</a><a href="#games">Игры</a><a href="#price">Тарифы</a><a href="help.html">Справка</a></nav>
+  <span class="sp"></span>
+  <span class="clock"></span>
+  <a class="add" href="/add">Добавить в чат</a>
 </header>
 
-<div class="mq"><div class="marquee" aria-hidden="true"><div class="track">
-  <span>болтает как живой ✦</span><span>помнит всех ✦</span><span>большие игры ✦</span><span>спор дня ✦</span><span>итоги дня ✦</span><span>викторины ✦</span><span>пара дня ✦</span><span>зазывала ✦</span><span>триггеры ✦</span>
-  <span>болтает как живой ✦</span><span>помнит всех ✦</span><span>большие игры ✦</span><span>спор дня ✦</span><span>итоги дня ✦</span><span>викторины ✦</span><span>пара дня ✦</span><span>зазывала ✦</span><span>триггеры ✦</span>
-</div></div></div>
-
-<section id="features">
+<!-- ============ шапка: рабочий стол, функции значками, по нажатию окно ============ -->
+<style>
+.desk{position:relative;overflow:hidden;color:#fff;padding:96px 0 150px;min-height:min(900px,100vh);
+  background:
+    radial-gradient(1000px 640px at 80% 0,#4a1fa8 0,transparent 62%),
+    radial-gradient(800px 520px at 5% 100%,#6e1a4f 0,transparent 58%),
+    linear-gradient(160deg,#0f0726,#0a0419 60%,#14061f)}
+.desk::after{content:"";position:absolute;left:-5%;right:-5%;bottom:-2px;height:200px;pointer-events:none;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1440 240' preserveAspectRatio='none'%3E%3Cpath d='M0 120C240 40 420 200 720 130S1200 30 1440 110V240H0z' fill='%23ffffff' fill-opacity='.06'/%3E%3Cpath d='M0 170C300 110 520 230 820 175S1260 120 1440 160V240H0z' fill='%23ffffff' fill-opacity='.08'/%3E%3Cpath d='M0 210C360 180 700 250 1000 215S1300 190 1440 205V240H0z' fill='%23f6f4fb'/%3E%3C/svg%3E") bottom/100% 100% no-repeat}
+.desk .wrap{position:relative;z-index:1;display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:48px;align-items:start}
+.desk .copy{padding-top:40px}
+.desk h1{color:#fff;font:400 clamp(66px,9.5vw,132px)/.95 "Rubik Spray Paint","Dela Gothic One",sans-serif;letter-spacing:0;text-shadow:0 0 34px rgba(139,92,246,.75),0 4px 0 #6e3cf0}
+.desk .tag{font-family:Unbounded;font-weight:600;font-size:clamp(19px,2.1vw,24px);margin:16px 0 16px;color:#e6dbff}
+.desk .lead{font-size:18px;line-height:1.6;color:rgba(255,255,255,.82);max-width:42ch}
+.desk .cta{display:flex;gap:12px;flex-wrap:wrap;margin-top:28px}
+.desk .btn.glass{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.22);color:#fff;backdrop-filter:blur(10px)}
+.desk .live{margin-top:24px;display:flex;gap:28px;color:rgba(255,255,255,.7);font-size:14.5px}
+.desk .live b{display:block;font:800 24px Unbounded;color:#fff}
+.desk .hint{margin-top:22px;font-size:14px;color:rgba(255,255,255,.6)}
+/* значки на рабочем столе */
+.apps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px 10px;padding:10px 0 0}
+.apps button{border:0;background:none;color:#fff;display:flex;flex-direction:column;align-items:center;gap:9px;cursor:pointer;padding:8px 4px;border-radius:14px;
+  font:700 13.5px Manrope;text-shadow:0 1px 3px rgba(0,0,0,.5)}
+.apps button .ico{width:70px;height:70px;border-radius:22%;box-shadow:0 8px 22px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.35);transition:transform .15s}
+.apps button:hover .ico{transform:translateY(-3px) scale(1.05)}
+.apps button.open{background:rgba(255,255,255,.12)}
+/* окна */
+.wins{position:absolute;inset:0;pointer-events:none;z-index:5}
+.win{position:absolute;width:min(380px,92%);pointer-events:auto;color:var(--ink);animation:winIn .22s cubic-bezier(.2,.9,.3,1.2)}
+.win .titlebar{cursor:grab;user-select:none;touch-action:none}
+.win .lights i:first-child{cursor:pointer}
+.win .body{padding:18px 20px 20px;background:#fff}
+.win .body .hd{display:flex;gap:12px;align-items:center;margin-bottom:10px}
+.win .body .hd .ico{width:44px;height:44px}
+.win .body h3{font-size:19px;font-weight:800}
+.win .body p{color:var(--ink2);font-size:15px;line-height:1.55}
+.win .tg{margin:14px -20px 0;padding:12px}
+.win .more{display:inline-block;margin-top:14px;font-weight:800;text-decoration:none}
+@keyframes winIn{from{opacity:0;transform:scale(.85)}}
+@media (max-width:920px){
+  .desk{padding:80px 0 130px}
+  .desk .wrap{grid-template-columns:1fr;gap:20px}
+  .desk .copy{padding-top:20px}
+  .apps{gap:18px 4px}
+  .apps button{font-size:12px}
+  .apps button .ico{width:58px;height:58px}
+  .win{left:4%!important;right:4%;width:auto;top:auto!important;bottom:12px}
+}
+</style>
+<section class="desk" id="top" data-dark-top>
   <div class="wrap">
-    <div class="head reveal"><h2>Что умеет <span class="hl">Бакси</span></h2><p>Всё включается и выключается админом чата. Бакси подстраивается под тему и характер вашего чата.</p></div>
-    <div class="grid4">
-      <div class="card feat reveal"><div class="ic" style="background:#ffe2d6">💬</div><h3>Болтает как живой</h3><p>Отвечает по смыслу разговора, иногда сам влезает в беседу и шутит в своём характере.</p></div>
-      <div class="card feat reveal"><div class="ic" style="background:#e6e0ff">🧠</div><h3>Помнит людей</h3><p>Знает, кто есть кто в чате, что писал и чем увлекается, и использует это в шутках.</p></div>
-      <div class="card feat reveal"><div class="ic" style="background:#fff2c7">🏆</div><h3>Итоги дня</h3><p>Кто болтун, кто самый смешной, кто матерился и на сколько процентов. Каждый вечер.</p></div>
-      <div class="card feat reveal"><div class="ic" style="background:#ffe2d6">🔨</div><h3>Большие игры</h3><p>Аукцион с подделками и сокровищами, детектив Кто убийца и выживание Последний день. Лобби, кнопки, призы монетами.</p></div>
-      <div class="card feat reveal"><div class="ic" style="background:#d6efff">⚔️</div><h3>Спор дня</h3><p>Каждый вечер спор с голосованием по темам вашего чата, через час итог и самый активный спорщик.</p></div>
-      <div class="card feat reveal"><div class="ic" style="background:#ffd9e8">💌</div><h3>Анонимная валентинка</h3><p>Признание кому-то из чата в личке бота. Кто отправил, не узнает никто, а получатель может ответить.</p></div>
-      <div class="card feat reveal"><div class="ic" style="background:#fff2c7">🥇</div><h3>Человек недели</h3><p>По воскресеньям герой недели по настоящим цифрам переписки и торжественная речь от Бакси.</p></div>
-      <div class="card feat reveal"><div class="ic" style="background:#dcf8ee">🎯</div><h3>Викторины</h3><p>5 или 10 вопросов по теме вашего чата, очки и общий топ знатоков.</p></div>
-      <div class="card feat reveal"><div class="ic" style="background:#ffd9e8">💘</div><h3>Игры и пара дня</h3><p>Пара дня, шип, предсказания, репутация и поздравления с днём рождения.</p></div>
-      <div class="card feat reveal"><div class="ic" style="background:#d6efff">📣</div><h3>Зазывала</h3><p>Пришла игра? Бакси отметит людей пачками по 5 с вашим текстом.</p></div>
-      <div class="card feat reveal"><div class="ic" style="background:#ffe2d6">📝</div><h3>Триггеры</h3><p>Слово в чате, и Бакси отвечает готовым текстом, фото или видео: правила, прайс, адрес.</p></div>
-      <div class="card feat reveal"><div class="ic" style="background:#e6e0ff">🌙</div><h3>Правила и тишина</h3><p>Тихие часы, запретные темы, уровень юмора и мата, помолчать час по команде.</p></div>
+    <div class="copy">
+      <h1>Бакси</h1>
+      <p class="tag">Бот, который свой в каждом чате</p>
+      <p class="lead">Живой участник вашей Telegram-группы. Шутит в своём характере, помнит людей, ведёт игры, встречает новичков и следит за порядком.</p>
+      <div class="cta">
+        <a class="btn gold" href="/add">Добавить в чат</a>
+        <a class="btn glass" href="help.html#start">Как подключить</a>
+      </div>
+      <div class="live" data-live hidden>
+        <span><b data-stat="chats">0</b>чатов</span>
+        <span><b data-stat="members">0</b>участников</span>
+      </div>
+      <p class="hint">Нажми на значок, чтобы узнать, что умеет Бакси</p>
+    </div>
+    <div class="apps" id="apps" aria-label="Что умеет Бакси"></div>
+  </div>
+  <div class="wins" id="wins"></div>
+</section>
+
+<main>
+<!-- ============ в деле: сценарии ============ -->
+<style>
+section.band{padding-top:96px}
+.head{max-width:680px}
+.head p{margin-top:12px;color:var(--ink2);font-size:17.5px}
+.seg{display:inline-flex;gap:2px;padding:3px;margin-top:30px;background:#ebe7f5;border-radius:11px;flex-wrap:wrap}
+.seg button{border:0;background:none;font:700 14.5px Manrope;color:var(--ink2);padding:9px 16px;border-radius:8px;cursor:pointer}
+.seg button[aria-selected=true]{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(26,20,48,.14)}
+.demo{display:grid;grid-template-columns:.85fr 1.15fr;gap:48px;align-items:center;margin-top:34px}
+.demo h3{font-size:26px;font-weight:800;margin:0 0 12px}
+.demo ul{list-style:none;padding:0;margin:18px 0 22px}
+.demo li{padding:10px 0 10px 28px;position:relative;border-bottom:1px solid var(--line);color:var(--ink2)}
+.demo li::before{content:"";position:absolute;left:4px;top:19px;width:9px;height:9px;border-radius:3px;background:var(--violet2)}
+.demo li b{color:var(--ink)}
+.demo .how{font-weight:800;text-decoration:none}
+.demo .tg{min-height:400px;justify-content:flex-end}
+@media (max-width:920px){.demo{grid-template-columns:1fr;gap:26px}.demo .tg{min-height:0}}
+</style>
+<section class="band" id="demo">
+  <div class="wrap">
+    <div class="head"><h2>Как это выглядит в чате</h2><p>Пять обычных моментов из жизни группы. Так Бакси ведёт себя в них.</p></div>
+    <div class="seg" role="tablist" id="seg"></div>
+    <div class="demo">
+      <div id="demoText"></div>
+      <div class="window"><div class="titlebar"><span class="lights"><i></i><i></i><i></i></span><span class="t" id="demoTitle">Наш чат</span></div><div class="tg" id="demoChat"></div></div>
     </div>
   </div>
 </section>
 
-<section id="commands" style="padding-top:20px">
+<!-- ============ возможности ============ -->
+<style>
+.feats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 36px;margin-top:36px}
+.f{display:flex;gap:16px;align-items:flex-start;padding:18px 0;border-bottom:1px solid var(--line)}
+.f b{display:block;font-size:16.5px;margin-bottom:2px}
+.f span{color:var(--ink2);font-size:15px;line-height:1.5}
+@media (max-width:920px){.feats{grid-template-columns:1fr 1fr}}
+@media (max-width:600px){.feats{grid-template-columns:1fr}}
+</style>
+<section class="band" id="features">
   <div class="wrap">
-    <div class="head reveal"><h2>Команды</h2><p>В чате все команды видны по кнопке / рядом с полем ввода. Можно писать и обычными словами. Нажми на команду, чтобы скопировать.</p></div>
-    <div class="tabs reveal"><button class="on" data-show="all">👥 Для всех</button><button data-show="admin">🛡 Для админов</button><button data-show="words">💬 Словами</button></div>
-    <div class="cmds" data-tab="all">
-      <div class="cmd"><code>/baksi</code><span>всё, что умеет Бакси, по разделам с кнопками</span></div>
-      <div class="cmd"><code>/games</code><span>большие игры: аукцион, детектив, последний день</span></div>
-      <div class="cmd"><code>/auction</code><span>аукцион: лоты, подделки и сокровища</span></div>
-      <div class="cmd"><code>/detective</code><span>детектив Кто убийца</span></div>
-      <div class="cmd"><code>/survival</code><span>выживание Последний день</span></div>
-      <div class="cmd"><code>/spor</code><span>спор дня с голосованием</span></div>
-      <div class="cmd"><code>/horo</code><span>гороскоп на сегодня по разделам</span></div>
-      <div class="cmd"><code>/quiz</code><span>викторина по теме чата</span></div>
-      <div class="cmd"><code>/couple</code><span>пара дня</span></div>
-      <div class="cmd"><code>/ship</code><span>совместимость, ответом на сообщение</span></div>
-      <div class="cmd"><code>/predict</code><span>предсказание на сегодня</span></div>
-      <div class="cmd"><code>/top</code><span>все топы чата</span></div>
-      <div class="cmd"><code>/rep</code><span>моя репутация</span></div>
-      <div class="cmd"><code>/joke</code><span>шутка с чёрным юмором</span></div>
-      <div class="cmd"><code>/roast</code><span>прожарка, ответом на сообщение</span></div>
-      <div class="cmd"><code>/bdays</code><span>ближайшие дни рождения</span></div>
-      <div class="cmd"><code>/wallet</code><span>кошелёк: монеты, уровень, опыт</span></div>
-      <div class="cmd"><code>/bonus</code><span>бонус дня, серия растёт каждый день</span></div>
-      <div class="cmd"><code>/shop</code><span>магазин и профиль в личке бота: ник навсегда, питомцы, пополнение</span></div>
-      <div class="cmd"><code>/pet</code><span>мой питомец: карточка и кормление</span></div>
-      <div class="cmd"><code>/pets</code><span>топ питомцев чата</span></div>
-      <div class="cmd"><code>/rich</code><span>богачи чата</span></div>
-    </div>
-    <div class="cmds hidden" data-tab="admin">
-      <div class="cmd"><code>/settings</code><span>все настройки Бакси для этого чата</span></div>
-      <div class="cmd"><code>/results</code><span>итоги дня прямо сейчас, только админы с правами</span></div>
-      <div class="cmd"><code>/summary</code><span>что тут было: выжимка переписки</span></div>
-      <div class="cmd"><code>/pair</code><span>голосование как вам пара</span></div>
-      <div class="cmd"><code>/call</code><span>зазывала, можно ответом на пост с игрой</span></div>
-      <div class="cmd"><code>/stopcall</code><span>остановить зазывалу</span></div>
-      <div class="cmd"><code>/quiet</code><span>помолчать час</span></div>
-      <div class="cmd"><code>/talk</code><span>снова болтать</span></div>
-    </div>
-    <div class="cmds hidden" data-tab="words">
-      <div class="cmd"><code>игры</code><span>витрина больших игр</span></div>
-      <div class="cmd"><code>аукцион, детектив, последний день</code><span>сразу запустить игру</span></div>
-      <div class="cmd"><code>спор дня</code><span>устроить спор с голосованием</span></div>
-      <div class="cmd"><code>гороскоп</code><span>гороскоп на сегодня</span></div>
-      <div class="cmd"><code>валентинка</code><span>в личке бота: анонимное признание</span></div>
-      <div class="cmd"><code>бакси, расскажи шутку</code><span>шутка</span></div>
-      <div class="cmd"><code>бакси, прожарь его</code><span>прожарка, ответом</span></div>
-      <div class="cmd"><code>бакси, давай викторину</code><span>викторина</span></div>
-      <div class="cmd"><code>бакси, что тут было?</code><span>выжимка, для админов</span></div>
-      <div class="cmd"><code>кости 100</code><span>ответом: игра на монеты, у кого на кубике больше</span></div>
-      <div class="cmd"><code>передать 100</code><span>ответом: подарить монеты</span></div>
-      <div class="cmd"><code>покормить</code><span>выбрать корм питомцу кнопками</span></div>
-      <div class="cmd"><code>кличка Пушок</code><span>дать имя питомцу</span></div>
-      <div class="cmd"><code>мой др 12.05</code><span>запомню и поздравлю</span></div>
-      <div class="cmd"><code>+ или спасибо</code><span>ответом: плюс к репутации</span></div>
-      <div class="cmd"><code>кто сегодня красавчик</code><span>выберу кого-нибудь</span></div>
-      <div class="cmd"><code>бакси, помолчи часок</code><span>тишина на час, для админов</span></div>
-    </div>
+    <div class="head"><h2>Всё в одном боте</h2><p>Каждая функция включается отдельно в настройках чата. Новое по умолчанию выключено, чтобы ничего не менялось без вас.</p></div>
+    <div class="feats" id="feats"></div>
   </div>
 </section>
 
-<section id="how" style="padding-top:20px">
+<!-- ============ игры ============ -->
+<style>
+.games{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin-top:36px}
+.gm{border-radius:20px;padding:26px;color:#fff;position:relative;overflow:hidden;min-height:290px;display:flex;flex-direction:column}
+.gm h3{color:#fff;font-size:23px;margin:22px 0 10px}
+.gm p{color:rgba(255,255,255,.8);font-size:15.5px}
+.gm .say{margin-top:auto;padding-top:22px}
+.gm .say button{border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.14);color:#fff;font:800 14px Manrope;padding:10px 14px;border-radius:10px;cursor:pointer}
+.gm .say button.copied::after{content:", скопировано"}
+.gm.g1{background:radial-gradient(400px 260px at 100% 0,#ff8a3d55,transparent),linear-gradient(160deg,#5a2bd6,#2c1170)}
+.gm.g2{background:radial-gradient(400px 260px at 100% 0,#3dd6ff44,transparent),linear-gradient(160deg,#1f2a6b,#0f1438)}
+.gm.g3{background:radial-gradient(400px 260px at 100% 0,#7dff9a40,transparent),linear-gradient(160deg,#16523e,#0b2a22)}
+.minis{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+.mini{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:7px 14px 7px 7px;font-weight:700;font-size:14.5px}
+.mini .ico{width:30px;height:30px}
+.mini span{color:var(--ink3);font-weight:600}
+@media (max-width:920px){.games{grid-template-columns:1fr}.gm{min-height:0}}
+</style>
+<section class="band" id="games">
   <div class="wrap">
-    <div class="head reveal"><h2>Как <span class="hl mint">подключить</span></h2><p>Пара минут, никаких серверов и настроек кода.</p></div>
-    <div class="grid3 steps">
-      <div class="card step reveal"><h3>Добавь в группу</h3><p>Кнопка Добавить в чат, выбираешь группу. Telegram сам предложит дать права.</p></div>
-      <div class="card step reveal"><h3>Дождись одобрения</h3><p>Заявку проверяют, обычно в течение часа. Бакси напишет тебе в личку.</p></div>
-      <div class="card step reveal"><h3>Настрой за минуту</h3><p>Характер, тема чата, частота. Всё остальное потом в Мои чаты прямо в Telegram.</p></div>
+    <div class="head"><h2>Игры на весь чат</h2><p>Большие игры идут прямо в группе: лобби, кнопки, картинки и призы монетами. Пишешь одно слово, и игра собирает людей.</p></div>
+    <div class="games">
+      <div class="gm g1"><span data-ico="coin" data-size="52"></span><h3>Аукцион</h3><p>Торги за лоты, среди которых прячутся подделки и настоящие сокровища. Выигрывает тот, кто лучше чует выгоду.</p><div class="say"><button data-copy="аукцион">Напиши в чате: аукцион</button></div></div>
+      <div class="gm g2"><span data-ico="eye" data-size="52"></span><h3>Кто убийца</h3><p>Детектив на весь чат: у каждого роль, улики и подозреваемые. Одно голосование решает всё.</p><div class="say"><button data-copy="детектив">Напиши в чате: детектив</button></div></div>
+      <div class="gm g3"><span data-ico="moon" data-size="52"></span><h3>Последний день</h3><p>Выживание: каждый ход выбор, который может стоить жизни. В конце остаётся сильнейший.</p><div class="say"><button data-copy="последний день">Напиши в чате: последний день</button></div></div>
     </div>
-    <div style="text-align:center;margin-top:40px" class="reveal"><a class="btn coral" href="/add">➕ Добавить Бакси в чат</a></div>
+    <div class="minis" id="minis"></div>
   </div>
 </section>
 
-<section id="price" style="padding-top:20px">
+<!-- ============ тарифы ============ -->
+<style>
+.plans{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:34px;max-width:980px}
+.pl{background:#fff;border:1px solid var(--line);border-radius:16px;padding:20px 22px;display:flex;flex-direction:column}
+.pl.hot{border:2px solid var(--violet);box-shadow:0 12px 34px rgba(110,60,240,.16)}
+.pl .top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.pl .name{font-weight:800;font-size:15.5px}
+.pl .badge{font-size:12px;font-weight:800;color:var(--violet);background:#efe9ff;padding:3px 9px;border-radius:999px}
+.pl .price{font:800 32px Unbounded;margin:12px 0 2px;letter-spacing:-.02em}
+.pl .price small{font:700 14px Manrope;color:var(--ink3);letter-spacing:0}
+.pl .alt{color:var(--ink3);font-size:13.5px}
+.pl ul{list-style:none;padding:0;margin:14px 0 18px;font-size:14.5px;color:var(--ink2);flex:1}
+.pl li{padding:4px 0 4px 22px;position:relative}
+.pl li::before{content:"";position:absolute;left:2px;top:10px;width:10px;height:6px;border-left:2px solid var(--mint);border-bottom:2px solid var(--mint);transform:rotate(-45deg)}
+.pl li.no{color:var(--ink3)}
+.pl li.no::before{border:0;width:10px;height:2px;background:var(--ink3);transform:none;top:13px}
+.pl .btn{min-height:42px}
+.paynote{margin-top:16px;color:var(--ink2);font-size:14.5px}
+.paynote a{font-weight:700;margin-left:10px}
+@media (max-width:860px){.plans{grid-template-columns:1fr}}
+</style>
+<section class="band" id="price">
   <div class="wrap">
-    <div class="head reveal"><h2><span class="hl pink">Тарифы</span></h2><p>Оплата криптой: USDT в сети TON или TRC20. После оплаты всё включается само.</p></div>
+    <div class="head"><h2>Тарифы</h2><p>Помесячно, без договоров. Отключить можно в любой момент: просто удалите бота из группы.</p></div>
     <div class="plans">
-      <div class="card plan reveal">
-        <span class="tag" style="align-self:flex-start;background:#ffe2d6">Для своего чата</span>
-        <div class="amt">60$ <small>в месяц</small></div>
-        <p style="color:var(--ink2)">Бакси в твоём чате со всеми функциями.</p>
-        <ul><li>свой характер и тема под чат</li><li>большие игры, рулетка, итоги, викторины</li><li>модерация: мут, бан, антиспам</li><li>зазывала, триггеры, спор дня</li><li>настройки прямо в Telegram</li></ul>
-        <a class="btn coral" href="/add" style="margin-top:auto">➕ Подключить</a>
+      <div class="pl">
+        <div class="top"><span class="name">Бесплатно</span></div>
+        <div class="price">0$</div><div class="alt">3 дня полной версии, если есть места</div>
+        <ul><li>игры, итоги дня, викторины</li><li>монеты, свадьбы, топы</li><li class="no">вместо живых ответов заготовки</li></ul>
+        <a class="btn" href="/add">Добавить</a>
       </div>
-      <div class="card plan hot reveal">
-        <span class="tag" style="align-self:flex-start;background:#e6e0ff">Свой бот</span>
-        <div class="amt">100$ <small>в месяц</small></div>
-        <p style="color:var(--ink2)">Или 300$ навсегда. Тот же Бакси под твоим именем.</p>
-        <ul><li>своё имя, аватарка и @username</li><li>работает только в твоих чатах</li><li>все функции Бакси</li><li>свои тексты бота</li><li>подключение за сутки</li></ul>
-        <a class="btn violet" href="/order" style="margin-top:auto">🤖 Заказать</a>
+      <div class="pl hot">
+        <div class="top"><span class="name">Бакси в чат</span><span class="badge">полная версия</span></div>
+        <div class="price">60$ <small>в месяц</small></div><div class="alt">один чат, всё включено</div>
+        <ul><li>живые ответы в характере чата</li><li>большие игры, спор дня, герой недели</li><li>модерация, приветствие со спонсорами</li></ul>
+        <a class="btn primary" href="/add">Подключить</a>
+      </div>
+      <div class="pl">
+        <div class="top"><span class="name">Свой бот</span></div>
+        <div class="price">100$ <small>в месяц</small></div><div class="alt">или 300$ навсегда</div>
+        <ul><li>своё имя, аватарка и @username</li><li>работает только в ваших чатах</li><li>подключение за сутки</li></ul>
+        <a class="btn" href="/order">Заказать</a>
       </div>
     </div>
+    <p class="paynote">Оплата в USDT, сеть TON или TRC20, включается само.<a href="help.html#pay">Как оплатить</a><a href="help.html#rules">Правила и возврат</a></p>
   </div>
 </section>
 
-<section id="faq" style="padding-top:20px">
+<!-- ============ партнёрам ============ -->
+<style>
+.partner{margin-top:96px;display:grid;grid-template-columns:auto 1fr auto;gap:36px;align-items:center;background:#fff;border:1px solid var(--line);
+  border-radius:22px;padding:30px 34px}
+.partner .pct{font:900 72px Unbounded;line-height:1;color:var(--violet);letter-spacing:-.04em}
+.partner h3{font-size:22px;font-weight:800;margin-bottom:6px}
+.partner p{color:var(--ink2);max-width:60ch}
+@media (max-width:860px){.partner{grid-template-columns:1fr;gap:16px;padding:26px}}
+</style>
+<section id="partners">
   <div class="wrap">
-    <div class="head reveal"><h2>Вопросы</h2></div>
-    <div class="faq">
-      <details class="reveal" open><summary>Бакси читает все сообщения?</summary><p>Он видит переписку чата, чтобы отвечать по смыслу, и помнит последние сообщения и короткие заметки о людях. Админ может стереть память одной кнопкой.</p></details>
-      <details class="reveal"><summary>Не будет спамить?</summary><p>Сам он влезает в разговор редко, частоту админ выбирает от 1% до 20%. Есть пауза между репликами, тихие часы и команда помолчать час. Когда его зовут, отвечает всегда.</p></details>
-      <details class="reveal"><summary>Можно поменять имя и характер?</summary><p>Да. В личке бота в разделе Мои чаты: имя, характер хоть на страницу текста, тема чата, юмор и мат. Есть пробный ответ, чтобы сразу увидеть, как он теперь говорит.</p></details>
-      <details class="reveal"><summary>Кто может настраивать?</summary><p>Создатель чата и админы с правом назначать админов. Остальные участники настройки не видят.</p></details>
-      <details class="reveal"><summary>А если перестанет нравиться?</summary><p>Просто удали его из группы. Аренда помесячная, без договоров и обязательств.</p></details>
-      <details class="reveal"><summary>Хочу такого же бота себе</summary><p>Тариф Свой бот: 100$ в месяц или 300$ навсегда. Твоё имя, аватарка и @username, работает только в твоих чатах, подключение за сутки.</p></details>
+    <div class="partner">
+      <div class="pct">30%</div>
+      <div><h3>Зарабатывай с Бакси</h3><p>Приводи чаты по своей ссылке и получай 30% с каждой их оплаты, каждый месяц. Чат подключился за 60$, тебе 18$. Вывод от 10$ в USDT.</p></div>
+      <a class="btn" href="help.html#partners">Как это работает</a>
     </div>
   </div>
 </section>
 
-<section style="padding-top:10px">
+<!-- ============ справка ============ -->
+<style>
+.helpgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:34px}
+.hl{display:flex;flex-direction:column;gap:12px;background:#fff;border:1px solid var(--line);border-radius:16px;padding:18px;text-decoration:none;color:var(--ink);
+  transition:border-color .12s,transform .12s}
+.hl:hover{border-color:var(--violet2);transform:translateY(-2px)}
+.hl b{font-size:16px}
+.hl span{color:var(--ink2);font-size:14px;line-height:1.45}
+@media (max-width:920px){.helpgrid{grid-template-columns:1fr 1fr}}
+@media (max-width:520px){.helpgrid{grid-template-columns:1fr}}
+</style>
+<section class="band" id="help">
   <div class="wrap">
-    <div class="card cta-big reveal">
-      <div><h2>Позови Бакси в свой чат 🎉</h2><p>Добавь в группу, и через минуту он уже свой.</p></div>
-      <div style="display:flex;gap:12px;flex-wrap:wrap"><a class="btn coral" href="/add">➕ Добавить в чат</a><a class="btn" href="/bot">💬 Написать Бакси</a></div>
-    </div>
+    <div class="head"><h2>Справка</h2><p>Пошагово: как подключить, настроить и оплатить. С примерами и кнопками, как они выглядят в Telegram.</p></div>
+    <div class="helpgrid" id="helpgrid"></div>
   </div>
 </section>
 
-<footer class="footer"><div class="wrap">
-  <a class="logo" href="/"><i>S</i><b>satpaev<span>.ceo</span></b></a>
-  <nav><a href="/">Главная</a><a href="#commands">Команды</a><a href="#price">Тарифы</a><a href="/store">Store</a><a href="/news">Канал</a></nav>
-  <span>© 2026 Satpaev</span>
-</div></footer>
-<script src="/assets/app.js"></script>
+<!-- ============ финал ============ -->
+<style>
+.final{margin-top:96px;border-radius:24px;overflow:hidden;display:grid;grid-template-columns:1fr auto;align-items:center;gap:30px;padding:40px;color:#fff;
+  background:radial-gradient(600px 300px at 90% 0,#7b3cf2,transparent 70%),linear-gradient(140deg,#24104f,#140a2e)}
+.final h2{color:#fff}
+.final p{color:rgba(255,255,255,.75);margin:10px 0 24px}
+.final img{width:170px;border-radius:26px;transform:rotate(4deg);box-shadow:0 20px 50px rgba(0,0,0,.4)}
+@media (max-width:760px){.final{grid-template-columns:1fr;padding:30px}.final img{width:110px}}
+</style>
+<section>
+  <div class="wrap">
+    <div class="final">
+      <div><h2>Позови Бакси в свой чат</h2><p>Добавь в группу, и через минуту он уже свой.</p>
+        <div style="display:flex;gap:12px;flex-wrap:wrap"><a class="btn gold" href="/add">Добавить в чат</a><a class="btn" href="/bot">Написать Бакси</a></div></div>
+      <img src="img/baxi.jpg" alt="Бакси" width="400" height="400">
+    </div>
+    <footer class="foot">
+      <div><a href="/">satpaev.ceo</a><a href="help.html">Справка</a><a href="help.html#rules">Правила</a><a href="/news">Канал</a><a href="/order">Свой бот</a></div>
+      <span>© 2026 Satpaev</span>
+    </footer>
+  </div>
+</section>
+</main>
+
+<div class="dock-zone"><nav class="dock" aria-label="Разделы" data-items='[
+  ["#top","home","Главная","Главная",1],
+  ["#demo","chat","В деле","В деле"],
+  ["#features","spark","Возможности","Умеет"],
+  ["#games","game","Игры","Игры"],
+  ["#price","card","Тарифы","Тарифы"],
+  ["#partners","gift","Партнёрам 30%","30%",1],
+  ["help.html","book","Справка","Справка"],
+  "|",
+  ["/add","tg","Добавить в чат","Добавить"]
+]'></nav></div>
+
+<script src="assets/baxi.js"></script>
+<script>
+{
+  const { icon, bubble, play } = window.BX;
+  const ARM = "#2f9be6", DINA = "#e0457b", ERL = "#16a34a", ADM = "#d97706";
+
+  // ---------- рабочий стол: значки и окна ----------
+  const APPS = [
+    { i: "chat", t: "Болтает", h: "Болтает как живой", p: "Отвечает по смыслу, помнит людей и шутит в характере, который задаёте вы. Сам влезает в разговор, когда есть что сказать.",
+      chat: [["Кексик", "я к 9, ждите", "", DINA], ["Бакси", "Кексик опять опоздает на час, ставлю 500 💵 😏", "bot"]], more: "help.html#persona" },
+    { i: "game", t: "Игры", h: "Большие игры", p: "Аукцион, детектив и выживание прямо в чате. Пишешь одно слово, игра собирает людей, победители получают монеты.",
+      chat: [["Ворон", "аукцион", "", ERL], ["Бакси", "🔨 **Аукцион** собирает игроков[[✋ Играю~g|▶️ Старт~p]]", "bot"]], more: "help.html#games" },
+    { i: "shield", t: "Модерация", h: "Модерация", p: "Мут, бан и преды одним словом, по-русски и по-английски. Антиспам, стоп-слова, пересылки, режим атаки. Выключено, пока не включите.",
+      chat: [["Админ", "мут 2ч флуд", "", ADM], ["Бакси", "🔇 **Тапок** в муте на 2 часа\nПричина: флуд", "bot"]], more: "help.html#moderation" },
+    { i: "wave", t: "Новички", h: "Приветствие и правила", p: "Встречает каждого новичка, показывает правила кнопкой, упоминает спонсоров чата по очереди.",
+      chat: [["", "Пельмешка вступила в группу", "sys"], ["Бакси", "Пельмешка, заходи, чай на кухне 😄[[📜 Правила чата~w]]", "bot"]], more: "help.html#greet" },
+    { i: "trophy", t: "Итоги", h: "Итоги дня", p: "Каждый вечер: кто болтун, кто самый смешной, кто матерился. Спор дня с голосованием и человек недели по воскресеньям.",
+      chat: [["Бакси", "🏆 **Итоги дня**\n💬 Болтун: Ворон, 214 сообщений\n😂 Самый смешной: Кексик", "bot"]], more: "help.html#events" },
+    { i: "megaphone", t: "Призыв", h: "Призыв", p: "Отмечает людей пачками по 5 с вашим текстом: позвать на игру, эфир или сбор.", more: "help.html#caller" },
+    { i: "card", t: "Тарифы", h: "Тарифы", p: "Бесплатно с заготовками вместо живых ответов. Полная версия 60$ в месяц. Свой бот 100$ в месяц или 300$ навсегда.", more: "#price", moret: "Смотреть тарифы" },
+    { i: "book", t: "Справка", h: "Справка", p: "Пошагово: как подключить, выдать права, настроить, включить модерацию и оплатить.", more: "help.html", moret: "Открыть справку" },
+  ];
+  const appsBox = document.getElementById("apps"), wins = document.getElementById("wins"), hero = document.getElementById("top");
+  appsBox.innerHTML = APPS.map((a, k) => `<button type="button" data-k="${k}">${icon(a.i)}${a.t}</button>`).join("");
+  let z = 10, opened = 0;
+  const openWin = (k, x, y, compact) => {
+    const a = APPS[k], btn = appsBox.querySelector(`[data-k="${k}"]`);
+    const old = wins.querySelector(`[data-k="${k}"]`);
+    if (old) { old.style.zIndex = ++z; return; }
+    if (matchMedia("(max-width: 920px)").matches) wins.querySelectorAll(".win").forEach((w) => w.remove());
+    const w = document.createElement("div");
+    w.className = "win window"; w.dataset.k = k; w.style.zIndex = ++z;
+    w.innerHTML = `<div class="titlebar"><span class="lights"><i title="Закрыть"></i><i></i><i></i></span><span class="t">${a.t}</span></div>` +
+      `<div class="body"><div class="hd">${icon(a.i)}<h3>${a.h}</h3></div><p>${a.p}</p>` +
+      (a.chat && !compact ? `<div class="tg">${a.chat.map(bubble).join("")}</div>` : "") +
+      `<a class="more" href="${a.more}">${a.moret || "Подробнее"}</a></div>`;
+    const hr = hero.getBoundingClientRect(), br = btn.getBoundingClientRect();
+    const px = x ?? Math.min(hr.width - 400, Math.max(16, br.left - hr.left - 140 + (opened % 3) * 26));
+    const py = y ?? Math.min(hr.height - 380, br.bottom - hr.top + 10 + (opened % 3) * 22);
+    w.style.left = px + "px"; w.style.top = py + "px"; opened++;
+    wins.appendChild(w); btn.classList.add("open");
+    w.addEventListener("pointerdown", () => { w.style.zIndex = ++z; });
+    w.querySelector(".lights i").addEventListener("click", () => { w.remove(); btn.classList.remove("open"); });
+    // окно можно перетаскивать за заголовок
+    const bar = w.querySelector(".titlebar");
+    bar.addEventListener("pointerdown", (e) => {
+      if (e.target.closest(".lights") || matchMedia("(max-width: 920px)").matches) return;
+      const sx = e.clientX - w.offsetLeft, sy = e.clientY - w.offsetTop;
+      bar.setPointerCapture(e.pointerId); bar.style.cursor = "grabbing";
+      const mv = (ev) => { w.style.left = Math.max(0, Math.min(hr.width - 120, ev.clientX - sx)) + "px"; w.style.top = Math.max(50, ev.clientY - sy) + "px"; };
+      const up = () => { bar.removeEventListener("pointermove", mv); bar.style.cursor = ""; };
+      bar.addEventListener("pointermove", mv); bar.addEventListener("pointerup", up, { once: true });
+    });
+  };
+  appsBox.addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) openWin(+b.dataset.k); });
+  // на компьютере одно окно открыто сразу, чтобы было понятно, как это работает
+  if (matchMedia("(min-width: 921px)").matches) {
+    const r = appsBox.getBoundingClientRect(), hr = hero.getBoundingClientRect();
+    openWin(1, r.right - hr.left - 384, r.bottom - hr.top + 4, true);
+  }
+
+  // ---------- сценарии ----------
+  const SC = [
+    { tab: "Болтает", title: "Наш чат", h: "Отвечает по смыслу, а не по шаблону",
+      li: ["<b>Помнит людей</b>: кто что писал, кто опаздывает, кто за кого болеет", "<b>Свой характер</b>: имя, манера и тема чата задаются в настройках",
+           "<b>Видит фото, ищет в интернете, рисует</b> по просьбе"], how: "help.html#persona", howt: "Как настроить характер",
+      chat: [["Шаман", "кто сегодня идёт гулять?", "", ARM], ["Кексик", "я к 9, ждите", "", DINA],
+        ["Бакси", "Кексик опять опоздает на час, ставлю 500 💵 😏", "bot"], ["Кексик", "бакси, загугли сколько идти до Кок-Тобе", "", DINA],
+        ["Бакси", "пешком от Абая минут 40, но канатка быстрее: 10 минут и вид сверху 🚡", "bot"]] },
+    { tab: "Игры", title: "Игровой чат", h: "Одно слово, и полчата в игре",
+      li: ["<b>Большие игры</b>: аукцион, детектив, последний день", "<b>С записью</b>: рулетка, перестрелка, спортивный список",
+           "<b>Монеты</b>: бонус дня, работа, кости, ставки, свадьбы"], how: "help.html#games", howt: "Как запускать игры",
+      chat: [["Ворон", "аукцион", "", ERL], ["Бакси", "🔨 **Аукцион** собирает игроков\nИграют: Ворон, Кексик[[✋ Играю~g|📖 Правила~p]][[▶️ Старт~p|✖️ Отмена~r]]", "bot"],
+        ["Кексик", "я в деле", "", DINA], ["Бакси", "Лот 3: **Золотые часы**\nСтавка: 8 500 💵[[+500|+1 000]]", "bot"],
+        ["Бакси", "Кексик, только не скупай подделки как в прошлый раз 😼", "bot"]] },
+    { tab: "Порядок", title: "Модерация", h: "Мут и бан одним словом",
+      li: ["<b>Выключено по умолчанию</b>: не мешает другому боту-модератору", "<b>По-русски и по-английски</b>: мут 2ч или /mute 2h",
+           "<b>Сам следит</b>: антиспам, стоп-слова, пересылки, режим атаки"], how: "help.html#moderation", howt: "Как включить модерацию",
+      chat: [["Админ", "мут 2ч флуд", "", ADM], ["Бакси", "🔇 **Шаман** в муте на 2 часа\nПричина: флуд\nВыдал: Админ", "bot"],
+        ["Админ", "пред спам", "", ADM], ["Бакси", "⚠️ **Барсик** получает предупреждение 🟠⚪⚪\nПричина: спам", "bot"],
+        ["", "Бакси удалил сообщение со ссылкой", "sys"], ["Бакси", "Барсик, третий пред будет уже с баном 😼", "bot"]] },
+    { tab: "Новички", title: "Наш чат", h: "Встречает каждого и знакомит с правилами",
+      li: ["<b>Свой текст</b> приветствия или каждый раз новое от Бакси", "<b>Кнопка правил</b>: открывает правила чата в личке",
+           "<b>Спонсоры</b>: до 10 по очереди и до 5 своих кнопок"], how: "help.html#greet", howt: "Как настроить приветствие",
+      chat: [["", "Пельмешка вступила в группу", "sys"],
+        ["Бакси", "Пельмешка, заходи, тапочки у входа, чай на кухне 😄\n\n🤝 Лучший латте в городе, скажи что от Бакси[[🤝 Кофейня Арабика~g|Наш канал]][[📜 Правила чата~w]]", "bot"],
+        ["Пельмешка", "спасибо, а тут про что чат?", "", DINA], ["Бакси", "про Алматы, движ и еду. по вечерам игры, не пропусти аукцион 😉", "bot"]] },
+    { tab: "Итоги", title: "Наш чат", h: "Каждый вечер есть что обсудить",
+      li: ["<b>Итоги дня</b>: болтун, самый смешной, кто матерился", "<b>Спор дня</b> с голосованием и <b>человек недели</b> по воскресеньям",
+           "<b>Викторины</b>, пара дня, гороскоп, дни рождения"], how: "help.html#events", howt: "Как включить события",
+      chat: [["Бакси", "🏆 **Итоги дня**\n💬 Болтун: Ворон, 214 сообщений\n😂 Самый смешной: Кексик\n🤬 Матерился: Шаман, 12%", "bot"],
+        ["Ворон", "это всё ради чата", "", ERL], ["Бакси", "⚔️ **Спор дня**: шаурма или бургер?[[🌯 Шаурма 64%|🍔 Бургер 36%]]", "bot"],
+        ["Кексик", "шаурма вне конкуренции", "", DINA]] },
+  ];
+  const seg = document.getElementById("seg"), dt = document.getElementById("demoText"), dc = document.getElementById("demoChat"), dtt = document.getElementById("demoTitle");
+  seg.innerHTML = SC.map((s, i) => `<button role="tab" aria-selected="${i === 0}" data-i="${i}">${s.tab}</button>`).join("");
+  const show = (i) => {
+    const s = SC[i];
+    seg.querySelectorAll("button").forEach((b) => b.setAttribute("aria-selected", b.dataset.i == i));
+    dt.innerHTML = `<h3>${s.h}</h3><ul>${s.li.map((x) => `<li>${x}</li>`).join("")}</ul><a class="how" href="${s.how}">${s.howt}</a>`;
+    dtt.textContent = s.title;
+    dc.innerHTML = s.chat.map(bubble).join("");
+  };
+  seg.addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) show(+b.dataset.i); });
+  show(0);
+
+  // ---------- возможности ----------
+  const F = [
+    ["chat", "Болтает как живой", "Отвечает по смыслу и сам влезает в разговор, когда есть что сказать."],
+    ["spark", "Помнит людей", "Кто есть кто, кто что писал и чем увлекается."],
+    ["eye", "Понимает фото", "Позови подписью или ответом на картинку, мем или скрин."],
+    ["brush", "Рисует", "Бакси, нарисуй кота в космосе. Без 18+ и реальных людей."],
+    ["globe", "Ищет в интернете", "Свежие новости, курсы, погода, ответы с источниками."],
+    ["trophy", "Итоги дня", "Болтун, самый смешной и кто матерился, каждый вечер."],
+    ["bolt", "Спор дня", "Голосование по темам вашего чата, через час итог."],
+    ["star", "Человек недели", "По воскресеньям герой по настоящим цифрам переписки."],
+    ["heart", "Анонимная валентинка", "Признание в личке бота, получатель может ответить."],
+    ["coin", "Монеты и ставки", "Бонус дня, работа, кости, слоты и топ богачей."],
+    ["ring", "Свадьбы", "Предложение ответом, брак в каждом чате свой, топ пар."],
+    ["shield", "Модерация", "Мут, бан, преды, антиспам и выдача админки кнопками."],
+    ["wave", "Приветствие", "Свой текст, кнопка правил, спонсоры и свои кнопки."],
+    ["trigger", "Триггеры", "Слово в чате, и Бакси отвечает текстом, фото или видео."],
+    ["megaphone", "Призыв", "Отмечает всех пачками по 5 с вашим текстом."],
+    ["moon", "Тихие часы", "Ночью молчит, запретные темы, помолчать час по команде."],
+    ["move", "Перенос чата", "Переехали в новую группу: память и настройки едут с вами."],
+    ["lock", "Свой бот", "Тот же Бакси под вашим именем и аватаркой."],
+  ];
+  document.getElementById("feats").innerHTML = F.map(([i, t, d]) => `<div class="f">${icon(i)}<div><b>${t}</b><span>${d}</span></div></div>`).join("");
+
+  // ---------- маленькие игры ----------
+  const M = [["game", "Рулетка", "с записью"], ["bolt", "Перестрелка", "с записью"], ["trophy", "Спортивный список", "по парам"],
+             ["coin", "Кости", "на монеты"], ["star", "Слоты и ставки", ""], ["calendar", "Викторина", "по теме чата"], ["heart", "Пара дня", "и шип"]];
+  document.getElementById("minis").innerHTML = M.map(([i, t, d]) => `<span class="mini">${icon(i)}${t}${d ? ` <span>${d}</span>` : ""}</span>`).join("");
+
+  // ---------- справка ----------
+  const H = [["rocket", "Быстрый старт", "Подключить за 2 минуты и выдать права", "start"],
+    ["gear", "Настройка бота", "Характер, активность, фишки", "setup"],
+    ["shield", "Модерация", "Включить, команды, сроки, преды", "moderation"],
+    ["wave", "Приветствие и спонсоры", "Текст, правила, кнопки, реклама", "greet"],
+    ["game", "Игры и монеты", "Как запускать и на что тратить", "games"],
+    ["cmd", "Все команды", "С поиском, по разделам", "commands"],
+    ["card", "Оплата", "USDT TON и TRC20 по шагам", "pay"],
+    ["rules", "Правила", "Возврат, ограничения, данные", "rules"]];
+  document.getElementById("helpgrid").innerHTML = H.map(([i, t, d, a]) => `<a class="hl" href="help.html#${a}">${icon(i)}<b>${t}</b><span>${d}</span></a>`).join("");
+}
+</script>
 </body>
 </html>
