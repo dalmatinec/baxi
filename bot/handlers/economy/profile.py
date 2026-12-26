@@ -54,7 +54,7 @@ async def profile_screen(user: User) -> tuple[str, object]:
     text += await _games_line(user.id)
     rows = [[("🎁 Забрать бонус", "pf:bonus", "success")] if service.bonus_ready(w) else [],
             [("🛒 Магазин", "pf:shop"), ("💳 Купить монеты", "pf:top")],
-            [("👨‍👩‍👧 Семья и дом", "pf:life"), ("🎨 Оформление", "pf:look")],
+            [("🏠 Дом и животные", "pf:life"), ("🎨 Оформление", "pf:look")],
             [("🎁 Пригласить", "rf:menu"), ("💡 Как заработать", "pf:earn")],
             [("⬅️ Меню", "sc:start")],
             [("🧪 Тесты (видишь только ты)", "eca:menu")] if user.id in config.OWNER_IDS else []]
@@ -102,8 +102,8 @@ async def about_screen(bot: Bot) -> tuple[str, object]:
     me = await bot.me()
     text = (f"🤖 <b>{esc(config.DEFAULT_NAME or me.first_name or 'Бот')}</b>\n\n"
             "Живой участник твоего чата: болтает в своём характере, помнит людей, подводит итоги дня, "
-            "устраивает викторины, зовёт всех в игру, а ещё 💵, уровни, свадьбы, дома, дети и животные.\n\n"
-            "<b>Главное в чате:</b> /baksi всё, что я умею, /shop магазин, /marry, /family, /me кошелёк, /bonus бонус, "
+            "устраивает викторины, большие игры и модерацию, а ещё 💵, уровни, дома и животные.\n\n"
+            "<b>Главное в чате:</b> /baksi всё, что я умею, /shop магазин, /me кошелёк, /bonus бонус, "
             "/rich богачи, /dice 1000 ответом, /give 1000 ответом.\n\n"
             "Все команды и описание на сайте 👇")
     rows = [[("➕ Добавить в свой чат", f"https://t.me/{me.username}?startgroup=true", "success")],

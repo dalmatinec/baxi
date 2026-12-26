@@ -358,7 +358,12 @@ async def section(target, chat_id: int, sec: str) -> None:
         items = await db.list_triggers(cid)
         listing = "\n".join(f"• <code>{esc(t['word'])}</code> → {_trig_kind(t)}" for t in items) or "пока нет"
         text = (f"📝 <b>Триггеры</b> ({len(items)})\nСлово в чате, на которое я сразу отвечаю твоим текстом, "
-                f"фото или видео. Удобно для правил, прайса, адреса.\n\n{listing}")
+                f"фото или видео. Удобно для правил, прайса, адреса.\n\n{listing}\n\n"
+                "💡 <b>Быстрее прямо в чате</b> (нужно включить команды в 👮 Модерация):\n"
+                "• ответь на нужное сообщение: <code>+т прайс</code> или /addt прайс\n"
+                "• удалить: <code>-т прайс</code> или /delt прайс\n"
+                "• список: <code>триггеры</code> или /triggers\n"
+                "<i>Можно переслать в чат сразу пачку заготовленных команд, я выполню все по очереди.</i>")
         rows = [[(short(t["word"], 18), f"mc:td:{t['id']}") for t in items[i:i + 3]] for i in range(0, len(items), 3)]
         rows += [[("➕ Новый триггер", f"mc:tn:{cid}", "success")], [("⬅️ Управление", f"mc:s:{cid}:kit")]]
     elif sec == "call":

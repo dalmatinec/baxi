@@ -112,8 +112,7 @@ async def tick(bot: Bot) -> None:
             await say(bot, chat_id, f"⏳ Бросок не дождался, вернул {catalog.money(amount)} {mention(user_id, 'игроку')}")
         except Exception:
             pass
-    from bot.handlers.economy.life import deliver_births
-    await deliver_births(bot)   # кто родился за эту минуту: в чат с кнопкой «Дать имя»
+    # семьи больше нет: роды не доставляем
 
 
 _migrated = False

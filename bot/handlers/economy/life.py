@@ -25,12 +25,8 @@ log = logging.getLogger(__name__)
 router = Router(name="economy_life")
 
 _TAIL = r"(@\w+)?\s*[!?.]*\s*$"
+# семья (свадьба, дети, развод) убрана по решению владельца 27.12.2026: остались дома, животные и магазин
 COMMANDS = [
-    ("marry", re.compile(r"^\s*(/marry|/свадьба)" + _TAIL, re.I)),
-    ("baby", re.compile(r"^\s*(/baby)" + _TAIL, re.I)),
-    ("family", re.compile(r"^\s*(/family|моя семья|семья)" + _TAIL, re.I)),
-    ("divorce", re.compile(r"^\s*(/divorce)" + _TAIL, re.I)),
-    ("name", re.compile(r"^\s*/name(@\w+)?\s+(.{1,30})$", re.I)),
     ("shop", re.compile(r"^\s*(/shop|магазин|/life)" + _TAIL, re.I)),
 ]
 
@@ -82,8 +78,7 @@ async def home_screen(owner: int, name: str, in_chat: bool) -> tuple[str, list]:
         f"🏠 <b>Жизнь</b> · {catalog.money(w['coins'])}"
     from bot.handlers.economy.common import family_all_lines
     lines = [title, "", *await family_all_lines(owner)]
-    rows = [[("🏠 Дома", _cb(owner, "houses")), ("🐾 Животные", _cb(owner, "pets"))],
-            [("👨‍👩‍👧 Семья", _cb(owner, "fam"))]]
+    rows = [[("🏠 Дома", _cb(owner, "houses")), ("🐾 Животные", _cb(owner, "pets"))]]
     rows.append([("✖️ Закрыть", _cb(owner, "x"))] if in_chat else [("⬅️ Профиль", "pf:home")])
     return "\n".join(lines), rows
 

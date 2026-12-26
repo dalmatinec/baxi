@@ -57,16 +57,20 @@ async def main(target, bot: Bot, cid: int) -> None:
     title = (chat["title"] if chat else "") or str(cid)
     rights.forget(cid, bot.id)
     marks = []
-    for right, label in ((rights.DELETE, "удаление"), (rights.RESTRICT, "блокировка"), (rights.PIN, "закреп")):
-        marks.append(f"{ON(await rights.bot_can(bot, cid, right))} {label}")
+    marks = []
+    for right, icon, label in ((rights.DELETE, "🗑", "Удалять сообщения"), (rights.RESTRICT, "🚫", "Блокировать участников"),
+                               (rights.PIN, "📌", "Закреплять сообщения"), (rights.INVITE, "🔗", "Приглашать по ссылке")):
+        marks.append(f"{ON(await rights.bot_can(bot, cid, right))} {icon} {label}")
     on = c.get("enabled")
+    missing = "❌" in "".join(marks)
     text = (f"👮 <b>Модерация</b> · {esc(short(title, 40))}\n\n"
-            f"Команды в чате: <b>{'включены' if on else 'выключены'}</b>\n"
+            f"{'✅' if on else '❌'} <b>Команды в чате {'включены' if on else 'выключены'}</b>\n"
             "<i>мут, бан, преды, +админ, +т, зов, игры с записью, топы, долги. Если в чате уже есть другой "
             "бот-модератор, можно оставить выключенным.</i>\n\n"
-            f"Права бота: {' '.join(marks)}\n"
-            f"Предупреждения: {c['warn_limit']}, затем {logic.WARN_ACTION_TEXT[c['warn_action']]}\n"
-            f"Сегодня: {await _today(cid)}")
+            "🤖 <b>Права бота в чате:</b>\n" + "\n".join(marks) + "\n"
+            + ("<i>Выдай боту недостающие права в настройках чата: Администраторы → бот.</i>\n" if missing else "")
+            + f"\n⚠️ <b>Предупреждения:</b> {c['warn_limit']}, затем {logic.WARN_ACTION_TEXT[c['warn_action']]}\n"
+            f"📊 <b>Сегодня:</b> {await _today(cid)}")
     rows = [
         [(f"{'✅ Команды включены' if on else '❌ Команды выключены'}", f"mm:t:{cid}:enabled",
           "success" if not on else None)],

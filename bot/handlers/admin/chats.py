@@ -105,19 +105,35 @@ async def cb_section(cb: CallbackQuery, state: FSMContext) -> None:
 @router.callback_query(F.data == "ch:list")
 async def cb_list(cb: CallbackQuery, state: FSMContext) -> None:
     await state.clear()
-    await _list(cb)
+    await _list(cb, 0)
 
 
-async def _list(cb: CallbackQuery) -> None:
+@router.callback_query(F.data.startswith("ch:p:"))
+async def cb_page(cb: CallbackQuery, state: FSMContext) -> None:
+    await state.clear()
+    await _list(cb, int(cb.data.split(":")[2]))
+
+
+PAGE = 20   # чатов на странице, по 2 в ряд
+
+
+async def _list(cb: CallbackQuery, page: int = 0) -> None:
     chats = [c for c in await db.list_chats(active_only=False) if c["active"]]
     dead = await db.inactive_chats()
-    rows = [[(("⏳ " if not c["approved"] else "📅 " if c["rent_until"] else "")
-              + short(c["title"] or str(c["chat_id"]), 40),
-              f"ch:o:{c['chat_id']}")] for c in chats[:50]]
-    rows.append([("🔍 Проверить чаты", "ch:scan")])
-    if dead:
-        rows.append([(f"🗑 Удалённые чаты ({len(dead)})", "ch:dead")])
-    text = ("💬 <b>Чаты</b>\n\nВыбери чат, чтобы настроить бота в нём." if chats else
+    pages = max(1, (len(chats) + PAGE - 1) // PAGE)
+    page = max(0, min(page, pages - 1))
+    part = chats[page * PAGE:(page + 1) * PAGE]
+    btns = [(("⏳ " if not c["approved"] else "📅 " if c["rent_until"] else "") + short(c["title"] or str(c["chat_id"]), 20),
+             f"ch:o:{c['chat_id']}") for c in part]
+    rows = [btns[i:i + 2] for i in range(0, len(btns), 2)]
+    if pages > 1:
+        nav = ([("◀️ Назад", f"ch:p:{page - 1}")] if page > 0 else []) + \
+              ([("Дальше ▶️", f"ch:p:{page + 1}")] if page < pages - 1 else [])
+        rows.append(nav)
+    rows.append([("🔍 Проверить чаты", "ch:scan")] + ([(f"🗑 Удалённые ({len(dead)})", "ch:dead")] if dead else []))
+    text = (f"💬 <b>Чаты</b> · {len(chats)}" + (f" · стр. {page + 1} из {pages}" if pages > 1 else "")
+            + "\n\nВыбери чат, чтобы настроить бота в нём.\n"
+            "⏳ ждёт одобрения · 📅 платная аренда" if chats else
             "💬 <b>Чаты</b>\n\nРабочих чатов пока нет. Добавь бота в группу, и она появится здесь.")
     await show(cb, text + "\n\n<i>🔍 Проверить: найду чаты, которые удалили или откуда бота выгнали, "
                           "пока он был выключен.</i>", kb(rows + [[BACK_MENU]]))
