@@ -34,10 +34,10 @@ def _which(text: str) -> str | None:
 
 
 async def play_filter(message: Message, chat_row=None) -> dict | bool:
-    if chat_row is None or not chat_row["games"] or not chat_row["biggames"] or config.LITE:
-        return False
+    if chat_row is None or not chat_row["games"] or not chat_row["biggames"] or chat_row["free"] or config.LITE:
+        return False   # 💳 большие игры по подписке: в бесплатном чате слово просто не срабатывает
     key = _which(message.text or "")
-    return {"what": key, "locked": bool(chat_row["free"])} if key else False
+    return {"what": key} if key else False
 
 
 def showcase() -> tuple[str, object]:
@@ -79,13 +79,7 @@ async def _open(bot: Bot, chat_id: int, title: str, m, user, thread=None) -> str
 
 
 @router.message(F.chat.type.in_(GROUPS), F.text, play_filter)
-async def on_word(message: Message, bot: Bot, what: str, chat_row, locked: bool = False) -> None:
-    if locked:   # бесплатный тариф: большие игры по подписке
-        me = await bot.me()
-        await message.reply("🔒 Большие игры доступны по подписке. Админ может подключить её в настройках чата.",
-                            reply_markup=lb.kb([[("💳 Подключить", f"https://t.me/{me.username}?start=mc{message.chat.id}",
-                                                  "success")]]))
-        return
+async def on_word(message: Message, bot: Bot, what: str, chat_row) -> None:
     if what == "menu":
         text, markup = showcase()
         await message.reply(text, parse_mode="HTML", reply_markup=markup)

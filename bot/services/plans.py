@@ -88,19 +88,6 @@ def paywall_text(feature: str) -> str:
             "<i>Бесплатно: болтовня заготовками, обычные игры, викторины, монеты и свадьбы.</i>")
 
 
-async def paywall_in_chat(bot, chat_id: int, feature: str, reply_to=None) -> None:
-    """В самом чате: коротко, что это по подписке, и кнопка в настройки чата, где оплата."""
-    from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
-
-    from bot.services.out import say
-    me = await bot.me()
-    name = PAID_TOGGLES.get(feature) or PAID_EXTRA.get(feature) or "Эта функция"
-    kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(
-        text="💳 Подключить", url=f"https://t.me/{me.username}?start=mc{chat_id}", style="success")]])
-    await say(bot, chat_id, f"🔒 {name}: доступно по подписке. Подключает админ в настройках чата",
-              reply_to=reply_to, markup=kb)
-
-
 def status(chat) -> str:
     if is_free(chat):
         return "🆓 бесплатный"

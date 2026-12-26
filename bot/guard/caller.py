@@ -54,9 +54,8 @@ async def command(message: Message, bot: Bot, action: str, extra: str) -> None:
         return
     if not admin and (chat["call_by"] or "admins") != "all":
         raise SkipHandler   # звать могут только админы: у остальных это обычное слово
-    if chat["free"]:   # 💳 призыв по подписке
-        from bot.services import plans
-        return await plans.paywall_in_chat(bot, chat["chat_id"], action, reply_to=message)
+    if chat["free"]:   # 💳 призыв по подписке: в бесплатном чате молчим
+        raise SkipHandler
     n = await caller.start(bot, chat, message, starter=u.id if u else 0, text_html=_text_of(message),
                            everyone=action == "callall")
     if n == -1:
