@@ -65,6 +65,15 @@ def _kb(rows: list[list[tuple]]) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=out)
 
 
+def _guard_on() -> bool:
+    """🛡 bot/guard есть (модерация и игры с записью). Удалили папку: кнопок нет."""
+    try:
+        import bot.guard.moderation  # noqa: F401
+        return True
+    except ImportError:
+        return False
+
+
 def _opt(label: str, data: str, on: bool) -> tuple[str, str, str]:
     """Кнопка-вариант: выбранная синяя с галочкой."""
     return (f"✓ {label}" if on else label), data, ("primary" if on else "")
@@ -178,8 +187,8 @@ async def card(target, chat_id: int, viewer: int = 0) -> None:
     rows = [
         [("🎭 Личность", f"mc:s:{cid}:who"), ("💬 Активность", f"mc:s:{cid}:act")],
         [("🎲 Фишки", f"mc:s:{cid}:fx"), ("🛡 Правила", f"mc:s:{cid}:rules")],
-        [("📝 Триггеры", f"mc:s:{cid}:trig"), ("📣 Зазывала", f"mc:s:{cid}:call")],
-        [("📊 Статистика", f"mc:s:{cid}:stats"), ("🧰 Перенос и экспорт", f"mc:s:{cid}:tools")],
+        ([("👮 Модерация", f"mm:o:{cid}")] if _guard_on() else []) + [("🧰 Инструменты", f"mc:s:{cid}:kit")],
+        [("📊 Статистика", f"mc:s:{cid}:stats"), ("📦 Перенос", f"mc:s:{cid}:tools")],
         [("💳 Подключить платную" if c["free"] or c["trial"] else "💳 Продлить аренду", f"rt:{cid}", "success"),
          ("🆘 Поддержка", f"mc:sup:{cid}")],
         [("👀 Пробный ответ", f"mc:try:{cid}"), ("🧹 Стереть память", f"mc:w:{cid}")],
@@ -352,27 +361,29 @@ async def section(target, chat_id: int, sec: str) -> None:
         text = (f"📝 <b>Триггеры</b> ({len(items)})\nСлово в чате, на которое я сразу отвечаю твоим текстом, "
                 f"фото или видео. Удобно для правил, прайса, адреса.\n\n{listing}")
         rows = [[(short(t["word"], 18), f"mc:td:{t['id']}") for t in items[i:i + 3]] for i in range(0, len(items), 3)]
-        rows += [[("➕ Новый триггер", f"mc:tn:{cid}", "success")], back]
+        rows += [[("➕ Новый триггер", f"mc:tn:{cid}", "success")], [("⬅️ Инструменты", f"mc:s:{cid}:kit")]]
     elif sec == "call":
         people = len(await db.call_list(cid))
         sample = c["call_text"] or esc(presets.CALL_DEFAULT_TEXT)
         style = "имена спрятаны в эмодзи" if c["call_style"] == "emoji" else "именами"
-        text = (f"📣 <b>Зазывала</b>\nОтмечаю людей пачками по {presets.CALL_BATCH} в сообщении, например когда "
-                f"в чат пришла игра.\n\n<b>Текст:</b>\n<blockquote>{sample}</blockquote>\n"
-                f"<b>Кого звать:</b> {presets.CALL_WHO.get(c['call_who'], '')}\n"
-                f"<b>Как отмечать:</b> {style}\n<b>Максимум:</b> {c['call_max']} человек\n\n"
-                "Запуск в чате: /call или слово <b>зазывай</b>, можно ответом на пост с игрой. Стоп: /stopcall\n"
-                "<i>Онлайн Telegram ботам не показывает, поэтому ближе всего к онлайну вариант писали за час. "
-                "Зову только тех, кто писал, пока я в чате.</i>")
-        who = list(presets.CALL_WHO.items())
-        rows = [[("✏️ Текст", f"mc:e:{cid}:call_text")]]
-        rows += [[_opt(label, f"mc:v:{cid}:cw:{k}", c["call_who"] == k) for k, label in who[i:i + 2]]
-                 for i in range(0, len(who), 2)]
-        rows.append([_opt(label, f"mc:v:{cid}:cs:{k}", c["call_style"] == k)
-                     for k, label in (("names", "👤 Именами"), ("emoji", "🎮 В эмодзи"))])
-        rows.append([_opt(str(n), f"mc:v:{cid}:cm:{n}", c["call_max"] == n) for n in presets.CALL_MAX])
-        rows += [[(f"📋 Мой список ({people})", f"mc:cl:{cid}")],
-                 [("▶️ Позвать сейчас", f"mc:run:{cid}", "success")], back]
+        by_all = (c["call_by"] or "admins") == "all"
+        text = (f"📣 <b>Зазывала</b>\nОтмечаю людей пачками по {presets.CALL_BATCH} в сообщении.\n\n"
+                f"👮 Кто может звать: <b>{'все участники' if by_all else 'только админы'}</b>\n"
+                f"⚡ Кого по /call: <b>{presets.CALL_WHO.get(c['call_who'], '')}</b>\n"
+                f"👤 Как отмечать: <b>{style}</b>\n\n<b>Текст по умолчанию:</b>\n<blockquote>{sample}</blockquote>\n\n"
+                "<b>В чате:</b> /call текст или зов текст · /callall текст или зов всех текст: все, кого я видел в "
+                "чате · /stop или стоп · /unreg или анрег: не отмечать меня 12 часов\n"
+                "<i>Telegram не показывает ботам, кто в сети, и не даёт полный список участников, поэтому зову тех, "
+                "кто писал, пока я в чате.</i>")
+        wk = list(presets.CALL_WHO)
+        nxt = wk[(wk.index(c["call_who"]) + 1) % len(wk)] if c["call_who"] in wk else wk[0]
+        rows = [[("👮 Кто: все" if by_all else "👮 Кто: админы", f"mc:v:{cid}:cb:{'admins' if by_all else 'all'}"),
+                 (f"⚡ Кого: {presets.CALL_WHO.get(c['call_who'], '')[2:]}", f"mc:v:{cid}:cw:{nxt}")],
+                [("👤 Вид: в эмодзи" if c["call_style"] == "emoji" else "👤 Вид: именами",
+                  f"mc:v:{cid}:cs:{'names' if c['call_style'] == 'emoji' else 'emoji'}"),
+                 ("✏️ Текст", f"mc:e:{cid}:call_text")],
+                [(f"📋 Мой список ({people})", f"mc:cl:{cid}"), ("▶️ Позвать", f"mc:run:{cid}", "success")],
+                [("⬅️ Инструменты", f"mc:s:{cid}:kit")]]
     elif sec == "qday":
         from bot.services.qday import HOUR
         queue = [q for q in (c["qday_queue"] or "").splitlines() if q.strip()]
@@ -384,6 +395,14 @@ async def section(target, chat_id: int, sec: str) -> None:
                 [("▶️ Задать сейчас", f"mc:qn:{cid}"), ("🗑 Очистить", f"mc:qx:{cid}")],
                 [(f"{'✅' if c['qday'] else '❌'} Вопрос дня", f"mc:t:{cid}:qday")],
                 [("⬅️ Общение", f"mc:s:{cid}:fx_talk")]]
+    elif sec == "kit":
+        text = ("🧰 <b>Инструменты</b>\n\n📣 Зазывала: отмечает людей по команде /call\n"
+                "📝 Триггеры: слово в чате, и я отвечаю готовым текстом, фото или видео"
+                + ("\n🎮 Игры с записью: рулетка, перестрелка, спорт. список" if _guard_on() else ""))
+        rows = [[("📣 Зазывала", f"mc:s:{cid}:call"), ("📝 Триггеры", f"mc:s:{cid}:trig")]]
+        if _guard_on():
+            rows.append([("🎮 Игры с записью", f"mm:g:{cid}")])
+        rows.append(back)
     elif sec == "tools":
         text = ("🧰 <b>Перенос и экспорт</b>\n\n"
                 "📦 <b>Перенести в другой чат</b>: если этот чат пропал, забанили или вы переехали в новую группу. "
@@ -517,7 +536,7 @@ async def cb_value(cb: CallbackQuery, bot: Bot) -> None:
     cid = int(cid)
     if not await _guard(cb, bot, cid):
         return
-    sec = {"mat": "rules", "qc": "fx_games", "ve": "fx_voice", "vc": "fx_talk", "cw": "call", "cs": "call",
+    sec = {"mat": "rules", "qc": "fx_games", "ve": "fx_voice", "vc": "fx_talk", "cw": "call", "cs": "call", "cb": "call",
            "cm": "call", "sh": "fx_events", "sl": "fx_events", "cd": "fx_talk"}.get(key, "act")
     try:
         if key == "chance" and (await db.get_chat(cid))["act_locked"] and cb.from_user.id not in config.OWNER_IDS:
@@ -553,6 +572,8 @@ async def cb_value(cb: CallbackQuery, bot: Bot) -> None:
             from bot.services import vision
             if int(val) in vision.CHANCES:
                 await db.update_chat(cid, vision_chance=int(val))
+        elif key == "cb" and val in ("admins", "all"):
+            await db.update_chat(cid, call_by=val)
         elif key == "sh" and int(val) in presets.SPOR_HOURS:
             await db.update_chat(cid, spor_hour=int(val))
         elif key == "sl" and int(val) in presets.SPOR_LENS:

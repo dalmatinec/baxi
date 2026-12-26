@@ -90,6 +90,12 @@ class GroupTracker(BaseMiddleware):
                 if not friend:   # бот-друг не участник: ни в топах, ни в паре дня, ни в играх и экономике
                     prev = await db.get_user(event.chat.id, user.id) if chat["comeback"] else None
                     data["user_row"] = await db.touch_user(event.chat.id, user.id, name, user.username or "")
+                    try:   # ♾ ФК: счётчик сообщений (bot/guard/fc)
+                        from bot.guard.fc import logic as fc_logic, store as fc_store
+                        if not event.forward_origin and fc_logic.counts(event.text or event.caption or ""):
+                            await fc_store.add(event.chat.id, user.id)
+                    except ImportError:
+                        pass
                     if prev is not None and prev["msg_count"] >= 5:   # 👋 давно молчал и написал
                         import asyncio
                         from bot.services import comeback

@@ -26,15 +26,43 @@ def running(chat_id: int) -> bool:
     return bool(task and not task.done())
 
 
-async def targets(chat, me_id: int, exclude: int = 0) -> list[tuple[int, str]]:
-    chat_id, who, limit = chat["chat_id"], chat["call_who"], chat["call_max"] or 50
+UNREG_HOURS = 12
+_unreg: dict[int, dict[int, float]] = {}   # чат → кто отписался от зазывалы → до какого времени
+
+
+async def _load_unreg(chat_id: int) -> dict[int, float]:
+    if chat_id not in _unreg:
+        import json
+        try:
+            _unreg[chat_id] = {int(k): float(v) for k, v in json.loads(await db.kv_get(f"call_unreg_{chat_id}") or "{}").items()}
+        except ValueError:
+            _unreg[chat_id] = {}
+    now = time.time()
+    _unreg[chat_id] = {u: t for u, t in _unreg[chat_id].items() if t > now}
+    return _unreg[chat_id]
+
+
+async def unreg(chat_id: int, user_id: int) -> float:
+    """/unreg, анрег: человек не отмечается зазывалой 12 часов. Возвращает, до какого времени."""
+    import json
+    items = await _load_unreg(chat_id)
+    items[user_id] = time.time() + UNREG_HOURS * 3600
+    await db.kv_set(f"call_unreg_{chat_id}", json.dumps(items))
+    return items[user_id]
+
+
+async def targets(chat, me_id: int, exclude: int = 0, everyone: bool = False) -> list[tuple[int, str]]:
+    """Кого звать. everyone (/callall): всех, кого бот видел в чате. Telegram не даёт ботам список участников."""
+    chat_id, who = chat["chat_id"], "all" if everyone else chat["call_who"]
+    limit = 2000 if everyone else 300
+    off = await _load_unreg(chat_id)
     if who == "list":
         rows = [(r["user_id"], r["name"]) for r in await db.call_list(chat_id)]
     else:
         since = {"hour": 3600, "day": 86400, "week": 7 * 86400}.get(who)
         users = await db.users_since(chat_id, time.time() - since if since else 0, limit + 5)
         rows = [(u["user_id"], u["name"]) for u in users]
-    return [(uid, name) for uid, name in rows if uid not in (me_id, exclude)][:limit]
+    return [(uid, name) for uid, name in rows if uid not in (me_id, exclude) and uid not in off][:limit]
 
 
 def batch_html(text_html: str, people: list[tuple[int, str]], style: str) -> str:
@@ -45,16 +73,18 @@ def batch_html(text_html: str, people: list[tuple[int, str]], style: str) -> str
     return f"{text_html}\n\n{marks}"
 
 
-async def start(bot: Bot, chat, message: Message | None = None, starter: int = 0) -> int:
-    """Запускает зазывалу. Возвращает, скольких позовёт (0: некого или уже идёт)."""
+async def start(bot: Bot, chat, message: Message | None = None, starter: int = 0, text_html: str = "",
+                everyone: bool = False) -> int:
+    """Запускает зазывалу. Возвращает, скольких позовёт (0: некого, -1: уже идёт).
+    text_html: свой текст из команды (/call текст), с премиум-эмодзи и жирным. Пусто: текст из настроек."""
     chat_id = chat["chat_id"]
     if running(chat_id):
         return -1
-    people = await targets(chat, bot.id, starter)
+    people = await targets(chat, bot.id, starter, everyone)
     if not people:
         return 0
     random.shuffle(people)
-    text_html = chat["call_text"] or esc(presets.CALL_DEFAULT_TEXT)
+    text_html = text_html or chat["call_text"] or esc(presets.CALL_DEFAULT_TEXT)
     # если админ ответил командой на пост с игрой, зовём в ответ на этот пост
     anchor = message.reply_to_message if message and message.reply_to_message else None
     thread = thread_of(message)

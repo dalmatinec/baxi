@@ -79,6 +79,11 @@ async def main() -> None:
     itogi_runner = await itogi_web.run(bot)   # 🎁 итоги года: вход для мини-аппа на 127.0.0.1
     year_card = asyncio.create_task(itogi_card.run_scheduler(bot))
     from bot import seasonal
+    try:   # 🛡 bot/guard: таймеры ходов в перестрелке после перезапуска
+        from bot.guard.lobby import handlers as guard_lobby
+        await guard_lobby.resume(bot)
+    except ImportError:
+        pass
     season_tasks = seasonal.start_tasks(bot)   # 🎄 новый год: ёлки зажигаются сами в заданный час
     try:
         await bot.delete_webhook(drop_pending_updates=True)

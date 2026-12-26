@@ -91,6 +91,8 @@ Telegram-бот **Бакси** (@baksi_robot) для групповых чато
 
 - 🏆 Большие игры: папка `bot/play` (core: лобби, картинки, админка; auction, detective, survival). Подключены через
   try в `handlers/__init__.py`, `handlers/admin/__init__.py`, `handlers/private.py` (/start pj). Откат: ветка before-games.
+- 🛡 Модерация и инструменты (из baxi-guard): папка `bot/guard` (moderation, lobby, tops, triggers, debts, fc, caller.py,
+  promote.py). Договорённости: `docs/GUARD_SPEC.md`. Подключение через try в handlers/__init__, db.connect, middlewares.
 - Админка: 7 разделов (`handlers/admin/common.py` menu_kb, SECTIONS people/ai/money/ads/look, cfg:menu это Система).
 - Личка: главное меню `bot/screens.py` (Мой профиль pf:home, Игры pl:dm), START_LAYOUT в `services/menu.py`.
 

@@ -442,6 +442,8 @@ NEW_COLUMNS = {
         "last_hero": "TEXT NOT NULL DEFAULT ''",
         "comeback": "INTEGER NOT NULL DEFAULT 1",         # 👋 встреча вернувшихся
         "comeback_days": "INTEGER NOT NULL DEFAULT 7",    # сколько дней молчал, чтобы считаться вернувшимся
+        "moved_to": "INTEGER NOT NULL DEFAULT 0",         # чат перенесли сюда: в списках старого больше нет
+        "call_by": "TEXT NOT NULL DEFAULT 'admins'",      # кто может звать зазывалой: admins | all
         "last_qday": "TEXT NOT NULL DEFAULT ''",          # когда последний раз задавали
         "qday_queue": "TEXT NOT NULL DEFAULT ''",         # свои вопросы дня от админа, по строке
         "revive": "INTEGER NOT NULL DEFAULT 0",           # через сколько минут тишины оживлять чат (0 выкл)
@@ -478,7 +480,7 @@ CHAT_FIELDS = {"bot_name", "aliases", "persona", "topic", "chance", "ai_share",
                "shop", "added_name", "added_username", "quiz", "quiz_count", "quiet_from", "quiet_to",
                "quiet_until", "humor", "mat", "banned", "protect_admins", "call_text", "call_who", "call_style",
                "call_max", "trial", "rand", "news", "words", "vision_chance", "draw", "qday", "last_qday", "qday_queue", "revive", "revive_mode", "b2b_jump", "last_revive", "free", "trial_used", "last_nudge",
-               "spor", "spor_hour", "spor_len", "last_spor", "hero", "last_hero", "comeback", "comeback_days"}
+               "spor", "spor_hour", "spor_len", "last_spor", "hero", "last_hero", "comeback", "comeback_days", "moved_to", "call_by"}
 AD_FIELDS = {"title", "media_kind", "file_id", "text_html", "buttons", "interval",
              "enabled", "delete_prev"}
 
@@ -514,6 +516,17 @@ async def connect() -> None:
     await _db.execute("PRAGMA synchronous=NORMAL")
     await _db.executescript(SCHEMA)
     await _migrate()
+    try:   # 🛡 bot/guard: модерация, должники, топы, игры с записью, ФК создают свои таблицы
+        from bot.guard.debts import store as debts_store
+        from bot.guard.fc import store as fc_store
+        from bot.guard.lobby import store as lobby_store
+        from bot.guard.moderation import store as moderation_store
+        from bot.guard.moderation.autoprotect import words as stop_words
+        from bot.guard.tops import store as tops_store
+        for part in (moderation_store, stop_words, debts_store, tops_store, lobby_store, fc_store):
+            await part.init()
+    except ImportError:
+        pass
     # другие боты (бот-друг) не участники: из топов, пары дня, репутации и игр. Юзернейм на «bot» бывает только у ботов
     await _db.execute("DELETE FROM users WHERE lower(username) LIKE '%bot'")
     await _db.commit()
@@ -700,6 +713,11 @@ async def migrate_chat(old_id: int, new_id: int) -> None:
     for table in ("chats", "users", "history", "ad_sends", "couples", "daily_stats", "msg_reacts",
                   "pair_polls", "rep_points", "rep_log", "quiz_scores"):
         await conn().execute(f"UPDATE OR IGNORE {table} SET chat_id = ? WHERE chat_id = ?", (new_id, old_id))
+    try:   # 🛡 bot/guard: модерация, должники, топы, ФК
+        from bot.guard.moderation import transfer
+        await transfer.migrate(old_id, new_id)
+    except ImportError:
+        pass
     await conn().commit()
 
 
@@ -2050,15 +2068,21 @@ async def move_chat(src: int, dst: int) -> dict:
         "AND o.user_id = users.user_id)), "
         "msg_count = MAX(msg_count, (SELECT o.msg_count FROM users o WHERE o.chat_id = ? AND o.user_id = users.user_id)) "
         "WHERE chat_id = ? AND user_id IN (SELECT user_id FROM users WHERE chat_id = ?)", (src, src, src, dst, src))
-    await conn().execute("UPDATE chats SET rent_until = 0, approved = 0, trial = 0, pending_since = 0 "
-                         "WHERE chat_id = ?", (src,))
+    try:   # 🛡 bot/guard: модерация, должники, топы, ФК
+        from bot.guard.moderation import transfer
+        await transfer.copy(src, dst)
+    except ImportError:
+        pass
+    # старый (пропавший) чат убираем из всех списков, чтобы не было двух чатов с одинаковым названием
+    await conn().execute("UPDATE chats SET rent_until = 0, approved = 0, trial = 0, pending_since = 0, active = 0, "
+                         "moved_to = ? WHERE chat_id = ?", (dst, src))
     await conn().commit()
     return counts
 
 
 async def lost_chats(user_id: int) -> list[aiosqlite.Row]:
     """Чаты, где бота больше нет и которые этот человек когда-то добавил: из них можно перенести всё."""
-    async with conn().execute("SELECT * FROM chats WHERE active = 0 AND added_by = ? ORDER BY title",
+    async with conn().execute("SELECT * FROM chats WHERE active = 0 AND moved_to = 0 AND added_by = ? ORDER BY title",
                               (user_id,)) as cur:
         return list(await cur.fetchall())
 

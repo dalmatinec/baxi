@@ -140,6 +140,14 @@ def _games_on() -> bool:
         return False
 
 
+def _guard_on() -> bool:
+    try:
+        import bot.guard.moderation  # noqa: F401
+        return True
+    except ImportError:
+        return False
+
+
 async def menu_kb() -> InlineKeyboardMarkup:
     """Главная админки: 7 разделов. «🔔 Ждут тебя» видно, только когда что-то ждёт."""
     w = await waiting()
@@ -149,7 +157,7 @@ async def menu_kb() -> InlineKeyboardMarkup:
         [("💬 Чаты и люди", "sec:people"), ("💰 Деньги", "sec:money")],
         [("📣 Реклама", "sec:ads"), ("🤖 ИИ", "sec:ai")],
         [("🎮 Игры", "pg:menu"), ("🎨 Оформление", "sec:look")] if _games_on() else [("🎨 Оформление", "sec:look")],
-        [("⚙️ Система", "cfg:menu")],
+        [("👮 Модерация", "ma:menu"), ("⚙️ Система", "cfg:menu")] if _guard_on() else [("⚙️ Система", "cfg:menu")],
     ])
 
 

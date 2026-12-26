@@ -7,6 +7,22 @@ from bot.handlers import (adshop, admin, chatadmin, chatwizard, commands, econom
 from bot import seasonal  # noqa: E402  🎄 сезонные фишки (новый год): удалить папку, и их нет
 
 
+def _guard_routers() -> tuple[list, list]:
+    """🛡 bot/guard: (ранние: настройки и автозащита, после members: команды, игры с записью, ФК). Нет папки: пусто."""
+    try:
+        from bot.guard.fc.handlers import router as fc
+        from bot.guard.lobby.handlers import router as lobby
+        from bot.guard.moderation.admin import router as moderation_admin
+        from bot.guard.moderation.autoprotect.handlers import router as autoprotect
+        from bot.guard.moderation.handlers import router as moderation
+        from bot.guard.moderation.help import router as moderation_help
+        from bot.guard.moderation.settings import router as moderation_settings
+        from bot.guard.promote import router as promote
+    except ImportError:
+        return [], []
+    return [moderation_admin, moderation_settings, autoprotect], [moderation, promote, moderation_help, lobby, fc]
+
+
 def _play_routers() -> list:
     """🎮 Большие игры (bot/play). Нет папки: игр нет, остальное работает."""
     try:
@@ -37,7 +53,8 @@ def setup() -> Router:
     from bot import config
     root = Router(name="root")
     full = not config.LITE   # облегчённая версия «для актива»: без денег, игр и гороскопа
-    routers = [admin.router, members.router, owner_chat.router, petition.router, voicetext.router,
+    early, mod = _guard_routers()
+    routers = [*early, admin.router, members.router, *mod, owner_chat.router, petition.router, voicetext.router,
                economy.router if full else None, weather.router if full else None, horo.router if full else None,
                commands.router, extras.router, itogi.router if full else None, *(_play_routers() if full else []),
                *seasonal.routers(), rand.router if full else None,
