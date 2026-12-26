@@ -18,15 +18,14 @@ router = Router(name="games")
 HELP_KB = InlineKeyboardMarkup(inline_keyboard=[
     [InlineKeyboardButton(text="🎯 Викторина", callback_data="gm:quiz"),
      InlineKeyboardButton(text="💘 Пара дня", callback_data="gm:couple")],
-    [InlineKeyboardButton(text="📊 Итоги", callback_data="gm:results"),
-     InlineKeyboardButton(text="🏆 Топы", callback_data="gm:tops")],
-    [InlineKeyboardButton(text="👤 Мой ранг", callback_data="eco:w"),
-     InlineKeyboardButton(text="🎁 Бонус", callback_data="eco:b")],
-    [InlineKeyboardButton(text="👨‍👩‍👧 Семья", callback_data="eco:fam"),
-     InlineKeyboardButton(text="🎲 Дуэль костей", callback_data="eco:dice")],
-    [InlineKeyboardButton(text="🛒 Магазин", callback_data="eco:shop"),
-     InlineKeyboardButton(text="🌤 Погода", callback_data="gm:weather")],
-    [InlineKeyboardButton(text="💱 Курсы и крипта", callback_data="gm:rates")],
+    [InlineKeyboardButton(text="🏆 Топы", callback_data="gm:tops"),
+     InlineKeyboardButton(text="👤 Мой ранг", callback_data="eco:w")],
+    [InlineKeyboardButton(text="🎁 Бонус", callback_data="eco:b"),
+     InlineKeyboardButton(text="👨‍👩‍👧 Семья", callback_data="eco:fam")],
+    [InlineKeyboardButton(text="🎲 Дуэль костей", callback_data="eco:dice"),
+     InlineKeyboardButton(text="🛒 Магазин", callback_data="eco:shop")],
+    [InlineKeyboardButton(text="🌤 Погода", callback_data="gm:weather"),
+     InlineKeyboardButton(text="💱 Курсы", callback_data="gm:rates")],
 ] + ([[InlineKeyboardButton(text="📖 Всё о Бакси и команды", url=f"{config.SITE_URL}/baxi#commands")]]
      if config.SITE_URL else []))
 
@@ -162,7 +161,7 @@ SECTION_BUTTONS = {
     "games": [("🎯 Викторина", "gm:quiz"), ("💘 Пара дня", "gm:couple")],
     "life": [("👨‍👩‍👧 Моя семья", "eco:fam"), ("🛒 Магазин", "eco:shop")],
     "money": [("👤 Кошелёк", "eco:w"), ("🎁 Бонус", "eco:b")],
-    "tops": [("🏆 Топы", "gm:tops"), ("📊 Итоги", "gm:results")],
+    "tops": [("🏆 Топы", "gm:tops")],
     "fun": [("🔮 Предсказание", "gm:predict")],
     "info": [("🌤 Погода", "gm:weather"), ("💱 Курсы", "gm:rates")],
 }
@@ -214,8 +213,8 @@ async def on_game_button(cb: CallbackQuery, bot: Bot) -> None:
         return await quiz.start(bot, chat, cb.message)
     if action == "results":
         from bot.services import daily, perms
-        if not await perms.is_admin_id(bot, chat_id, cb.from_user.id):
-            return await cb.answer("Итоги подводят админы чата", show_alert=True)
+        if not await perms.is_real_admin_id(bot, chat_id, cb.from_user.id):
+            return await cb.answer("Итоги подводят админы чата с правами", show_alert=True)
         await cb.answer()
         await db.update_chat(chat_id, results_manual=time.time())
         if not await daily.post_results(bot, chat, manual=True):

@@ -38,7 +38,8 @@ async def is_admin_id(bot: Bot, chat_id: int, user_id: int) -> bool:
 
 
 # права, по которым видно настоящего админа, а не «админа для красоты» без прав
-REAL_RIGHTS = ("can_pin_messages", "can_delete_messages", "can_promote_members", "can_change_info")
+REAL_RIGHTS = ("can_pin_messages", "can_delete_messages", "can_promote_members", "can_change_info",
+               "can_restrict_members", "can_invite_users", "can_manage_video_chats", "can_manage_topics")
 _real_cache: dict[tuple[int, int], tuple[float, bool]] = {}
 
 
@@ -50,7 +51,11 @@ async def is_real_admin(bot: Bot, message: Message) -> bool:
         return True
     if not message.from_user:
         return False
-    user_id = message.from_user.id
+    return await is_real_admin_id(bot, chat_id, message.from_user.id)
+
+
+async def is_real_admin_id(bot: Bot, chat_id: int, user_id: int) -> bool:
+    """То же по номеру: создатель чата или админ хотя бы с одним правом. Только плашка (зелёный тег) не в счёт."""
     if user_id in config.OWNER_IDS:
         return True
     key = (chat_id, user_id)

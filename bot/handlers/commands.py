@@ -50,7 +50,7 @@ async def on_command(message: Message, bot: Bot, command: str, chat_row) -> None
                                                      self_="сама" if config.FEMALE else "сам",
                                                      cmd=config.HELP_CMD), reply_to=message)
         elif command == "results":
-            await _results(bot, message, chat_row, admin)
+            await _results(bot, message, chat_row, await perms.is_real_admin(bot, message))
         elif command == "settings":
             if not admin:
                 await say(bot, chat_id, "настраивать меня могут админы чата", reply_to=message)
@@ -84,7 +84,7 @@ async def on_command(message: Message, bot: Bot, command: str, chat_row) -> None
 async def _results(bot: Bot, message: Message, chat, admin: bool) -> None:
     chat_id = message.chat.id
     if not admin:
-        await say(bot, chat_id, "Итоги подводят админы чата", reply_to=message)
+        await say(bot, chat_id, "Итоги подводят админы чата с правами", reply_to=message)
         return
     await db.update_chat(chat_id, results_manual=time.time())
     async with talk.chat_lock(chat_id):
