@@ -69,7 +69,7 @@ async def main(target, bot: Bot, cid: int) -> None:
         [(f"{ON(any(c[k] for k, _ in SVC))} Служебные", f"mm:s:{cid}:svc"),
          (f"{ON(c['attack_auto'] or float(c['attack_until']) > time.time())} Режим атаки", f"mm:s:{cid}:attack")],
         [("⚠️ Предупреждения", f"mm:s:{cid}:warn"), ("📋 Белый список", f"mm:s:{cid}:wl")],
-        [("📜 Журнал", f"mm:s:{cid}:log"), ("⬅️ К чату", f"mc:o:{cid}")],
+        [("📜 Журнал", f"mm:s:{cid}:log"), ("⬅️ Управление", f"mc:s:{cid}:kit")],
     ]
     await _show(target, text, _kb(rows))
 
@@ -178,7 +178,7 @@ async def games(target, cid: int) -> None:
             "/closesports. Ход: рандом 6 (/rand 6).")
     rows = [[(f"{ON(c['game_roul'])} Рулетка", f"mm:t:{cid}:game_roul"),
              (f"{ON(c['game_shoot'])} Перестрелка", f"mm:t:{cid}:game_shoot")],
-            [("⬅️ К чату", f"mc:o:{cid}")]]
+            [("⬅️ Управление", f"mc:s:{cid}:kit")]]
     await _show(target, text, _kb(rows))
 
 

@@ -482,7 +482,10 @@ async def _greet_phrase(chat_id: int) -> str:
 
 async def greet(bot: Bot, chat, user_id: int, name: str, thread: int | None = None) -> None:
     """Приветствие новичка: примерно поровну то фраза из базы, то нейросеть в характере бота. Нейросеть не видит
-    переписку (раньше заодно отвечала на чужие вопросы) и не обсуждает ник. Имя всегда кликабельное, в начале."""
+    переписку (раньше заодно отвечала на чужие вопросы) и не обсуждает ник. Имя всегда кликабельное, в начале.
+    Свой текст приветствия от админа (greet_text): шлём его и добавляем пару слов от себя. Кнопка 📜 Правила."""
+    if (chat["greet_text"] or "").strip():
+        return await greet_custom(bot, chat, user_id, name, thread)
     text = ""
     if random.random() < 0.5:
         system = prompts.system_prompt(chat["bot_name"], plans_persona(chat), chat["topic"], chat["title"] or "", [],
@@ -503,7 +506,39 @@ async def greet(bot: Bot, chat, user_id: int, name: str, thread: int | None = No
         tpl = await _greet_phrase(chat["chat_id"])
         plain = prompts.drop_commas(tpl.replace("{name}", name))
         html_text = esc(plain).replace(esc(name), mention(user_id, name), 1)
+    me = await bot.me()
+    markup = rules_markup(me.username or "", chat)
+    if markup is not None:   # правила заданы: приветствие с кнопкой 📜 Правила
+        await say(bot, chat["chat_id"], html_text, thread=thread, markup=markup)
+        return
     await send_text(bot, chat, html_text, plain, thread=thread)
+
+
+def rules_markup(bot_username: str, chat):
+    """Кнопка 📜 Правила под приветствием (ведёт в личку бота, там правила целиком)."""
+    from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+    if not (chat["greet_rules_btn"] and (chat["rules_text"] or "").strip()):
+        return None
+    return InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(
+        text="📜 Правила чата", url=f"https://t.me/{bot_username}?start=rl{abs(chat['chat_id'])}")]])
+
+
+async def greet_custom(bot: Bot, chat, user_id: int, name: str, thread: int | None = None) -> None:
+    from bot.textutil import typed_tags
+    html = typed_tags(chat["greet_text"]).replace("{name}", mention(user_id, name))
+    if "{name}" not in chat["greet_text"]:
+        html = f"{mention(user_id, name)}, {html}"
+    if ai.enabled():   # пара слов от себя, чтобы приветствие не было одинаковым
+        system = prompts.system_prompt(chat["bot_name"], plans_persona(chat), chat["topic"], chat["title"] or "", [],
+                                       await rules(chat))
+        add = await ai.chat_as("event", [{"role": "system", "content": system}, {"role": "user", "content": (
+            f"В чат зашёл новичок {name}, админ уже поприветствовал его своим текстом. Добавь от себя одну короткую "
+            "дружелюбную фразу, без повторения приветствия и без имени. Без кавычек и длинных тире.")}], max_tokens=50)
+        add = prompts.clean_reply(add or "", chat["bot_name"], limit=200)
+        if add:
+            html += f"\n\n<i>{esc(add)}</i>"
+    me = await bot.me()
+    await say(bot, chat["chat_id"], html, thread=thread, markup=rules_markup(me.username or "", chat))
 
 
 def plans_persona(chat) -> str:

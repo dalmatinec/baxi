@@ -186,12 +186,9 @@ async def card(target, chat_id: int, viewer: int = 0) -> None:
     cid = chat_id
     rows = [
         [("🎭 Личность", f"mc:s:{cid}:who"), ("💬 Активность", f"mc:s:{cid}:act")],
-        [("🎲 Фишки", f"mc:s:{cid}:fx"), ("🛡 Правила", f"mc:s:{cid}:rules")],
-        ([("👮 Модерация", f"mm:o:{cid}")] if _guard_on() else []) + [("🧰 Инструменты", f"mc:s:{cid}:kit")],
-        [("📊 Статистика", f"mc:s:{cid}:stats"), ("📦 Перенос", f"mc:s:{cid}:tools")],
-        [("💳 Подключить платную" if c["free"] or c["trial"] else "💳 Продлить аренду", f"rt:{cid}", "success"),
-         ("🆘 Поддержка", f"mc:sup:{cid}")],
-        [("👀 Пробный ответ", f"mc:try:{cid}"), ("🧹 Стереть память", f"mc:w:{cid}")],
+        [("🎲 Фишки", f"mc:s:{cid}:fx"), ("🛡 Управление", f"mc:s:{cid}:kit", "primary")],
+        [("💳 Подключить" if c["free"] or c["trial"] else "💳 Продлить", f"rt:{cid}", "success"),
+         ("📦 Перенос", f"mc:s:{cid}:tools")],
         [("⬅️ Мои чаты", "mc:list")] + ([("👑 В админку", f"ch:o:{cid}")] if viewer in config.OWNER_IDS else []),
     ]
     await _show(target, "\n".join(lines), _kb(rows))
@@ -254,7 +251,8 @@ async def section(target, chat_id: int, sec: str) -> None:
                 "Чем подробнее, тем живее бот.</i>")
         rows = [[("✏️ Имя", f"mc:e:{cid}:bot_name"), ("🔤 Доп. имена", f"mc:e:{cid}:aliases")],
                 [("🎭 Характер", f"mc:e:{cid}:persona"), ("📌 Тема", f"mc:e:{cid}:topic")],
-                [("✨ Готовые характеры", f"wz:s:{cid}")], back]
+                [("✨ Готовые характеры", f"wz:s:{cid}"), ("😏 Юмор и мат", f"mc:s:{cid}:rules")],
+                [("👀 Пробный ответ", f"mc:try:{cid}"), ("🧹 Стереть память", f"mc:w:{cid}", "danger")], back]
     elif sec == "act":
         owner = getattr(getattr(target, "from_user", None), "id", 0) in config.OWNER_IDS
         text, rows = _activity(c, owner)
@@ -354,14 +352,15 @@ async def section(target, chat_id: int, sec: str) -> None:
                 f"🤬 Мат: <i>{presets.MAT.get(c['mat'], '')}</i>")
         rows = [[("🚫 Запретные темы", f"mc:e:{cid}:banned")],
                 [(f"🛡 Защита админов: {'✅' if c['protect_admins'] else '❌'}", f"mc:t:{cid}:protect_admins")],
-                [_opt(label, f"mc:v:{cid}:mat:{k}", c["mat"] == k) for k, label in presets.MAT.items()], back]
+                [_opt(label, f"mc:v:{cid}:mat:{k}", c["mat"] == k) for k, label in presets.MAT.items()],
+                [("⬅️ Личность", f"mc:s:{cid}:who")]]
     elif sec == "trig":
         items = await db.list_triggers(cid)
         listing = "\n".join(f"• <code>{esc(t['word'])}</code> → {_trig_kind(t)}" for t in items) or "пока нет"
         text = (f"📝 <b>Триггеры</b> ({len(items)})\nСлово в чате, на которое я сразу отвечаю твоим текстом, "
                 f"фото или видео. Удобно для правил, прайса, адреса.\n\n{listing}")
         rows = [[(short(t["word"], 18), f"mc:td:{t['id']}") for t in items[i:i + 3]] for i in range(0, len(items), 3)]
-        rows += [[("➕ Новый триггер", f"mc:tn:{cid}", "success")], [("⬅️ Инструменты", f"mc:s:{cid}:kit")]]
+        rows += [[("➕ Новый триггер", f"mc:tn:{cid}", "success")], [("⬅️ Управление", f"mc:s:{cid}:kit")]]
     elif sec == "call":
         people = len(await db.call_list(cid))
         sample = c["call_text"] or esc(presets.CALL_DEFAULT_TEXT)
@@ -383,7 +382,7 @@ async def section(target, chat_id: int, sec: str) -> None:
                   f"mc:v:{cid}:cs:{'names' if c['call_style'] == 'emoji' else 'emoji'}"),
                  ("✏️ Текст", f"mc:e:{cid}:call_text")],
                 [(f"📋 Мой список ({people})", f"mc:cl:{cid}"), ("▶️ Позвать", f"mc:run:{cid}", "success")],
-                [("⬅️ Инструменты", f"mc:s:{cid}:kit")]]
+                [("⬅️ Управление", f"mc:s:{cid}:kit")]]
     elif sec == "qday":
         from bot.services.qday import HOUR
         queue = [q for q in (c["qday_queue"] or "").splitlines() if q.strip()]
@@ -396,13 +395,33 @@ async def section(target, chat_id: int, sec: str) -> None:
                 [(f"{'✅' if c['qday'] else '❌'} Вопрос дня", f"mc:t:{cid}:qday")],
                 [("⬅️ Общение", f"mc:s:{cid}:fx_talk")]]
     elif sec == "kit":
-        text = ("🧰 <b>Инструменты</b>\n\n📣 Зазывала: отмечает людей по команде /call\n"
-                "📝 Триггеры: слово в чате, и я отвечаю готовым текстом, фото или видео"
-                + ("\n🎮 Игры с записью: рулетка, перестрелка, спорт. список" if _guard_on() else ""))
-        rows = [[("📣 Зазывала", f"mc:s:{cid}:call"), ("📝 Триггеры", f"mc:s:{cid}:trig")]]
-        if _guard_on():
-            rows.append([("🎮 Игры с записью", f"mm:g:{cid}")])
-        rows.append(back)
+        text = ("🛡 <b>Управление чатом</b>\n\nВсё, что делают админы:\n"
+                + ("👮 <b>Модерация</b>: мут, бан, предупреждения, антиспам, пересылки\n" if _guard_on() else "")
+                + "👋 <b>Приветствие и правила</b>: как встречаю новичков, правила чата\n"
+                "📝 <b>Триггеры</b>: слово в чате, и я отвечаю готовым текстом, фото или видео\n"
+                "📣 <b>Зазывала</b>: отмечаю людей по /call\n"
+                + ("🎮 <b>Игры с записью</b>: рулетка, перестрелка, спорт. список\n" if _guard_on() else "")
+                + "📊 <b>Статистика</b>: кто и сколько пишет")
+        rows = [([("👮 Модерация", f"mm:o:{cid}")] if _guard_on() else []) + [("👋 Приветствие", f"mc:s:{cid}:hello")],
+                [("📝 Триггеры", f"mc:s:{cid}:trig"), ("📣 Зазывала", f"mc:s:{cid}:call")],
+                ([("🎮 Игры с записью", f"mm:g:{cid}")] if _guard_on() else []) + [("📊 Статистика", f"mc:s:{cid}:stats")],
+                back]
+    elif sec == "hello":
+        rules_set = bool((c["rules_text"] or "").strip())
+        own = (c["greet_text"] or "").strip()
+        text = ("👋 <b>Приветствие и правила</b>\n\n"
+                f"Приветствие новичков: <b>{'включено' if c['greet'] else 'выключено'}</b>\n"
+                f"Текст: <b>{'свой' if own else 'придумываю сам каждый раз'}</b>\n"
+                f"Кнопка 📜 Правила под приветствием: <b>{'есть' if c['greet_rules_btn'] and rules_set else 'нет'}</b>\n"
+                f"Правила чата: <b>{'заданы' if rules_set else 'не заданы'}</b>, в чате по команде /rules или слову "
+                "правила\n\n"
+                + (f"<b>Свой текст:</b>\n<blockquote>{own}</blockquote>\n" if own else "")
+                + "<i>В своём тексте {name} заменится на имя новичка. Я всё равно добавлю к нему пару слов от себя.</i>")
+        rows = [[(f"{'✅' if c['greet'] else '❌'} Приветствие", f"mc:t:{cid}:greet"),
+                 ("✏️ Свой текст", f"mc:e:{cid}:greet_text")],
+                [("📜 Правила чата", f"mc:e:{cid}:rules_text"),
+                 (f"{'✅' if c['greet_rules_btn'] else '❌'} Кнопка правил", f"mc:t:{cid}:greet_rules_btn")],
+                [("⬅️ Управление", f"mc:s:{cid}:kit")]]
     elif sec == "tools":
         text = ("🧰 <b>Перенос и экспорт</b>\n\n"
                 "📦 <b>Перенести в другой чат</b>: если этот чат пропал, забанили или вы переехали в новую группу. "
@@ -428,7 +447,7 @@ async def section(target, chat_id: int, sec: str) -> None:
         text = (f"📊 <b>Статистика за 7 дней</b>\n\n💬 Сообщений: <b>{sum(totals.values())}</b>\n"
                 f"👥 Участников: <b>{c['members'] or '?'}</b> · знаю в лицо: <b>{await db.known_people(cid)}</b>\n\n"
                 + "\n".join(bars) + f"\n\n🗣 <b>Самые активные:</b>\n{talkers}")
-        rows = [back]
+        rows = [[("⬅️ Управление", f"mc:s:{cid}:kit")]]
     await _show(target, text, _kb(rows))
 
 
@@ -478,7 +497,7 @@ async def cb_lock(cb: CallbackQuery) -> None:
 # короткие подписи на кнопках фишек, чтобы влезали по две в ряд
 FX_SHORT = {"spor": "Спор дня", "hero": "Герой недели", "comeback": "Вернувшиеся", "draw": "Рисование", "greet": "Приветы", "pairpoll": "Как пара", "bday": "ДР", "shop": "Деньги", "share_notes": "Память",
             "results": "Итоги", "quiz": "Викторины", "qday": "Вопрос дня"}
-TOGGLE_FIELDS = set(CLIENT_TOGGLES) | {"protect_admins", "voice_hint", "voice_auto", "manner"}
+TOGGLE_FIELDS = set(CLIENT_TOGGLES) | {"protect_admins", "voice_hint", "voice_auto", "manner", "greet_rules_btn"}
 # 🎲 Фишки по разделам: (ключ, заголовок, переключатели); у Нелли пустые разделы прячутся
 FX_GROUPS = [("talk", "💬 Общение", ["greet", "comeback", "reactions", "share_notes", "draw", "qday"]),
              ("games", "🎮 Игры", ["games", "quiz", "bets", "rand"]),
@@ -526,7 +545,10 @@ async def cb_change(cb: CallbackQuery, bot: Bot) -> None:
         return await section(cb, cid, "act")
     if op == "t" and field in TOGGLE_FIELDS:
         await db.update_chat(cid, **{field: 0 if chat[field] else 1})
-    await section(cb, cid, "rules" if field == "protect_admins" else f"fx_{FX_OF.get(field, 'talk')}")
+    back_to = {"protect_admins": "rules", "greet_rules_btn": "hello"}.get(field)
+    if field == "greet" and (cb.message.text or "").startswith("👋"):
+        back_to = "hello"   # приветствие переключили из раздела Приветствие: туда и возвращаемся
+    await section(cb, cid, back_to or f"fx_{FX_OF.get(field, 'talk')}")
 
 
 @router.callback_query(F.data.startswith("mc:v:"))
@@ -593,8 +615,9 @@ async def cb_value(cb: CallbackQuery, bot: Bot) -> None:
     await section(cb, cid, sec)
 
 
-EDIT_BACK = {"banned": "rules", "call_text": "call", "voice_every": "fx_voice", "ai_share": "act"}
-CAN_BE_EMPTY = {"aliases", "banned", "call_text"}
+EDIT_BACK = {"banned": "rules", "call_text": "call", "voice_every": "fx_voice", "ai_share": "act",
+             "greet_text": "hello", "rules_text": "hello"}
+CAN_BE_EMPTY = {"aliases", "banned", "call_text", "greet_text", "rules_text"}
 
 
 @router.callback_query(F.data.startswith("mc:ai:"))
@@ -640,7 +663,7 @@ async def cb_edit(cb: CallbackQuery, bot: Bot, state: FSMContext) -> None:
     title, limit, hint = FIELDS[field]
     await state.set_state(McEdit.value)
     await state.update_data(chat_id=int(cid), field=field)
-    current = chat[field] if field == "call_text" else esc(short(str(chat[field]), 1500))
+    current = chat[field] if field in ("call_text", "greet_text", "rules_text") else esc(short(str(chat[field]), 1500))
     await _show(cb, f"✏️ <b>{title}</b>\n\nСейчас: {current or 'пусто'}\n\n{hint}\n\n"
                     f"Пришли новое значение сообщением (до {limit} символов).",
                 _kb([[("Отмена", f"mc:s:{cid}:{EDIT_BACK.get(field, 'who')}")]]))
@@ -654,7 +677,7 @@ async def on_value(message: Message, bot: Bot, state: FSMContext) -> None:
         await state.clear()
         return await message.answer(DENIED)
     title, limit, _ = FIELDS[field]
-    value = message.html_text.strip() if field == "call_text" else message.text.strip()
+    value = message.html_text.strip() if field in ("call_text", "greet_text", "rules_text") else message.text.strip()
     if field == "voice_every":
         pair = presets.parse_voice_range(value)
         if pair is None:
@@ -863,8 +886,9 @@ async def cb_call_run(cb: CallbackQuery, bot: Bot) -> None:
 async def cb_wipe(cb: CallbackQuery, bot: Bot) -> None:
     cid = int(cb.data.split(":")[2])
     if await _guard(cb, bot, cid):
-        await _show(cb, "🧹 Стереть, что бот помнит о переписке и людях в этом чате? Настройки останутся.",
-                    _kb([[("Да, стереть", f"mc:W:{cid}", "danger"), ("Отмена", f"mc:o:{cid}")]]))
+        await _show(cb, "🧹 Стереть, что бот помнит о переписке и людях в этом чате? Настройки останутся.\n\n"
+                        "<b>Это нельзя отменить.</b>",
+                    _kb([[("Да, стереть", f"mc:W:{cid}", "danger"), ("Отмена", f"mc:s:{cid}:who")]]))
 
 
 @router.callback_query(F.data.startswith("mc:W:"))
@@ -873,7 +897,7 @@ async def cb_wipe_ok(cb: CallbackQuery, bot: Bot) -> None:
     if await _guard(cb, bot, cid):
         await db.clear_memory(cid)
         await cb.answer("🧹 Память стёрта", show_alert=True)
-        await card(cb, cid, cb.from_user.id)
+        await section(cb, cid, "who")
 
 
 # ---------- перенос чата ----------

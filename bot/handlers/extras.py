@@ -420,3 +420,24 @@ async def cb_ref_paid(cb: CallbackQuery, bot: Bot) -> None:
         await cb.message.edit_reply_markup(reply_markup=None)
     except Exception:
         pass
+
+
+# ---------- 📜 правила чата: /rules или слово правила ----------
+
+_rules_seen: dict[int, float] = {}
+
+
+async def rules_filter(message: Message, chat_row=None) -> bool:
+    if chat_row is None or not (chat_row["rules_text"] or "").strip():
+        return False
+    t = re.sub(r"@\w+", "", (message.text or "").lower()).strip(" !?.")
+    return t in ("/rules", "правила", "правила чата")
+
+
+@router.message(F.chat.type.in_(GROUPS), F.text, rules_filter)
+async def on_rules(message: Message, chat_row) -> None:
+    from bot.textutil import typed_tags
+    if time.time() - _rules_seen.get(message.chat.id, 0) < 30:
+        return   # не чаще раза в 30 секунд на чат
+    _rules_seen[message.chat.id] = time.time()
+    await message.reply("📜 <b>Правила чата</b>\n\n" + typed_tags(chat_row["rules_text"]), parse_mode="HTML")

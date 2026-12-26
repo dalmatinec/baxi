@@ -49,6 +49,13 @@ async def cmd_start(message: Message, bot: Bot, state: FSMContext, command: Comm
         from bot.services import referral
         await referral.bind(message.from_user.id, int(args[1:]))
         return await menu.show(bot, message, "start")
+    if args.startswith("rl") and args[2:].isdigit():   # 📜 кнопка Правила под приветствием
+        from bot.textutil import typed_tags
+        for c in await db.list_chats():
+            if abs(c["chat_id"]) == int(args[2:]) and (c["rules_text"] or "").strip():
+                return await message.answer(f"📜 <b>Правила чата {esc(c['title'] or '')}</b>\n\n"
+                                            + typed_tags(c["rules_text"]), parse_mode="HTML")
+        return await message.answer("📜 Правила этого чата пока не заданы.")
     if args == "val":   # 💌 кнопка из подсказки: сразу валентинка
         from bot.handlers.extras import start_valentine
         return await start_valentine(message, message.from_user)
