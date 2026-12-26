@@ -1,6 +1,7 @@
 """Репутация (+/спасибо ответом), запись дня рождения, реакции на сообщения,
 кнопки «как вам пара» и викторины."""
 
+import random
 import time
 
 from aiogram import Bot, F, Router
@@ -28,6 +29,10 @@ async def rep_filter(message: Message, chat_row=None, user_row=None) -> dict | b
     return {"delta": delta, "target": rt.from_user} if delta else False
 
 
+REP_PLUS = ["тебя тут ценят", "плюс в карму", "уважение растёт", "респект от чата", "так держать", "люди за тебя"]
+REP_MINUS = ["карма просела", "минус в карму", "чат недоволен", "репутация подмокла", "есть над чем подумать"]
+
+
 @router.message(F.chat.type.in_(GROUPS), F.text, rep_filter)
 async def on_rep(message: Message, bot: Bot, delta: int, target, user_row) -> None:
     chat_id = message.chat.id
@@ -37,8 +42,10 @@ async def on_rep(message: Message, bot: Bot, delta: int, target, user_row) -> No
     name = full_name(target.first_name, target.last_name)
     place = await db.rep_place(chat_id, target.id)
     from bot.services import texts
+    phrase = random.choice(REP_PLUS if delta > 0 else REP_MINUS)
     html = await texts.render("tpl_rep_plus" if delta > 0 else "tpl_rep_minus", кому=mention(target.id, name),
-                              от=esc(user_row["name"]), сколько=points, место=place)
+                              от=esc(user_row["name"]), сколько=points, место=place, фраза=phrase,
+                              общая=await db.rep_total(target.id))
     await say(bot, chat_id, html, reply_to=message)
 
 

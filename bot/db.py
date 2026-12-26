@@ -1368,6 +1368,12 @@ async def rep_allowed(chat_id: int, giver: int, receiver: int, now: float) -> bo
     return not (row["same"] or 0) and (row["total"] or 0) < 30
 
 
+async def rep_total(user_id: int) -> int:
+    """Общая репутация: сумма по всем чатам."""
+    async with conn().execute("SELECT COALESCE(SUM(points), 0) FROM rep_points WHERE user_id = ?", (user_id,)) as cur:
+        return (await cur.fetchone())[0]
+
+
 async def rep_change(chat_id: int, giver: int, receiver: int, delta: int) -> int:
     now = time.time()
     await conn().execute("INSERT INTO rep_log (chat_id, giver, receiver, ts) VALUES (?, ?, ?, ?)",
