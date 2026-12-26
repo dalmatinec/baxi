@@ -434,6 +434,14 @@ NEW_COLUMNS = {
         "call_max": "INTEGER NOT NULL DEFAULT 50",
         "trial": "INTEGER NOT NULL DEFAULT 0",            # сейчас идёт пробный период
         "qday": "INTEGER NOT NULL DEFAULT 1",             # вопрос дня включён
+        "spor": "INTEGER NOT NULL DEFAULT 1",             # ⚔️ спор дня
+        "spor_hour": "INTEGER NOT NULL DEFAULT 21",       # во сколько спор дня
+        "spor_len": "INTEGER NOT NULL DEFAULT 60",        # через сколько минут итог спора
+        "last_spor": "TEXT NOT NULL DEFAULT ''",
+        "hero": "INTEGER NOT NULL DEFAULT 1",             # 🏆 человек недели (воскресенье 20:00)
+        "last_hero": "TEXT NOT NULL DEFAULT ''",
+        "comeback": "INTEGER NOT NULL DEFAULT 1",         # 👋 встреча вернувшихся
+        "comeback_days": "INTEGER NOT NULL DEFAULT 7",    # сколько дней молчал, чтобы считаться вернувшимся
         "last_qday": "TEXT NOT NULL DEFAULT ''",          # когда последний раз задавали
         "qday_queue": "TEXT NOT NULL DEFAULT ''",         # свои вопросы дня от админа, по строке
         "revive": "INTEGER NOT NULL DEFAULT 0",           # через сколько минут тишины оживлять чат (0 выкл)
@@ -469,7 +477,8 @@ CHAT_FIELDS = {"bot_name", "aliases", "persona", "topic", "chance", "ai_share",
                "results_manual", "approved", "pending_since", "added_by", "rent_until", "rent_warned", "members",
                "shop", "added_name", "added_username", "quiz", "quiz_count", "quiet_from", "quiet_to",
                "quiet_until", "humor", "mat", "banned", "protect_admins", "call_text", "call_who", "call_style",
-               "call_max", "trial", "rand", "news", "words", "vision_chance", "draw", "qday", "last_qday", "qday_queue", "revive", "revive_mode", "b2b_jump", "last_revive", "free", "trial_used", "last_nudge"}
+               "call_max", "trial", "rand", "news", "words", "vision_chance", "draw", "qday", "last_qday", "qday_queue", "revive", "revive_mode", "b2b_jump", "last_revive", "free", "trial_used", "last_nudge",
+               "spor", "spor_hour", "spor_len", "last_spor", "hero", "last_hero", "comeback", "comeback_days"}
 AD_FIELDS = {"title", "media_kind", "file_id", "text_html", "buttons", "interval",
              "enabled", "delete_prev"}
 
@@ -1957,7 +1966,7 @@ SETTING_FIELDS = ["bot_name", "aliases", "persona", "topic", "chance", "ai_share
                   "revive", "revive_mode", "b2b_jump", "qday_queue",
                   "pairpoll", "results", "results_hour", "rep", "bday", "shop", "quiz", "quiz_count", "quiet_from",
                   "quiet_to", "humor", "mat", "banned", "protect_admins", "call_text", "call_who", "call_style",
-                  "call_max"]
+                  "call_max", "spor", "spor_hour", "spor_len", "hero", "comeback", "comeback_days"]
 MOVE_TABLES = ["rep_points", "quiz_scores", "call_list"]   # переносятся целиком, с заменой chat_id
 
 

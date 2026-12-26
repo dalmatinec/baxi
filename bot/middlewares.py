@@ -88,7 +88,13 @@ class GroupTracker(BaseMiddleware):
             if user and (not user.is_bot or friend) and not event.sender_chat and event.content_type in TRACKED:
                 name = full_name(user.first_name, user.last_name, user.username)
                 if not friend:   # бот-друг не участник: ни в топах, ни в паре дня, ни в играх и экономике
+                    prev = await db.get_user(event.chat.id, user.id) if chat["comeback"] else None
                     data["user_row"] = await db.touch_user(event.chat.id, user.id, name, user.username or "")
+                    if prev is not None and prev["msg_count"] >= 5:   # 👋 давно молчал и написал
+                        import asyncio
+                        from bot.services import comeback
+                        asyncio.create_task(comeback.on_message(data["bot"], chat, event, prev["last_seen"],
+                                                                prev["msg_count"]))
                 reply_name, reply_user_id = "", 0
                 rt = real_reply(event)
                 if rt and rt.from_user:

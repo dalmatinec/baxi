@@ -379,6 +379,12 @@ async def tick(bot: Bot) -> None:
         await backup.tick(bot)
     except Exception:
         log.exception("Бэкап: ошибка в расписании")
+    try:
+        from bot.services import hero, spor
+        await spor.tick(bot)   # ⚔️ спор дня: запуск и итоги
+        await hero.tick(bot)   # 🏆 человек недели по воскресеньям
+    except Exception:
+        log.exception("Спор дня или человек недели: ошибка в расписании")
     from bot.services import qday
     try:
         await qday.tick(bot)

@@ -284,6 +284,17 @@ async def section(target, chat_id: int, sec: str) -> None:
         rows = [[(f"{'✅' if c[f] else '❌'} {FX_SHORT.get(f, CLIENT_TOGGLES[f])}", f"mc:t:{cid}:{f}")
                  for f in fields[i:i + 2]] for i in range(0, len(fields), 2)]
         extra = []   # настройки раздела: нажатием по кругу, по две в ряд
+        if key == "events" and not config.LITE:
+            sh = presets.SPOR_HOURS
+            nh = sh[(sh.index(c["spor_hour"]) + 1) % len(sh)] if c["spor_hour"] in sh else sh[0]
+            sl = presets.SPOR_LENS
+            nl = sl[(sl.index(c["spor_len"]) + 1) % len(sl)] if c["spor_len"] in sl else sl[0]
+            extra.append((f"⚔️ Спор: {c['spor_hour']}:00", f"mc:v:{cid}:sh:{nh}"))
+            extra.append((f"⏱ Итог: {c['spor_len']} мин", f"mc:v:{cid}:sl:{nl}"))
+        if key == "talk":
+            cdays = presets.COMEBACK_DAYS
+            nd = cdays[(cdays.index(c["comeback_days"]) + 1) % len(cdays)] if c["comeback_days"] in cdays else cdays[0]
+            extra.append((f"👋 Молчал: {c['comeback_days']} дн", f"mc:v:{cid}:cd:{nd}"))
         if key == "games":
             qcs = list(presets.QUIZ_COUNTS)
             nxt = qcs[(qcs.index(c["quiz_count"]) + 1) % len(qcs)] if c["quiz_count"] in qcs else qcs[0]
@@ -446,13 +457,13 @@ async def cb_lock(cb: CallbackQuery) -> None:
     await cb.answer("🔒 Закреплено: админы чата не поменяют" if not chat["act_locked"] else "🔓 Админы снова могут менять")
     await section(cb, cid, "act")
 # короткие подписи на кнопках фишек, чтобы влезали по две в ряд
-FX_SHORT = {"draw": "Рисование", "greet": "Приветы", "pairpoll": "Как пара", "bday": "ДР", "shop": "Деньги", "share_notes": "Память",
+FX_SHORT = {"spor": "Спор дня", "hero": "Герой недели", "comeback": "Вернувшиеся", "draw": "Рисование", "greet": "Приветы", "pairpoll": "Как пара", "bday": "ДР", "shop": "Деньги", "share_notes": "Память",
             "results": "Итоги", "quiz": "Викторины", "qday": "Вопрос дня"}
 TOGGLE_FIELDS = set(CLIENT_TOGGLES) | {"protect_admins", "voice_hint", "voice_auto", "manner"}
 # 🎲 Фишки по разделам: (ключ, заголовок, переключатели); у Нелли пустые разделы прячутся
-FX_GROUPS = [("talk", "💬 Общение", ["greet", "reactions", "share_notes", "draw", "qday"]),
+FX_GROUPS = [("talk", "💬 Общение", ["greet", "comeback", "reactions", "share_notes", "draw", "qday"]),
              ("games", "🎮 Игры", ["games", "quiz", "bets", "rand"]),
-             ("events", "📅 События", ["results", "bday", "pairpoll", "news"]),
+             ("events", "📅 События", ["results", "spor", "hero", "bday", "pairpoll", "news"]),
              ("money", "💰 Деньги", ["shop", "rep"]),
              ("voice", "🎙 Голос", [])]
 FX_GROUP_KEYS = [g[0] for g in FX_GROUPS]
@@ -464,12 +475,17 @@ FX_INFO = {"greet": "встречаю новичков в чате", "reactions"
            "bets": "слоты и кости на 💵", "rand": "рандом 30 для админов с правом бана",
            "bday": "поздравляю именинников всем чатом", "pairpoll": "опрос: как вам эта пара",
            "news": "5 главных новостей по слову новости", "shop": "монеты, работа, дома, семьи и животные",
-           "rep": "плюс или спасибо ответом: +1 к репутации"}
+           "rep": "плюс или спасибо ответом: +1 к репутации",
+           "hero": "в воскресенье в 20:00 выбираю героя недели по переписке"}
 
 
 def _fx_info(field: str, c) -> str:
     if field == "results":
         return f"итоги дня в {c['results_hour']}:00, вручную /results (админы)"
+    if field == "spor":
+        return f"каждый день в {c['spor_hour']}:00 спор с голосованием, итог через {c['spor_len']} мин. Сразу: спор дня"
+    if field == "comeback":
+        return f"встречаю тех, кто вернулся в чат или молчал {c['comeback_days']} дней и больше"
     return FX_INFO.get(field, "")
 
 
@@ -502,7 +518,7 @@ async def cb_value(cb: CallbackQuery, bot: Bot) -> None:
     if not await _guard(cb, bot, cid):
         return
     sec = {"mat": "rules", "qc": "fx_games", "ve": "fx_voice", "vc": "fx_talk", "cw": "call", "cs": "call",
-           "cm": "call"}.get(key, "act")
+           "cm": "call", "sh": "fx_events", "sl": "fx_events", "cd": "fx_talk"}.get(key, "act")
     try:
         if key == "chance" and (await db.get_chat(cid))["act_locked"] and cb.from_user.id not in config.OWNER_IDS:
             return await cb.answer(LOCKED, show_alert=True)
@@ -537,6 +553,12 @@ async def cb_value(cb: CallbackQuery, bot: Bot) -> None:
             from bot.services import vision
             if int(val) in vision.CHANCES:
                 await db.update_chat(cid, vision_chance=int(val))
+        elif key == "sh" and int(val) in presets.SPOR_HOURS:
+            await db.update_chat(cid, spor_hour=int(val))
+        elif key == "sl" and int(val) in presets.SPOR_LENS:
+            await db.update_chat(cid, spor_len=int(val))
+        elif key == "cd" and int(val) in presets.COMEBACK_DAYS:
+            await db.update_chat(cid, comeback_days=int(val))
         elif key == "qc" and int(val) in presets.QUIZ_COUNTS:
             await db.update_chat(cid, quiz_count=int(val))
         elif key == "cw" and val in presets.CALL_WHO:

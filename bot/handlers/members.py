@@ -23,7 +23,15 @@ async def on_join(message: Message, bot: Bot, chat_row=None) -> None:
         if user.id == bot.id or user.is_bot:
             continue
         name = full_name(user.first_name, user.last_name)
+        try:   # 👋 вернулся в чат: встречаем как своего, обычное приветствие не нужно
+            from bot.services import comeback
+            back = await comeback.on_rejoin(bot, chat_row, user.id, name, thread=talk.thread_of(message))
+        except Exception:
+            log.exception("Встреча вернувшегося")
+            back = False
         await db.add_user_silently(message.chat.id, user.id, name, user.username or "")
+        if back:
+            continue
         if await stars.is_vip(user.id):
             try:
                 await say(bot, message.chat.id, f"👑 Внимание, чат! К нам зашёл VIP {mention(user.id, name)}. "
