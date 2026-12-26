@@ -216,7 +216,7 @@ def _activity(c, owner: bool = False) -> tuple[str, list]:
     steps = [(i, v) for i, v in enumerate(presets.CHANCE_STEPS) if v <= cap_chance + 1e-9]
     rows = [[_opt("выкл" if v == 0 else pct(v), f"mc:v:{cid}:chance:{i}", abs(min(c["chance"], cap_chance) - v) < 1e-6)
              for i, v in steps[k:k + 5]] for k in range(0, len(steps), 5)]
-    rows.append([(f"🤖 ИИ: {pct(min(c['ai_share'], cap_ai))}", f"mc:c:{cid}:ai_share"),
+    rows.append([(f"🤖 ИИ: {pct(min(c['ai_share'], cap_ai))}", f"mc:ai:{cid}"),
                  (f"⏱ Пауза: {c['cooldown']}с", f"mc:c:{cid}:cooldown")])
     rows.append([_opt("🌙 выкл" if a < 0 else f"{a:02d}-{b:02d}", f"mc:v:{cid}:quiet:{i}",
                       (a, b) == (c["quiet_from"], c["quiet_to"])) for i, (a, b) in enumerate(presets.QUIET_OPTIONS)])
@@ -508,8 +508,36 @@ async def cb_value(cb: CallbackQuery, bot: Bot) -> None:
     await section(cb, cid, sec)
 
 
-EDIT_BACK = {"banned": "rules", "call_text": "call", "voice_every": "fx"}
+EDIT_BACK = {"banned": "rules", "call_text": "call", "voice_every": "fx", "ai_share": "act"}
 CAN_BE_EMPTY = {"aliases", "banned", "call_text"}
+
+
+@router.callback_query(F.data.startswith("mc:ai:"))
+async def cb_ai_share(cb: CallbackQuery, bot: Bot) -> None:
+    """🤖 Доля ИИ: 5, 20, 30, 50, 75, 100% по две в ряд и свой вариант. Админам чата до потолка владельца."""
+    parts = cb.data.split(":")
+    cid = int(parts[2])
+    if not await _guard(cb, bot, cid):
+        return
+    chat = await db.get_chat(cid)
+    owner = cb.from_user.id in config.OWNER_IDS
+    if chat["act_locked"] and not owner:
+        return await cb.answer(LOCKED, show_alert=True)
+    from bot.services import plans
+    cap = 1.0 if owner else plans.ai_share_cap()
+    if len(parts) > 3:
+        value = min(int(parts[3]) / 100, cap)
+        await db.update_chat(cid, ai_share=value)
+        await cb.answer(f"🤖 ИИ: {pct(value)}")
+        return await section(cb, cid, "act")
+    await cb.answer()
+    steps = [v for v in presets.AI_SHARE_PICK if v <= cap + 1e-9]
+    btns = [_opt(pct(v), f"mc:ai:{cid}:{round(v * 100)}", abs(chat["ai_share"] - v) < 1e-6) for v in steps]
+    rows = [btns[i:i + 2] for i in range(0, len(btns), 2)]
+    rows.append([("✏️ Свой", f"mc:e:{cid}:ai_share"), ("⬅️ Назад", f"mc:s:{cid}:act")])
+    await _show(cb, f"🤖 <b>Доля ИИ</b>\n\nСейчас: <b>{pct(chat['ai_share'])}</b>\n\nСколько самостоятельных реплик Бакси "
+                    "пишет нейросеть. Остальное фразы из базы и стикеры. Больше ИИ: живее и без повторов, но дороже."
+                    + ("" if owner else f"\n\nМаксимум для этого чата: {pct(cap)}"), _kb(rows))
 
 
 @router.callback_query(F.data.startswith("mc:vp:"))
@@ -551,6 +579,17 @@ async def on_value(message: Message, bot: Bot, state: FSMContext) -> None:
         await state.clear()
         await message.answer(f"✅ {title}: сохранил.")
         return await section(message, cid, "fx")
+    if field == "ai_share":
+        num = value.rstrip("%").strip()
+        if not num.isdigit() or not 0 <= int(num) <= 100:
+            return await message.answer("Пришли число от 0 до 100, например 15.")
+        from bot.services import plans
+        cap = 1.0 if message.from_user.id in config.OWNER_IDS else plans.ai_share_cap()
+        share = min(int(num) / 100, cap)
+        await db.update_chat(cid, ai_share=share)
+        await state.clear()
+        await message.answer(f"✅ Доля ИИ: {pct(share)}" + (" (это максимум для чата)" if share < int(num) / 100 else ""))
+        return await section(message, cid, "act")
     if field in CAN_BE_EMPTY and message.text.strip() == "-":
         value = ""
     if isinstance(value, str) and len(value) > limit:
