@@ -10,7 +10,7 @@ import importlib
 import logging
 
 log = logging.getLogger(__name__)
-GAMES = ["auction"]   # детектив и последний день добавятся сюда
+GAMES = ["auction", "detective"]   # последний день добавится сюда
 
 
 def _mods():
