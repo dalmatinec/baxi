@@ -37,7 +37,7 @@ async def play_filter(message: Message, chat_row=None) -> dict | bool:
     if chat_row is None or not chat_row["games"] or not chat_row["biggames"] or config.LITE:
         return False
     key = _which(message.text or "")
-    return {"what": key} if key else False
+    return {"what": key, "locked": bool(chat_row["free"])} if key else False
 
 
 def showcase() -> tuple[str, object]:
@@ -79,7 +79,13 @@ async def _open(bot: Bot, chat_id: int, title: str, m, user, thread=None) -> str
 
 
 @router.message(F.chat.type.in_(GROUPS), F.text, play_filter)
-async def on_word(message: Message, bot: Bot, what: str, chat_row) -> None:
+async def on_word(message: Message, bot: Bot, what: str, chat_row, locked: bool = False) -> None:
+    if locked:   # бесплатный тариф: большие игры по подписке
+        me = await bot.me()
+        await message.reply("🔒 Большие игры доступны по подписке. Админ может подключить её в настройках чата.",
+                            reply_markup=lb.kb([[("💳 Подключить", f"https://t.me/{me.username}?start=mc{message.chat.id}",
+                                                  "success")]]))
+        return
     if what == "menu":
         text, markup = showcase()
         await message.reply(text, parse_mode="HTML", reply_markup=markup)
@@ -137,6 +143,9 @@ async def cb_open(cb: CallbackQuery, bot: Bot) -> None:
     chat = await db.get_chat(cb.message.chat.id)
     if chat is None or not chat["games"] or not chat["biggames"]:
         return await cb.answer("Большие игры в этом чате выключены. Включает админ: /settings → Фишки → Игры",
+                               show_alert=True)
+    if chat["free"]:
+        return await cb.answer("🔒 Большие игры доступны по подписке. Подключает админ в настройках чата",
                                show_alert=True)
     thread = cb.message.message_thread_id if cb.message.is_topic_message else None
     err = await _open(bot, cb.message.chat.id, cb.message.chat.title or "", m, cb.from_user, thread)

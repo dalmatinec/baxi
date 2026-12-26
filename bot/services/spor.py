@@ -212,7 +212,7 @@ async def tick(bot: Bot) -> None:
     day = db.today()
     for chat in await db.list_chats():
         try:
-            if not (chat["spor"] and now.hour == chat["spor_hour"] and chat["last_spor"] != day):
+            if not (chat["spor"] and now.hour == chat["spor_hour"] and chat["last_spor"] != day) or chat["free"]:
                 continue
             await db.update_chat(chat["chat_id"], last_spor=day)
             if await db.chat_message_count(chat["chat_id"], time.time() - 86400) < 20:

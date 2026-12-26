@@ -54,7 +54,8 @@ def _spor_word(text: str) -> bool:
 
 
 async def spor_filter(message: Message, chat_row=None) -> bool:
-    return bool(chat_row is not None and not config.LITE and chat_row["spor"] and _spor_word(message.text or ""))
+    return bool(chat_row is not None and not config.LITE and chat_row["spor"] and not chat_row["free"]
+                and _spor_word(message.text or ""))
 
 
 @router.message(F.chat.type.in_(GROUPS), F.text, spor_filter)

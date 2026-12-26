@@ -63,6 +63,26 @@ def is_free(chat) -> bool:
     return bool(chat and chat["free"])
 
 
+# 💳 только по подписке (платный или пробный чат). В бесплатном чате вместо них окно «Доступно по подписке».
+# Бесплатно остаются: игры с записью, модерация, приветствие, правила, триггеры, обычный призыв.
+PAID_TOGGLES = {"spor": "⚔️ Спор дня", "hero": "🥇 Человек недели", "biggames": "🏆 Большие игры"}
+PAID_EXTRA = {"sponsors": "🤝 Спонсоры в приветствии", "buttons": "🔘 Свои кнопки под приветствием",
+              "callall": "📣 Призыв всех"}
+
+
+def locked(chat, feature: str) -> bool:
+    """Функция по подписке, а чат на бесплатном тарифе."""
+    return (feature in PAID_TOGGLES or feature in PAID_EXTRA) and is_free(chat)
+
+
+def paywall_text(feature: str) -> str:
+    name = PAID_TOGGLES.get(feature) or PAID_EXTRA.get(feature) or "Эта функция"
+    return (f"🔒 <b>{name}</b>\nДоступно по подписке\n\n"
+            "Сейчас чат на бесплатном тарифе: работают игры с записью, модерация, приветствие, правила, триггеры "
+            "и призыв.\n\nС подпиской: живые ответы в характере чата, большие игры, спор дня, человек недели, "
+            "спонсоры и свои кнопки под приветствием, призыв всех.")
+
+
 def status(chat) -> str:
     if is_free(chat):
         return "🆓 бесплатный"

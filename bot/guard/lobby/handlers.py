@@ -307,7 +307,7 @@ async def menu(message: Message, bot: Bot) -> None:
             import bot.play  # noqa: F401
             from bot import db
             chat = await db.get_chat(chat_id)
-            if chat is not None and chat["biggames"]:
+            if chat is not None and chat["biggames"] and not chat["free"]:
                 rows.append([b(text=BTN_BIG, callback_data="pl:menu", style="success")])
         except ImportError:
             pass

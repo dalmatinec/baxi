@@ -517,6 +517,8 @@ async def greet_extras(bot: Bot, chat, newbie: str) -> tuple[str, object]:
     """Под приветствием: намёк на спонсора (по очереди, каждого до 2 раз в день), его кнопка, свои кнопки, 📜 Правила."""
     from bot.services import sponsors
     me = await bot.me()
+    if chat["free"]:   # спонсоры и свои кнопки по подписке, кнопка правил бесплатно
+        return "", rules_markup(me.username or "", chat)
     try:
         sponsor = await sponsors.next_one(chat["chat_id"])
         tail = f"\n\n🤝 {await sponsors.hint(chat, sponsor, newbie)}" if sponsor is not None else ""

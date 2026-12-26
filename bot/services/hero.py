@@ -89,7 +89,7 @@ async def tick(bot: Bot) -> None:
         return
     day = db.today()
     for chat in await db.list_chats():
-        if not chat["hero"] or chat["last_hero"] == day:
+        if not chat["hero"] or chat["last_hero"] == day or chat["free"]:
             continue
         await db.update_chat(chat["chat_id"], last_hero=day)
         try:

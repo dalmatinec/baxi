@@ -120,7 +120,7 @@ async def tick(bot: Bot) -> None:
         if now - float(await db.kv_get(key, "0") or 0) < hours * 3600:
             continue
         pool = [t for t in items if (not t.get("voice") or voice.enabled(chat))
-                and (not t.get("games") or (chat["games"] and chat["biggames"])) and (not t.get("spor") or chat["spor"])
+                and (not t.get("games") or (chat["games"] and chat["biggames"] and not chat["free"])) and (not t.get("spor") or (chat["spor"] and not chat["free"]))
                 and (not t.get("news") or chat["news"]) and (not t.get("search") or search_on)
                 and (not (t.get("draw") or t.get("vision")) or ai.gate is None or ai.gate(chat))
                 and (not t.get("draw") or (draw_on and chat["draw"])) and (not t.get("vision") or vision_on)]

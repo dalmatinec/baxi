@@ -12,7 +12,7 @@ from datetime import datetime
 
 from aiogram import Bot
 from aiogram.dispatcher.event.bases import SkipHandler
-from aiogram.types import Message
+from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message
 
 from bot import config, db
 from bot.guard.moderation import rights
@@ -54,6 +54,13 @@ async def command(message: Message, bot: Bot, action: str, extra: str) -> None:
         return
     if not admin and (chat["call_by"] or "admins") != "all":
         raise SkipHandler   # звать могут только админы: у остальных это обычное слово
+    if action == "callall" and chat["free"]:   # призыв всех по подписке, обычный /call бесплатно
+        me = await bot.me()
+        kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(
+            text="💳 Подключить", url=f"https://t.me/{me.username}?start=mc{chat['chat_id']}", style="success")]])
+        await say(bot, chat["chat_id"], "🔒 Призыв всех доступен по подписке. Обычный призыв работает: /call текст",
+                  reply_to=message, markup=kb)
+        return
     n = await caller.start(bot, chat, message, starter=u.id if u else 0, text_html=_text_of(message),
                            everyone=action == "callall")
     if n == -1:

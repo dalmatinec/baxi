@@ -292,7 +292,9 @@ async def section(target, chat_id: int, sec: str) -> None:
         _, title, fields = FX_GROUPS[FX_GROUP_KEYS.index(key)]
         fields = [f for f in fields if f in CLIENT_TOGGLES]
         lines = [f"{'✅' if c[f] else '❌'} <b>{FX_SHORT.get(f, CLIENT_TOGGLES[f])}</b>: {_fx_info(f, c)}" for f in fields]
-        rows = [[(f"{'✅' if c[f] else '❌'} {FX_SHORT.get(f, CLIENT_TOGGLES[f])}", f"mc:t:{cid}:{f}")
+        from bot.services import plans
+        rows = [[(f"{'🔒' if plans.locked(c, f) and not c[f] else '✅' if c[f] else '❌'} "
+                  f"{FX_SHORT.get(f, CLIENT_TOGGLES[f])}", f"mc:t:{cid}:{f}")
                  for f in fields[i:i + 2]] for i in range(0, len(fields), 2)]
         extra = []   # настройки раздела: нажатием по кругу, по две в ряд
         if key == "events" and not config.LITE:
@@ -416,7 +418,7 @@ async def section(target, chat_id: int, sec: str) -> None:
                 ([("🎮 Игры с записью", f"mm:g:{cid}")] if _guard_on() else []) + [("📊 Статистика", f"mc:s:{cid}:stats")],
                 back]
     elif sec == "hello":
-        from bot.services import sponsors
+        from bot.services import plans, sponsors
         rules_set = bool((c["rules_text"] or "").strip())
         own = (c["greet_text"] or "").strip()
         spons = await sponsors.listing(cid)
@@ -434,11 +436,15 @@ async def section(target, chat_id: int, sec: str) -> None:
                  ("✏️ Свой текст", f"mc:e:{cid}:greet_text")],
                 [("📜 Правила чата", f"mc:e:{cid}:rules_text"),
                  (f"{'✅' if c['greet_rules_btn'] else '❌'} Кнопка правил", f"mc:t:{cid}:greet_rules_btn")],
-                [(f"🤝 Спонсоры ({len(spons)})", f"mc:s:{cid}:spons"),
+                [("🔒 Спонсоры", f"mc:pw:{cid}:sponsors:hello") if plans.is_free(c) else
+                 (f"🤝 Спонсоры ({len(spons)})", f"mc:s:{cid}:spons"),
+                 ("🔒 Кнопки", f"mc:pw:{cid}:buttons:hello") if plans.is_free(c) else
                  (f"🔘 Кнопки ({own_btns})", f"mc:e:{cid}:greet_buttons")],
                 [("⬅️ Управление", f"mc:s:{cid}:kit")]]
     elif sec == "spons":
-        from bot.services import sponsors
+        from bot.services import plans, sponsors
+        if plans.is_free(c):
+            return await _paywall(target, cid, "sponsors", "hello")
         spons = await sponsors.listing(cid)
         day = sponsors._today()
         listing = "\n".join(
@@ -578,6 +584,9 @@ async def cb_change(cb: CallbackQuery, bot: Bot) -> None:
             steps = [v for v in steps if v <= plans.ai_share_cap() + 1e-9]
         await db.update_chat(cid, **{field: presets.next_value(steps, chat[field])})
         return await section(cb, cid, "act")
+    from bot.services import plans
+    if op == "t" and field in TOGGLE_FIELDS and not chat[field] and plans.locked(chat, field):
+        return await _paywall(cb, cid, field, f"fx_{FX_OF.get(field, 'talk')}")
     if op == "t" and field in TOGGLE_FIELDS:
         await db.update_chat(cid, **{field: 0 if chat[field] else 1})
     back_to = {"protect_admins": "rules", "greet_rules_btn": "hello"}.get(field)
@@ -703,6 +712,9 @@ async def cb_edit(cb: CallbackQuery, bot: Bot, state: FSMContext) -> None:
     if field not in FIELDS or not await _guard(cb, bot, int(cid)):
         return
     chat = await db.get_chat(int(cid))
+    from bot.services import plans
+    if field == "greet_buttons" and plans.is_free(chat):
+        return await _paywall(cb, int(cid), "buttons", "hello")
     title, limit, hint = FIELDS[field]
     await state.set_state(McEdit.value)
     await state.update_data(chat_id=int(cid), field=field)
@@ -810,6 +822,23 @@ async def on_try(message: Message, bot: Bot, state: FSMContext) -> None:
 
 
 # ---------- триггеры ----------
+
+async def _paywall(target, cid: int, feature: str, back: str) -> None:
+    """🔒 Функция по подписке: объяснение и кнопка оплаты тарифа."""
+    from bot.services import plans
+    if getattr(target, "data", None) is not None:   # нажали кнопку: убрать часики
+        await target.answer()
+    await _show(target, plans.paywall_text(feature),
+                _kb([[("💳 Оплатить тариф", f"rt:{cid}", "success"), ("⬅️ Назад", f"mc:s:{cid}:{back}")]]))
+
+
+@router.callback_query(F.data.startswith("mc:pw:"))
+async def cb_paywall(cb: CallbackQuery, bot: Bot) -> None:
+    _, _, cid, feature, back = cb.data.split(":")
+    if not await _guard(cb, bot, int(cid)):
+        return
+    await _paywall(cb, int(cid), feature, back)
+
 
 @router.callback_query(F.data.startswith("mc:sa:"))
 async def cb_sponsor_add(cb: CallbackQuery, bot: Bot, state: FSMContext) -> None:
