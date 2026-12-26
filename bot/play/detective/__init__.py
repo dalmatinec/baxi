@@ -304,9 +304,10 @@ def _menu_text(g: Game, u: int) -> str:
 
 def _menu_kb(g: Game, u: int):
     c = g.lob.chat_id
-    spots = [(f"🔎 {s[:18]}", f"dt:l:{c}:{k}") for k, s in enumerate(g.case["spots"])]
+    spots = [(f"🔎 {s}", f"dt:l:{c}:{k}") for k, s in enumerate(g.case["spots"])]
+    per = 2 if all(len(s) <= 12 for s in g.case["spots"]) else 1   # длинные места по одному в ряд, чтобы не обрезались
     sus = [(f"❓ {s['name']}", f"dt:q:{c}:{k}") for k, s in enumerate(g.case["cast"])]
-    rows = [spots[i:i + 2] for i in range(0, 4, 2)] + [sus[i:i + 2] for i in range(0, 4, 2)]
+    rows = [spots[i:i + per] for i in range(0, 4, per)] + [sus[i:i + 2] for i in range(0, 4, 2)]
     share = [i for i in g.found.get(u, []) if i not in g.shared]
     if share:
         rows.append([("📢 Показать улику чату", f"dt:sm:{c}")])
@@ -499,9 +500,11 @@ async def cb_accuse(cb: CallbackQuery) -> None:
     g.accuse[u] = {"who": k, "at": time.time()}
     await cb.answer()
     c = g.lob.chat_id
-    opts = [(f"{n + 1}. {g.case['suspects'][m]['motive'][:40]}", f"dt:m:{c}:{m}") for n, m in enumerate(g.motive_order)]
-    await cb.message.edit_text(f"🔪 Ты обвиняешь: <b>{esc(g.case['cast'][k]['name'])}</b>\n\n<b>Зачем он это "
-                               "сделал?</b> Выбери мотив:", parse_mode="HTML", reply_markup=lb.kb([[o] for o in opts]))
+    listing = "\n".join(f"{n + 1}. {esc(g.case['suspects'][m]['motive'])}" for n, m in enumerate(g.motive_order))
+    opts = [(f"{n + 1}", f"dt:m:{c}:{m}") for n, m in enumerate(g.motive_order)]
+    await cb.message.edit_text(f"🔪 Обвинение: <b>{esc(g.case['cast'][k]['name'])}</b>\n\n<b>Какой был мотив?</b>\n"
+                               f"{listing}\n\nНажми номер:", parse_mode="HTML",
+                               reply_markup=lb.kb([opts[:2], opts[2:]]))
 
 
 @router.callback_query(F.data.startswith("dt:m:"))

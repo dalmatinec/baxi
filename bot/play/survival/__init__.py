@@ -27,7 +27,7 @@ router = Router(name="play_survival")
 ROUTERS = [router]
 
 INFO = {
-    "key": "survival", "emoji": "☢️", "title": "Последний день", "button": "Последний день",
+    "key": "survival", "emoji": "☢️", "title": "Последний день", "button": "Выживание",
     "words": {"последний день", "выживание", "/survival"}, "min": 4, "max": 10, "time": "40-60 минут",
     "wait": 120, "needs_dm": True,
     "short": "Мир рухнул. Ходим в вылазки, строим убежище и пытаемся прожить 7 дней.",
@@ -41,7 +41,7 @@ INFO = {
               "🌅 Утром событие: метель, мародёры, болезнь, торговец или находка.",
               "📜 У каждого тайное задание за очки.",
               "🏆 Выжила половина: общая победа. Плюс личный зачёт по очкам, призёры получают монеты Бакси."],
-    "images": [("places", "🧭 Места вылазок", "title"), ("shelter", "🏚 Убежище", "stage"),
+    "images": [("places", "🧭 Места", "title"), ("shelter", "🏚 Убежище", "stage"),
                ("events", "⚡ События", "title")],
 }
 DEFAULTS = {"on": 1, "days": 7, "minutes": 8, "prize": [1000, 500, 250], "team": 300}
@@ -54,8 +54,8 @@ ITEMS = {
     "water": ("Вода", "💧", 30, {"water": 40}), "can": ("Консервы", "🥫", 35, {"food": 40}),
     "soup": ("Похлёбка", "🍲", 0, {"food": 60, "water": 20}), "bandage": ("Бинт", "🩹", 25, {"hp": 15}),
     "medkit": ("Аптечка", "💊", 0, {"hp": 40, "cure": 1}), "alcohol": ("Спирт", "🧴", 20, {}),
-    "flashlight": ("Фонарь", "🔦", 60, {}), "axe": ("Топор", "🪓", 70, {}), "coat": ("Тёплая куртка", "🧥", 60, {}),
-    "fuel": ("Бензин", "⛽", 0, {}), "scrap": ("Металлолом", "🔩", 25, {}), "wood": ("Доски", "🪵", 25, {}),
+    "flashlight": ("Фонарь", "🔦", 60, {}), "axe": ("Топор", "🪓", 70, {}), "coat": ("Куртка", "🧥", 60, {}),
+    "fuel": ("Бензин", "⛽", 0, {}), "scrap": ("Металл", "🔩", 25, {}), "wood": ("Доски", "🪵", 25, {}),
     "seeds": ("Семена", "🌱", 20, {}), "radio": ("Рация", "📻", 0, {}), "battery": ("Батарейки", "🔋", 0, {}),
 }
 SHOP = ["water", "can", "bandage", "alcohol", "seeds", "wood", "scrap", "flashlight", "coat", "axe"]
@@ -420,12 +420,13 @@ async def cb_go(cb: CallbackQuery, bot: Bot) -> None:
         return
     await cb.answer()
     c = g.lob.chat_id
-    btns = [(f"{v[1]} {v[0]} · риск {_risk(g, p, k)}%", f"sv:ex:{c}:{k}") for k, v in PLACES.items()]
+    btns = [(f"{v[1]} {v[0]} · {_risk(g, p, k)}%", f"sv:ex:{c}:{k}") for k, v in PLACES.items()]
     lines = [f"🧭 <b>Куда идём?</b> Действий: {p.actions}\n"]
     for v in PLACES.values():
         loot = ", ".join(ITEMS[i][1] for i, _ in v[3])
         lines.append(f"{v[1]} <b>{v[0]}</b>: {loot}")
-    lines.append("\n<i>🔦 Фонарь и 🪓 топор снижают риск. В метель спасает 🧥 куртка.</i>")
+    lines.append("\n<i>Процент на кнопке: риск пострадать. 🔦 Фонарь и 🪓 топор снижают риск, в метель спасает "
+                 "🧥 куртка.</i>")
     await _show(bot, g, p, "\n".join(lines), lb.kb([[b] for b in btns] + [[_back(g)]]))
 
 

@@ -239,8 +239,9 @@ def _open_text(g: Game, lot: dict, tail: str = "") -> str:
 
 def _open_kb(g: Game):
     c = g.lob.chat_id
-    return lb.kb([[("+100", f"au:b:{c}:100"), ("+500", f"au:b:{c}:500"), ("+1000", f"au:b:{c}:1000")],
-                  [(f"🔍 Оценщик {APPRAISE}", f"au:a:{c}"), ("💰 Мои фишки", f"au:m:{c}")]])
+    return lb.kb([[("+100", f"au:b:{c}:100"), ("+500", f"au:b:{c}:500")],
+                  [("+1000", f"au:b:{c}:1000"), ("💰 Мои фишки", f"au:m:{c}")],
+                  [(f"🔍 Оценщик {APPRAISE}", f"au:a:{c}")]])
 
 
 async def _post(bot: Bot, g: Game, lot: dict, text: str, markup) -> None:
@@ -307,9 +308,10 @@ def _sealed_text(g: Game, lot: dict, tail: str = "") -> str:
 
 def _sealed_kb(g: Game):
     c = g.lob.chat_id
-    return lb.kb([[("1 000", f"au:s:{c}:1000"), ("2 000", f"au:s:{c}:2000"), ("3 000", f"au:s:{c}:3000")],
-                  [("5 000", f"au:s:{c}:5000"), ("8 000", f"au:s:{c}:8000"), ("Всё", f"au:s:{c}:all")],
-                  [(f"🔍 Оценщик {APPRAISE}", f"au:a:{c}"), ("💰 Мои фишки", f"au:m:{c}")]])
+    return lb.kb([[("1 000", f"au:s:{c}:1000"), ("2 000", f"au:s:{c}:2000")],
+                  [("3 000", f"au:s:{c}:3000"), ("5 000", f"au:s:{c}:5000")],
+                  [("8 000", f"au:s:{c}:8000"), ("Всё", f"au:s:{c}:all")],
+                  [(f"🔍 Оценщик {APPRAISE}", f"au:a:{c}"), ("💰 Фишки", f"au:m:{c}")]])
 
 
 async def _sealed(bot: Bot, g: Game, lot: dict) -> None:
