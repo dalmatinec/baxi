@@ -1,13 +1,12 @@
 """Админка игр (/admin → 🎮 Игры): настройки каждой игры и библиотека картинок.
 
 Картинки: игра → раздел → листаешь ◀️ ▶️, ✏️ меняешь описание, 🗑 удаляешь, ➕ добавляешь сколько угодно.
-Добавление: шлёшь фото (можно альбомом), бот по очереди спрашивает описание кнопками и текстом:
-портреты: возраст кнопкой, род деятельности, особые приметы; места и предметы: название; лоты: название и серия."""
+Добавление: шлёшь фото сразу с подписью снизу (по одному или альбомом, у каждого фото своя подпись):
+портреты: 28 лет, повар, усы; места и предметы: название; лоты: название, серия; убежище: 1, 2 или 3."""
 
-import asyncio
 import logging
 
-from aiogram import Bot, F, Router
+from aiogram import F, Router
 from aiogram.types import CallbackQuery, InputMediaPhoto, Message
 
 from bot import play
@@ -18,7 +17,6 @@ from bot.textutil import esc
 log = logging.getLogger(__name__)
 router = Router(name="play_admin")
 _w: dict[int, dict] = {}            # мастер добавления: владелец → состояние
-_locks: dict[int, asyncio.Lock] = {}
 KIND_HINT = {"person": "возраст, род деятельности, особые приметы", "title": "название",
              "lot": "название и серия", "stage": "стадия 1, 2 или 3"}
 
@@ -186,8 +184,7 @@ async def _view(cb: CallbackQuery, key: str, cat: str, idx: int) -> None:
 
 def _card(row, kind: str, female: bool = False) -> str:
     if kind == "person":
-        ages = store.AGES_F if female else store.AGES
-        return (f"🎂 Возраст: <b>{ages.get(row['age'], 'не указан')}</b>\n💼 Род деятельности: "
+        return (f"🎂 Возраст: <b>{store.age_text(row['age'], female) or 'не указан'}</b>\n💼 Род деятельности: "
                 f"<b>{esc(row['job']) or 'не указан'}</b>\n🔎 Особые приметы: <b>{esc(row['marks']) or 'нет'}</b>")
     if kind == "lot":
         return f"🏷 Название: <b>{esc(row['title']) or 'нет'}</b>\n📚 Серия: <b>{esc(row['series']) or 'нет'}</b>"
@@ -223,88 +220,57 @@ async def cb_delete_yes(cb: CallbackQuery) -> None:
     await _view(cb, row["game"], row["cat"], 0)
 
 
-# ---------- мастер: добавить или изменить описание ----------
+# ---------- добавление: фото сразу с подписью ----------
+
+EXAMPLE = {"person": "28 лет, повар, усы и шрам на щеке", "title": "заброшенная больница",
+           "lot": "карманные часы 1890 года, старина", "stage": "2"}
+HELP = {"person": "Подпись: возраст, род деятельности, особые приметы через запятую.",
+        "title": "Подпись: название.", "lot": "Подпись: название и серия через запятую.",
+        "stage": "Подпись: стадия 1, 2 или 3 (1 разруха, 2 середина, 3 отстроено)."}
+
 
 def _series(game) -> list[str]:
     return game.INFO.get("series", [])
 
 
-async def _ask(bot: Bot, user_id: int) -> None:
-    """Следующий вопрос мастера по текущей картинке."""
-    w = _w.get(user_id)
-    if not w:
-        return
-    cur = w.get("cur")
-    if cur is None:
-        if not w["queue"]:
-            w["await"] = "photo"
-            done = w.pop("saved", 0)
-            text = (f"✅ Сохранено картинок: <b>{done}</b>\n\n" if done else "") + \
-                   "Пришли ещё фото (можно альбомом) или нажми Готово."
-            await bot.send_message(user_id, text, parse_mode="HTML", reply_markup=kb([
-                [("✅ Готово", f"pi:v:{w['game']}:{w['cat']}:0")]]))
-            return
-        cur = w["cur"] = {"file_id": w["queue"].pop(0)}
-    kind, game = w["kind"], play.game(w["game"])
-    left = f" <i>(в очереди ещё {len(w['queue'])})</i>" if w["queue"] else ""
-    if kind == "person":
-        if "age" not in cur:
-            w["await"] = "btn"
-            female = w["cat"] == "women"
-            ages = store.AGES_F if female else store.AGES
-            await bot.send_photo(user_id, cur["file_id"], caption=f"🎂 Какой возраст?{left}", parse_mode="HTML",
-                                 reply_markup=kb([[(v.capitalize(), f"pi:age:{k}") for k, v in ages.items()]]))
-        elif "job" not in cur:
-            w["await"] = "job"
-            await bot.send_message(user_id, "💼 Род деятельности? Напиши одним-двумя словами: повар, бизнесмен, "
-                                            "официантка, охранник, студент.")
+def parse(kind: str, text: str, series: list[str] | None = None) -> tuple[dict | None, str]:
+    """Подпись → поля картинки. (None, почему) если не разобрал."""
+    import re
+    text = (text or "").strip()
+    if not text:
+        return None, "нет подписи"
+    if kind == "stage":
+        m = re.search(r"[123]", text)
+        return ({"stage": int(m.group(0))}, "") if m else (None, "нужна цифра 1, 2 или 3")
+    if kind == "title":
+        return {"title": text[:80]}, ""
+    parts = [p.strip() for p in re.split(r"[,;\n]", text) if p.strip()]
+    if kind == "lot":
+        fields = {"title": parts[0][:80], "series": ""}
+        for p in parts[1:]:
+            hit = next((s for s in series or [] if s.lower()[:5] in p.lower() or p.lower()[:5] in s.lower()), "")
+            if hit:
+                fields["series"] = hit
+            else:
+                fields["title"] = (fields["title"] + ", " + p)[:80]
+        return fields, "" if fields["series"] else "серию не узнал"
+    age, rest = "", []
+    for p in parts:
+        low = p.lower()
+        m = re.search(r"\d{1,3}", low)
+        if not age and m and 5 <= int(m.group(0)) <= 110:
+            age = m.group(0)
+        elif not age and low.startswith(("молод", "юн")):
+            age = "young"
+        elif not age and low.startswith(("средн", "взросл")):
+            age = "mid"
+        elif not age and low.startswith(("пожил", "стар")):
+            age = "old"
         else:
-            w["await"] = "marks"
-            await bot.send_message(user_id, "🔎 Особые приметы? Например: усы, шрам на щеке, очки, рыжие волосы.",
-                                   reply_markup=kb([[("Нет примет", "pi:nomarks")]]))
-    elif kind == "lot":
-        if "title" not in cur:
-            w["await"] = "title"
-            await bot.send_photo(user_id, cur["file_id"], caption=f"🏷 Как называется предмет? Например: "
-                                                                  f"карманные часы 1890 года{left}", parse_mode="HTML")
-        else:
-            w["await"] = "btn"
-            names = _series(game)
-            btns = [(s, f"pi:ser:{k}") for k, s in enumerate(names)]
-            await bot.send_message(user_id, "📚 Из какой серии? Три вещи одной серии дают бонус в игре.",
-                                   reply_markup=kb([btns[k:k + 2] for k in range(0, len(btns), 2)]))
-    elif kind == "stage":
-        w["await"] = "btn"
-        await bot.send_photo(user_id, cur["file_id"], caption=f"🏗 Какая это стадия?{left}", parse_mode="HTML",
-                             reply_markup=kb([[("1 разруха", "pi:st:1"), ("2 середина", "pi:st:2")],
-                                              [("3 отстроено", "pi:st:3")]]))
-    else:
-        w["await"] = "title"
-        await bot.send_photo(user_id, cur["file_id"], caption=f"🏷 Название? Например: заброшенная больница{left}",
-                             parse_mode="HTML")
-
-
-def _complete(kind: str, cur: dict) -> bool:
-    need = {"person": ("age", "job", "marks"), "lot": ("title", "series"), "stage": ("stage",)}.get(kind, ("title",))
-    return all(k in cur for k in need)
-
-
-async def _maybe_save(bot: Bot, user_id: int) -> None:
-    w = _w.get(user_id)
-    if not w or not w.get("cur") or not _complete(w["kind"], w["cur"]):
-        return await _ask(bot, user_id)
-    cur = w.pop("cur")
-    fields = {k: v for k, v in cur.items() if k != "file_id"}
-    if w.get("edit_id"):
-        await store.update_image(w["edit_id"], **fields)
-        game, cat = w["game"], w["cat"]
-        _w.pop(user_id, None)
-        await bot.send_message(user_id, "✅ Описание обновлено", reply_markup=kb([
-            [("🖼 К картинкам", f"pi:v:{game}:{cat}:0")]]))
-        return
-    await store.add_image(w["game"], w["cat"], cur["file_id"], **fields)
-    w["saved"] = w.get("saved", 0) + 1
-    await _ask(bot, user_id)
+            rest.append(p)
+    if not rest:
+        return None, "нет рода деятельности"
+    return {"age": age, "job": rest[0][:60], "marks": ", ".join(rest[1:])[:120]}, ""
 
 
 @router.callback_query(F.data.startswith("pi:a:"))
@@ -314,85 +280,65 @@ async def cb_add(cb: CallbackQuery) -> None:
     c = _cat(m, cat) if m else None
     if c is None:
         return await cb.answer()
-    _w[cb.from_user.id] = {"game": key, "cat": cat, "kind": c[2], "queue": [], "cur": None, "await": "photo"}
-    await _text(cb, f"➕ <b>{c[1]}</b>\n\nПришли фото, можно сразу альбомом до 10 штук. Потом по каждому спрошу: "
-                    f"{KIND_HINT[c[2]]}.", kb([[("Отмена", f"pi:v:{key}:{cat}:0")]]))
+    _w[cb.from_user.id] = {"game": key, "cat": cat, "kind": c[2], "saved": 0}
+    extra = (f"\nСерии: {', '.join(_series(m))}" if c[2] == "lot" else "")
+    await _text(cb, f"➕ <b>{c[1]}</b>\n\nПрисылай фото, каждое сразу с подписью снизу. Можно по одному или альбомом, "
+                    f"если у каждого фото своя подпись.\n\n{HELP[c[2]]}{extra}\nНапример: <code>{EXAMPLE[c[2]]}</code>",
+                kb([[("✅ Готово", f"pi:v:{key}:{cat}:0")]]))
 
 
 @router.callback_query(F.data.startswith("pi:e:"))
-async def cb_edit(cb: CallbackQuery, bot: Bot) -> None:
+async def cb_edit(cb: CallbackQuery) -> None:
     row = await store.get_image(int(cb.data.split(":")[2]))
     m = play.game(row["game"]) if row else None
     c = _cat(m, row["cat"]) if m else None
     if c is None:
         return await cb.answer()
     await cb.answer()
-    _w[cb.from_user.id] = {"game": row["game"], "cat": row["cat"], "kind": c[2], "queue": [],
-                           "cur": {"file_id": row["file_id"]}, "await": "", "edit_id": row["id"]}
-    await _ask(bot, cb.from_user.id)
+    _w[cb.from_user.id] = {"game": row["game"], "cat": row["cat"], "kind": c[2], "edit_id": row["id"]}
+    await cb.message.answer(f"✏️ Пришли новую подпись одним сообщением.\n{HELP[c[2]]}\nНапример: "
+                            f"<code>{EXAMPLE[c[2]]}</code>", parse_mode="HTML",
+                            reply_markup=kb([[("Отмена", f"pi:v:{row['game']}:{row['cat']}:0")]]))
 
 
-def _waiting(kind: str):
-    async def check(message: Message) -> bool:
-        w = _w.get(message.from_user.id) if message.from_user else None
-        return bool(w) and (w.get("await") == kind or (kind == "photo" and not w.get("edit_id")))
-    return check
+def _adding(message: Message) -> bool:
+    w = _w.get(message.from_user.id) if message.from_user else None
+    return bool(w) and not w.get("edit_id")
 
 
-@router.message(F.photo, _waiting("photo"))
-async def on_photo(message: Message, bot: Bot) -> None:
-    uid = message.from_user.id
-    lock = _locks.setdefault(uid, asyncio.Lock())
-    async with lock:
-        w = _w.get(uid)
-        if not w:
-            return
-        w["queue"].append(message.photo[-1].file_id)
-        if w.get("cur") is None and w.get("await") == "photo":
-            await asyncio.sleep(0.8)   # альбом приходит пачкой: даём долететь остальным фото
-            await _ask(bot, uid)
+def _editing(message: Message) -> bool:
+    w = _w.get(message.from_user.id) if message.from_user else None
+    return bool(w) and bool(w.get("edit_id"))
 
 
-@router.message(F.text, _waiting("job"))
-async def on_job(message: Message, bot: Bot) -> None:
+@router.message(F.photo, _adding)
+async def on_photo(message: Message) -> None:
     w = _w[message.from_user.id]
-    w["cur"]["job"] = message.text.strip()[:60]
-    await _maybe_save(bot, message.from_user.id)
+    m = play.game(w["game"])
+    fields, why = parse(w["kind"], message.caption or "", _series(m))
+    if fields is None:
+        return await message.reply(f"Не сохранил: {why}. {HELP[w['kind']]}\nНапример: <code>{EXAMPLE[w['kind']]}</code>",
+                                   parse_mode="HTML")
+    await store.add_image(w["game"], w["cat"], message.photo[-1].file_id, **fields)
+    w["saved"] = w.get("saved", 0) + 1
+    c = _cat(m, w["cat"])
+    female = w["cat"] == "women"
+    note = f"\n⚠️ {why.capitalize()}, без серии бонуса за набор не будет." if why else ""
+    await message.reply(f"✅ Сохранено ({w['saved']}).\n{_card(_row(fields), c[2], female)}{note}", parse_mode="HTML",
+                        reply_markup=kb([[("✅ Готово", f"pi:v:{w['game']}:{w['cat']}:0")]]))
 
 
-@router.message(F.text, _waiting("marks"))
-async def on_marks(message: Message, bot: Bot) -> None:
+def _row(fields: dict) -> dict:
+    return {"age": "", "job": "", "marks": "", "title": "", "series": "", "stage": 0, **fields}
+
+
+@router.message(F.text, _editing)
+async def on_edit_text(message: Message) -> None:
     w = _w[message.from_user.id]
-    t = message.text.strip()
-    w["cur"]["marks"] = "" if t.lower() in ("нет", "-", "нет примет") else t[:120]
-    await _maybe_save(bot, message.from_user.id)
-
-
-@router.message(F.text, _waiting("title"))
-async def on_title(message: Message, bot: Bot) -> None:
-    w = _w[message.from_user.id]
-    w["cur"]["title"] = message.text.strip()[:80]
-    await _maybe_save(bot, message.from_user.id)
-
-
-@router.callback_query(F.data.startswith(("pi:age:", "pi:ser:", "pi:st:", "pi:nomarks")))
-async def cb_wizard_btn(cb: CallbackQuery, bot: Bot) -> None:
-    w = _w.get(cb.from_user.id)
-    if not w or not w.get("cur"):
-        return await cb.answer("Начни заново: ➕ Добавить картинки")
-    parts = cb.data.split(":")
-    if parts[1] == "age":
-        w["cur"]["age"] = parts[2]
-    elif parts[1] == "ser":
-        names = _series(play.game(w["game"]))
-        w["cur"]["series"] = names[int(parts[2])] if int(parts[2]) < len(names) else ""
-    elif parts[1] == "st":
-        w["cur"]["stage"] = int(parts[2])
-    else:
-        w["cur"]["marks"] = ""
-    await cb.answer("✓")
-    try:
-        await cb.message.edit_reply_markup(reply_markup=None)
-    except Exception:
-        pass
-    await _maybe_save(bot, cb.from_user.id)
+    m = play.game(w["game"])
+    fields, why = parse(w["kind"], message.text, _series(m))
+    if fields is None:
+        return await message.answer(f"Не понял: {why}. {HELP[w['kind']]}")
+    await store.update_image(w["edit_id"], **fields)
+    _w.pop(message.from_user.id, None)
+    await message.answer("✅ Описание обновлено", reply_markup=kb([[("🖼 К картинкам", f"pi:v:{w['game']}:{w['cat']}:0")]]))

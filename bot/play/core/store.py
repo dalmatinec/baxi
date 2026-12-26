@@ -92,12 +92,23 @@ async def pick(game: str, cat: str, n: int, rnd: random.Random | None = None) ->
     return items[:n]
 
 
+def age_text(age: str, female: bool = False) -> str:
+    """«28» → «28 лет», young → молодой. Пусто, если не указан."""
+    age = str(age or "")
+    if age.isdigit():
+        n = int(age)
+        word = "год" if n % 10 == 1 and n % 100 != 11 else "года" if n % 10 in (2, 3, 4) and n % 100 not in (12, 13, 14) \
+            else "лет"
+        return f"{n} {word}"
+    return (AGES_F if female else AGES).get(age, "")
+
+
 def describe(row, female: bool = False) -> str:
     """Подпись картинки словами: для нейросети и для админки."""
     if row is None:
         return ""
     if row["age"] or row["job"] or row["marks"]:
-        age = (AGES_F if female else AGES).get(row["age"], "")
+        age = age_text(row["age"], female)
         parts = [x for x in (age, row["job"]) if x]
         text = ", ".join(parts)
         if row["marks"]:

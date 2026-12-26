@@ -45,6 +45,9 @@ async def cmd_start(message: Message, bot: Bot, state: FSMContext, command: Comm
     if args == "nick":  # купил ник в чате: сразу экран настройки
         from bot.handlers.stars import look_screen
         return await look_screen(message, message.from_user)
+    if args == "val":   # 💌 кнопка из подсказки: сразу валентинка
+        from bot.handlers.extras import start_valentine
+        return await start_valentine(message, message.from_user)
     if args.startswith("pj"):   # 🎮 кнопка ✋ Играю открыла личку: сразу в игру
         try:
             from bot.play.core.handlers import join_from_dm

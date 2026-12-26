@@ -126,8 +126,9 @@ async def _cast(rnd: random.Random, avoid: set[str] | None = None) -> list[dict]
 
 
 def _who(s: dict) -> str:
-    ages = (store.AGES_F if s["gender"] == "w" else store.AGES)
-    text = f"{s['name']}, {ages.get(s['age'], '')} {s['job']}".replace("  ", " ")
+    age = store.age_text(s["age"], s["gender"] == "w")
+    sep = ", " if str(s["age"]).isdigit() else " "
+    text = f"{s['name']}, {age}{sep if age else ''}{s['job']}"
     return text + (f", приметы: {s['marks']}" if s["marks"] else "")
 
 

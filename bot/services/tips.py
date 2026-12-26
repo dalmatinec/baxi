@@ -4,7 +4,8 @@
 Хранятся в kv «tips» списком {"html", "buttons"}: кнопки в формате рекламы, в ссылке можно писать {bot},
 бот подставит свой юзернейм (https://t.me/{bot}?start=look откроет оформление профиля).
 Когда: раз в N часов (по умолчанию 2, меняется в админке) с 12 до 22, только если в чате писали последние полчаса,
-не в тихие часы и не во время «помолчи», только где включены деньги и Жизнь. По кругу, без повторов подряд."""
+но не в разгар разговора (последняя реплика минимум 3 минуты назад), не в тихие часы и не во время «помолчи».
+Подсказки про игры только где включены игры. По кругу, без повторов подряд."""
 
 import json
 import logging
@@ -17,61 +18,42 @@ from bot import config, db, presets
 
 log = logging.getLogger(__name__)
 
+# 2026-12: старые подсказки убраны, теперь про игры и новые фишки (см. load: один раз заменяет список)
 DEFAULT = [
-    {"html": "🤔 А ты знал, что в профиль можно поставить свой стикер? Его увидят все, когда напишешь /me",
-     "buttons": [[["🖼 Поставить стикер", "https://t.me/{bot}?start=look", "success"]]]},
-    {"html": "😎 Хочешь ник с премиум-эмодзи, как у королей чата? Делается за минуту",
-     "buttons": [[["✨ Свой ник", "https://t.me/{bot}?start=look"]]]},
-    {"html": "💍 Скучно одному? Ответь на сообщение командой /marry, и устроим свадьбу на весь чат", "buttons": []},
-    {"html": "🏠 Без дома ни детей, ни кота. Дома и животные в магазине",
-     "buttons": [[["🛒 Магазин", "https://t.me/{bot}?start=shop"]]]},
-    {"html": "🎁 Бонус дня сам себя не заберёт. Пиши /bonus, каждый день подряд он больше", "buttons": []},
-    {"html": "🎙 Лень печатать? Кидай голосовое, я пойму. А ответишь на голосовое словом текст, расшифрую",
-     "buttons": [], "voice": True},
-] + [dict(t) for t in []]
-# новые фишки: добавляются и тем, кто уже менял подсказки в админке (один раз, см. load)
-NEW_V2 = [
-    {"html": "📰 Что в мире творится? Напиши новости, расскажу 5 главных: Казахстан, политика, мир, спорт и ещё "
-             "кое-что. Утром и вечером свежие", "buttons": [], "news": True},
-    {"html": "🌐 Я в курсе, что происходит. Спроси меня: Бакси, кто выиграет ЛЧ? или Бакси, что там с курсом тенге?",
-     "buttons": [], "search": True},
-    {"html": "🔎 Нужно что-то найти? Пиши: Бакси, загугли рецепт плова. Или /search и вопрос", "buttons": [],
-     "search": True},
-    {"html": "💱 Курс тенге, доллара, рубля и крипты: просто напиши курс", "buttons": []},
-    {"html": "👑 Кто сегодня красавчик чата? Пиши /who красавчик, а /couple покажет пару дня", "buttons": []},
+    {"html": "🔨 Устроим аукцион? Подделки, проклятые вещи и редкие сокровища, а в конце я вскрываю настоящие цены. "
+             "Напиши <b>аукцион</b> или /auction", "buttons": [], "games": True},
+    {"html": "🔍 Любите детективы? Я загадаю убийство, вы ищете улики и допрашиваете подозреваемых, а потом тайно "
+             "называете убийцу. Напиши <b>детектив</b> или /detective", "buttons": [], "games": True},
+    {"html": "☢️ Сможете прожить 7 дней после катастрофы? Вылазки, общее убежище, болезни и мародёры. "
+             "Напиши <b>последний день</b> или /survival", "buttons": [], "games": True},
+    {"html": "🎮 Все большие игры чата в одном месте: напиши <b>игры</b> или /games", "buttons": [], "games": True},
+    {"html": "⚔️ Хотите поспорить? Напиши <b>спор дня</b>, и я устрою голосование. Через час объявлю, кто победил",
+     "buttons": [], "spor": True},
+    {"html": "💌 Хочешь анонимно признаться кому-то из чата? Напиши мне в личку слово <b>валентинка</b>. "
+             "Кто отправил, не узнает никто",
+     "buttons": [[["💌 Валентинка", "https://t.me/{bot}?start=val", "success"]]]},
+    {"html": "🔮 Гороскоп на сегодня: общее, любовь, деньги и работа. Просто напиши <b>гороскоп</b>", "buttons": []},
 ]
-NEW_V3 = [
-    {"html": "🎨 Хочешь картинку? Напиши: Бакси, нарисуй кота в костюме на яхте. Нарисую что угодно, кроме 18+",
-     "buttons": [], "draw": True},
-    {"html": "👁 Я вижу фото и мемы. Кинь картинку или скрин и спроси: Бакси, что тут?", "buttons": [],
-     "vision": True},
-]
-DEFAULT += NEW_V2 + NEW_V3
+TIPS_VERSION = "v4"
+QUIET_GAP = 3 * 60       # не влезаем посреди разговора: последняя реплика человека была минимум 3 минуты назад
 FROM_HOUR, TO_HOUR = 12, 22
 ACTIVE = 30 * 60         # «живой» чат: писали за последние полчаса
 
 
 async def load() -> list[dict]:
+    if await db.kv_get("tips_version") != TIPS_VERSION:   # новый набор подсказок: старые убираем один раз
+        await db.kv_set("tips", json.dumps(DEFAULT, ensure_ascii=False))
+        await db.kv_set("tips_version", TIPS_VERSION)
     raw = await db.kv_get("tips")
-    if not raw:
-        return [dict(t) for t in DEFAULT]
     try:
-        items = json.loads(raw)
+        return json.loads(raw) if raw else [dict(t) for t in DEFAULT]
     except ValueError:
         return [dict(t) for t in DEFAULT]
-    for flag, new in (("tips_v2_added", NEW_V2), ("tips_v3_added", NEW_V3)):
-        if not await db.kv_get(flag):   # подсказки уже меняли: новые фишки дописываем в конец один раз
-            have = {t.get("html") for t in items}
-            items += [dict(t) for t in new if t["html"] not in have]
-            await db.kv_set("tips", json.dumps(items, ensure_ascii=False))
-            await db.kv_set(flag, "1")
-    return items
 
 
 async def save(items: list[dict]) -> None:
     await db.kv_set("tips", json.dumps(items, ensure_ascii=False))
-    for flag in ("tips_v2_added", "tips_v3_added"):   # список уже правили руками: удалённые не возвращать
-        await db.kv_set(flag, "1")
+    await db.kv_set("tips_version", TIPS_VERSION)
 
 
 async def chosen_chats() -> set[int]:
@@ -127,16 +109,18 @@ async def tick(bot: Bot) -> None:
         return
     only = await chosen_chats()
     for chat in await db.list_chats():
-        if not chat["approved"] or not chat["shop"] or (only and chat["chat_id"] not in only):
+        if not chat["approved"] or (only and chat["chat_id"] not in only):
             continue
-        if now - talk.LAST_HUMAN.get(chat["chat_id"], 0) > ACTIVE:
-            continue
+        quiet_for = now - talk.LAST_HUMAN.get(chat["chat_id"], 0)
+        if quiet_for > ACTIVE or quiet_for < QUIET_GAP:
+            continue   # чат уснул или прямо сейчас идёт разговор: не мешаем
         if presets.in_quiet(hour, chat["quiet_from"], chat["quiet_to"]) or chat["quiet_until"] > now:
             continue
         key = f"tips_last_{chat['chat_id']}"
         if now - float(await db.kv_get(key, "0") or 0) < hours * 3600:
             continue
         pool = [t for t in items if (not t.get("voice") or voice.enabled(chat))
+                and (not t.get("games") or chat["games"]) and (not t.get("spor") or chat["spor"])
                 and (not t.get("news") or chat["news"]) and (not t.get("search") or search_on)
                 and (not (t.get("draw") or t.get("vision")) or ai.gate is None or ai.gate(chat))
                 and (not t.get("draw") or (draw_on and chat["draw"])) and (not t.get("vision") or vision_on)]
