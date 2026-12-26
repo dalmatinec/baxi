@@ -2,6 +2,7 @@
 копия кладётся в служебный канал STORAGE_CHAT_ID, если он задан, чтобы триггер жил, даже если пост в чате
 удалят. Обычное сообщение сохраняется копией."""
 
+import asyncio
 import logging
 
 from aiogram import Bot
@@ -19,8 +20,21 @@ log = logging.getLogger(__name__)
 MAX_TRIGGERS = 30
 
 
+GAP = 0.3   # пачка пересланных команд (15 штук разом): ответы по очереди, чтобы не словить антифлуд Telegram
+_locks: dict[int, asyncio.Lock] = {}
+
+
+async def _say(bot: Bot, message: Message, html: str):
+    """Ответ в чат по очереди с паузой: пачка «-т слово» пересылкой удаляется вся, на каждое свой ответ."""
+    lock = _locks.setdefault(message.chat.id, asyncio.Lock())
+    async with lock:
+        sent = await say(bot, message.chat.id, html, reply_to=message)
+        await asyncio.sleep(GAP)
+        return sent
+
+
 async def _error(bot: Bot, message: Message, key: str, **values) -> None:
-    sent = await say(bot, message.chat.id, await render(key, **values), reply_to=message)
+    sent = await _say(bot, message, await render(key, **values))
     actions.delete_later(bot, sent, 10)
 
 
@@ -51,8 +65,7 @@ async def save(message: Message, bot: Bot, word_text: str) -> None:
         await triggers.drop_source(bot, old)   # замена: старую копию из канала убираем
     await db.add_trigger(chat_id, word, kind, file_id, (html or "")[:3500])
     triggers.forget(chat_id)
-    await say(bot, chat_id, await render("trig_saved", слово=esc(word), вид=KINDS.get(kind, "текст")),
-              reply_to=message)
+    await _say(bot, message, await render("trig_saved", слово=esc(word), вид=KINDS.get(kind, "текст")))
 
 
 async def delete(message: Message, bot: Bot, word_text: str) -> None:
@@ -64,7 +77,7 @@ async def delete(message: Message, bot: Bot, word_text: str) -> None:
             await triggers.drop_source(bot, t)
             await db.delete_trigger(t["id"])
             triggers.forget(message.chat.id)
-            return await say(bot, message.chat.id, await render("trig_deleted", слово=esc(word)), reply_to=message)
+            return await _say(bot, message, await render("trig_deleted", слово=esc(word)))
     await _error(bot, message, "trig_missing", слово=esc(word))
 
 
