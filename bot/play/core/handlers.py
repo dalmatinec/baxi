@@ -187,7 +187,7 @@ async def cb_control(cb: CallbackQuery, bot: Bot) -> None:
         return await lb.cancel(bot, lob, "Организатор отменил игру.")
     need = 1 if cb.from_user.id in config.OWNER_IDS else lob.info["min"]   # владелец может проверить игру один
     if len(lob.players) < need:
-        return await cb.answer(f"Нужно минимум {lob.info['min']} игроков, сейчас {len(lob.players)}",
+        return await cb.answer(f"Игроков нужно минимум: {lob.info['min']}, сейчас {len(lob.players)}",
                                show_alert=True)
     await cb.answer("Поехали!")
     await lb.start(bot, lob)

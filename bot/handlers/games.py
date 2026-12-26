@@ -16,6 +16,7 @@ from bot.textutil import full_name, human_date, humanize, mention
 router = Router(name="games")
 
 HELP_KB = InlineKeyboardMarkup(inline_keyboard=[
+    [InlineKeyboardButton(text="🏆 Большие игры", callback_data="pl:menu", style="primary")],
     [InlineKeyboardButton(text="🎯 Викторина", callback_data="gm:quiz"),
      InlineKeyboardButton(text="💘 Пара дня", callback_data="gm:couple")],
     [InlineKeyboardButton(text="🏆 Топы", callback_data="gm:tops"),
@@ -158,7 +159,7 @@ def menu_kb() -> InlineKeyboardMarkup:
 
 
 SECTION_BUTTONS = {
-    "games": [("🎯 Викторина", "gm:quiz"), ("💘 Пара дня", "gm:couple")],
+    "games": [("🏆 Большие игры", "pl:menu"), ("🎯 Викторина", "gm:quiz"), ("💘 Пара дня", "gm:couple")],
     "life": [("👨‍👩‍👧 Моя семья", "eco:fam"), ("🛒 Магазин", "eco:shop")],
     "money": [("👤 Кошелёк", "eco:w"), ("🎁 Бонус", "eco:b")],
     "tops": [("🏆 Топы", "gm:tops")],
@@ -176,7 +177,8 @@ async def on_menu_button(cb: CallbackQuery) -> None:
         text, markup = games.MENU, menu_kb()
     else:
         extra = SECTION_BUTTONS.get(key, [])
-        rows = [[InlineKeyboardButton(text=t, callback_data=d) for t, d in extra]] if extra else []
+        rows = [[InlineKeyboardButton(text=t, callback_data=d) for t, d in extra[i:i + 2]]
+                for i in range(0, len(extra), 2)]
         rows.append([InlineKeyboardButton(text="⬅️ Разделы", callback_data="bx:home")])
         text, markup = games.SECTIONS[key][1], InlineKeyboardMarkup(inline_keyboard=rows)
     try:

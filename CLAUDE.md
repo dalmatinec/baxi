@@ -89,6 +89,11 @@ Telegram-бот **Бакси** (@baksi_robot) для групповых чато
   цифры отдаёт `bot/services/itogi_web.py` на 127.0.0.1:8095 (Caddy `/api/*`), подсчёт и портрет `bot/services/itogi.py`,
   картинка чата и рассылка 31.12 в 20:00 `bot/services/itogi_card.py`, команды `bot/handlers/itogi.py`.
 
+- 🏆 Большие игры: папка `bot/play` (core: лобби, картинки, админка; auction, detective, survival). Подключены через
+  try в `handlers/__init__.py`, `handlers/admin/__init__.py`, `handlers/private.py` (/start pj). Откат: ветка before-games.
+- Админка: 7 разделов (`handlers/admin/common.py` menu_kb, SECTIONS people/ai/money/ads/look, cfg:menu это Система).
+- Личка: главное меню `bot/screens.py` (Мой профиль pf:home, Игры pl:dm), START_LAYOUT в `services/menu.py`.
+
 ## Внешние сервисы (что проверено)
 - DeepSeek: основная нейросеть.
 - Yandex Cloud (облако **Казахстан**, kz.console.yandex.cloud): работает только SpeechKit (голос и распознавание).
