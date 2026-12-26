@@ -125,7 +125,7 @@ async def open_lobby(bot: Bot, chat_id: int, title: str, game, user_id: int, nam
     lob = Lobby(chat_id, title, game, user_id, name, thread)
     ACTIVE[chat_id] = lob
     if user_id not in players_in_games() and (not lob.info.get("needs_dm") or await lob.dm(
-            bot, user_id, f"✅ Ты открыл игру {lob.info['emoji']} <b>{esc(lob.info['title'])}</b> в чате "
+            bot, user_id, f"✅ Игра {lob.info['emoji']} <b>{esc(lob.info['title'])}</b> открыта в чате "
                           f"{esc(title)}.\nСюда буду присылать то, что видишь только ты.")):
         lob.players[user_id] = name   # кто открыл игру, сразу в ней
     text, markup = lob.card()
@@ -154,7 +154,7 @@ async def join(bot: Bot, lob: Lobby, user_id: int, name: str) -> str:
     if user_id in lob.players:
         lob.players.pop(user_id)
         await refresh(bot, lob)
-        return "Ты вышел из игры"
+        return "Ты больше не в игре"
     if len(lob.players) >= lob.info["max"]:
         return "Мест больше нет"
     busy = players_in_games()

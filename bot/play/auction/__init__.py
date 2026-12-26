@@ -371,8 +371,8 @@ async def _final(bot: Bot, g: Game) -> None:
         for x in things:
             name, icon = RARITY[x["rarity"]]
             prop = " ✨ двойная цена!" if x["prop"] == "double" else " 💀 проклятие!" if x["prop"] == "curse" else ""
-            lines.append(f"{icon} {esc(x['title'][:1].upper() + x['title'][1:])}: {g.lob.tag(u)} купил за "
-                         f"{money(x['paid'])} → <b>{name}, {money(_worth(x))}</b>{prop}")
+            lines.append(f"{icon} {esc(x['title'][:1].upper() + x['title'][1:])} ({g.lob.tag(u)}, цена покупки "
+                         f"{money(x['paid'])}) → <b>{name}, {money(_worth(x))}</b>{prop}")
             await asyncio.sleep(1.6)
             try:
                 await bot.edit_message_text("\n".join(lines), chat_id=g.lob.chat_id, message_id=msg.message_id,

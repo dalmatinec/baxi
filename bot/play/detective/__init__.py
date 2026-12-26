@@ -361,7 +361,7 @@ async def cb_look(cb: CallbackQuery, bot: Bot) -> None:
     async with g.lock:
         here = [i for i, c in enumerate(g.case["clues"]) if c["spot"] == spot and i not in g.found[u]]
         if not here:
-            return await cb.answer("Здесь ты уже всё осмотрел. Попробуй другое место", show_alert=True)
+            return await cb.answer("Здесь больше ничего нет. Попробуй другое место", show_alert=True)
         i = here[0]
         g.found[u].append(i)
         g.actions[u] -= 1
@@ -398,7 +398,7 @@ async def cb_share(cb: CallbackQuery, bot: Bot) -> None:
     g.shared[i] = u
     await cb.answer("📢 Показал чату, +5 очков")
     clue = g.case["clues"][i]
-    await g.lob.send(bot, f"📢 {g.lob.tag(u)} нашёл улику ({esc(g.case['spots'][clue['spot']])}):\n\n"
+    await g.lob.send(bot, f"📢 Улика от {g.lob.tag(u)} ({esc(g.case['spots'][clue['spot']])}):\n\n"
                           f"🧩 {esc(clue['text'])}")
     try:
         await cb.message.edit_reply_markup(reply_markup=None)
@@ -553,7 +553,7 @@ async def _reveal(bot: Bot, g: Game) -> None:
     for n, u in enumerate(ranking):
         pts, why = sc[u]
         a = g.accuse.get(u)
-        guess = f"назвал {esc(g.case['cast'][a['who']]['name'])}" if a else "не успел обвинить"
+        guess = f"версия: {esc(g.case['cast'][a['who']]['name'])}" if a else "без обвинения"
         prize = ""
         if n < min(3, len(prizes)) and pts > 0 and len(ranking) >= 2:
             await eco.add_coins(u, prizes[n], g.lob.name(u))
