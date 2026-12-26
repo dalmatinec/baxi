@@ -46,7 +46,7 @@ def showcase() -> tuple[str, object]:
     for m in play.games():
         i = m.INFO
         lines.append(f"{i['emoji']} <b>{esc(i['title'])}</b>: {i['min']}-{i['max']} чел., {i['time']}")
-        line.append((f"{i['emoji']} {i['button']}", f"pl:i:{i['key']}"))
+        line.append((f"{i['emoji']} {i['button']}", f"pl:i:{i['key']}", "primary"))
         if len(line) == 2:
             rows.append(line)
             line = []
@@ -60,7 +60,7 @@ def info_card(m) -> tuple[str, object]:
     i = m.INFO
     text = (f"{i['emoji']} <b>{esc(i['title'])}</b>\n\n{i['about']}\n\n"
             f"👥 {i['min']}-{i['max']} игроков · ⏱ {i['time']}\n<i>Начать может любой участник.</i>")
-    return text, lb.kb([[("▶️ Начать", f"pl:o:{i['key']}", "success"), ("📖 Правила", f"pl:rr:{i['key']}")],
+    return text, lb.kb([[("▶️ Играть", f"pl:o:{i['key']}", "success"), ("📖 Правила", f"pl:rr:{i['key']}", "primary")],
                         [("⬅️ Все игры", "pl:menu")]])
 
 
@@ -218,7 +218,7 @@ async def cb_dm_games(cb: CallbackQuery) -> None:
     text, _ = showcase()
     rows, line = [], []
     for m in play.games():
-        line.append((f"{m.INFO['emoji']} {m.INFO['button']}", f"pl:dmi:{m.INFO['key']}"))
+        line.append((f"{m.INFO['emoji']} {m.INFO['button']}", f"pl:dmi:{m.INFO['key']}", "primary"))
         if len(line) == 2:
             rows.append(line)
             line = []

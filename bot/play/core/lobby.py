@@ -68,10 +68,10 @@ class Lobby:
         text = (f"{i['emoji']} <b>{esc(i['title'])}! Набираю игроков</b>\n\n{i['short']}\n\n"
                 f"👥 Игроки {len(self.players)} из {i['max']}: {names}\n"
                 f"⏳ Старт примерно через {left} сек, нужно минимум {i['min']}.\n"
-                f"<i>Организатор может начать раньше.</i>")
+                f"<i>Организатор может нажать ▶️ Старт раньше.</i>")
         c = self.chat_id
-        rows = [[("✋ Играю", f"pl:j:{c}", "success"), ("❓ Как играть", f"pl:r:{c}")],
-                [("▶️ Начать", f"pl:go:{c}"), ("✖️ Отменить", f"pl:x:{c}")]]
+        rows = [[("✋ Играю", f"pl:j:{c}", "success"), ("📖 Правила", f"pl:r:{c}", "primary")],
+                [("▶️ Старт", f"pl:go:{c}", "primary"), ("✖️ Отмена", f"pl:x:{c}", "danger")]]
         return text, kb(rows)
 
     async def send(self, bot: Bot, html: str, markup=None, reply_to: int | None = None):
