@@ -130,23 +130,53 @@ async def menu_text() -> str:
     return "\n".join(lines)
 
 
+def _games_on() -> bool:
+    if config.LITE:
+        return False
+    try:
+        import bot.play  # noqa: F401
+        return True
+    except ImportError:
+        return False
+
+
 async def menu_kb() -> InlineKeyboardMarkup:
+    """Главная админки: 7 разделов. «🔔 Ждут тебя» видно, только когда что-то ждёт."""
     w = await waiting()
+    total = w["apps"] + w["support"] + w["orders"]
     return kb([
-        [(f"🔔 Заявки · {w['apps']}" if w["apps"] else "🔔 Заявки", "ap:list", "success" if w["apps"] else None),
-         (f"🆘 Поддержка · {w['support']}" if w["support"] else "🆘 Поддержка", "su:list",
-          "primary" if w["support"] else None)],
-        [("💬 Чаты", "ch:list"), ("👥 Люди", "ppl:menu")],
-        [("💰 Деньги", "sec:money"),
-         (f"📣 Реклама · {w['orders']}" if w["orders"] else "📣 Реклама", "sec:ads", "danger" if w["orders"] else None)],
-        [("🧠 ИИ и голос", "aiv:menu"), ("🗂 Фразы, стикеры", "ph:menu")],
-        [("🤖 ИИ и расход", "spend"), ("⚙️ Настройки", "cfg:menu")],
-        ([("💼 Клиенты", "cl:list", "success")] if config.IS_MAIN and not config.LITE else [])
-        + ([("🛡 Моя защита", "cg:menu")] if config.CREATOR_IDS else []),
+        [(f"🔔 Ждут тебя: {total}", "wt:menu", "success")] if total else [],
+        [("💬 Чаты и люди", "sec:people"), ("💰 Деньги", "sec:money")],
+        [("📣 Реклама", "sec:ads"), ("🤖 ИИ", "sec:ai")],
+        [("🎮 Игры", "pg:menu"), ("🎨 Оформление", "sec:look")] if _games_on() else [("🎨 Оформление", "sec:look")],
+        [("⚙️ Система", "cfg:menu")],
     ])
 
 
+async def waiting_screen() -> tuple[str, list]:
+    w = await waiting()
+    lines = ["🔔 <b>Ждут тебя</b>\n"]
+    lines.append(f"🔔 Заявки чатов: <b>{w['apps']}</b>")
+    lines.append(f"🆘 Обращения в поддержку: <b>{w['support']}</b>")
+    lines.append(f"🧾 Реклама на проверке: <b>{w['orders']}</b>")
+    rows = [[(f"🔔 Заявки · {w['apps']}", "ap:list", "success" if w["apps"] else None),
+             (f"🆘 Поддержка · {w['support']}", "su:list", "primary" if w["support"] else None)],
+            [(f"🧾 Реклама · {w['orders']}", "or:list", "danger" if w["orders"] else None)]]
+    return "\n".join(lines), rows
+
+
 SECTIONS = {
+    "people": ("💬 <b>Чаты и люди</b>\n\nЧаты с ботом, люди, заявки и обращения" +
+               (", клиенты со своим ботом" if config.IS_MAIN and not config.LITE else "") +
+               (", твоя защита" if config.CREATOR_IDS else "") + ".", [
+        [("💬 Чаты", "ch:list", "primary"), ("👥 Люди", "ppl:menu")],
+        [("🔔 Заявки", "ap:list"), ("🆘 Поддержка", "su:list")],
+        ([("💼 Клиенты", "cl:list")] if config.IS_MAIN and not config.LITE else [])
+        + ([("🛡 Моя защита", "cg:menu")] if config.CREATOR_IDS else []),
+    ]),
+    "ai": ("🤖 <b>ИИ</b>\n\nНейросеть, голос, поиск, зрение и рисование, расход по дням и на что ушли деньги.", [
+        [("🧠 ИИ и голос", "aiv:menu", "primary"), ("💸 Расход", "spend")],
+    ]),
     "ads": ("📣 <b>Реклама</b>\n\n🧾 Заказы рекламы от людей · 🛍 форматы и цены\n📢 Рассылка по чатам или в личку · "
             "🗓 свои автопосты по расписанию\n💡 Подсказки Бакси в чатах · 💳 приём оплаты USDT", [
         [("🧾 Заказы", "or:list", "primary"), ("🛍 Цены", "pr:list")],
@@ -163,7 +193,6 @@ SECTIONS = {
     "look": ("🎨 <b>Оформление</b>\n\nТо, что люди видят в личке, тексты бота в чатах, премиум-эмодзи и фразы.", [
         [("📄 Меню и экраны лички", "se:list", "primary"), ("✏️ Тексты бота в чатах", "cfg:tx")],
         [("😎 Премиум-эмодзи", "cfg:emoji"), ("🗯 Фразы и стикеры", "ph:menu")],
-        [("⬅️ Настройки", "cfg:menu")],
     ]),
 }
 
@@ -213,6 +242,15 @@ async def cb_section(cb: CallbackQuery, state: FSMContext) -> None:
         came_from(cb.from_user.id, ("⬅️ Деньги", "sec:money"), "eca")
     if key == "money":
         text = await money_text()
+    if key == "ai":
+        came_from(cb.from_user.id, ("⬅️ ИИ", "sec:ai"), "spend")
+    await show(cb, text, kb(rows + [[BACK_MENU]]))
+
+
+@router.callback_query(lambda c: c.data == "wt:menu")
+async def cb_waiting(cb: CallbackQuery, state: FSMContext) -> None:
+    await state.clear()
+    text, rows = await waiting_screen()
     await show(cb, text, kb(rows + [[BACK_MENU]]))
 
 

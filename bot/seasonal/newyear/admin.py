@@ -67,7 +67,7 @@ async def _menu(target) -> None:
         [("🤝 Спонсоры", "ny:sp"), ("👁 Предпросмотр", "ny:view")],
         [("🎁 Мешки", "ny:bag"), ("🎟 Промокоды", "ny:pr")],
         [("⛄ Снеговик", "ny:sn")],
-        [("⬅️ Настройки", "cfg:menu"), BACK_MENU],
+        [("⬅️ Игры", "pg:menu"), BACK_MENU],
     ]))
 
 

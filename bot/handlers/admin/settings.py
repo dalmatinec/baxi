@@ -12,7 +12,6 @@ from bot.handlers.admin.common import BACK_MENU, back_for, came_from, kb, show
 from bot.services import emoji
 from bot.textutil import esc
 
-from bot import seasonal  # noqa: E402
 
 router = Router(name="admin-settings")
 
@@ -47,11 +46,12 @@ async def cb_menu(cb: CallbackQuery, state: FSMContext) -> None:
             f"📊 Итоги дня в чатах: <b>{'выключены везде' if await db.kv_get('results_off') == '1' else 'как в настройках чата'}</b>\n\n"
             "<i>Строки в .env меняются на сервере: nano /opt/linkhub/.env, потом systemctl restart linkhub</i>")
     res_off = await db.kv_get("results_off") == "1"
-    came_from(cb.from_user.id, ("⬅️ Настройки", "cfg:menu"), "cap")
-    await show(cb, text, kb([[("💾 Бэкап", "cfg:bk", "primary"), ("🎨 Оформление", "sec:look")],
-                             [("🎁 Пробный", "cfg:pl"), ("🎚 Активность", "cfg:cap")],
-                             [("📊 Итоги: " + ("выкл" if res_off else "вкл"), "cfg:res"), ("🩺 Сервер", "cfg:hl")],
-                             [("🔄 Меню команд", "cfg:cmds"), *seasonal.settings_buttons()[:1]], [BACK_MENU]]))
+    came_from(cb.from_user.id, ("⬅️ Система", "cfg:menu"), "cap")
+    await show(cb, text.replace("⚙️ <b>Настройки</b>", "⚙️ <b>Система</b>"),
+               kb([[("💾 Бэкап", "cfg:bk", "primary"), ("🩺 Сервер", "cfg:hl")],
+                   [("🎁 Пробный", "cfg:pl"), ("🎚 Активность", "cfg:cap")],
+                   [("📊 Итоги: " + ("выкл" if res_off else "вкл"), "cfg:res"), ("🔄 Меню команд", "cfg:cmds")],
+                   [BACK_MENU]]))
 
 
 @router.callback_query(F.data == "cfg:res")
@@ -97,7 +97,7 @@ def _rss() -> int:
 @router.callback_query(F.data == "cfg:hl")
 async def cb_health(cb: CallbackQuery) -> None:
     await cb.answer()
-    await show(cb, await health_text(), kb([[("🔄 Обновить", "cfg:hl")], [("⬅️ Настройки", "cfg:menu"), BACK_MENU]]))
+    await show(cb, await health_text(), kb([[("🔄 Обновить", "cfg:hl")], [("⬅️ Система", "cfg:menu"), BACK_MENU]]))
 
 
 async def health_text() -> str:
@@ -207,7 +207,7 @@ async def _backup_screen(target) -> None:
             "с этой копией. Текущая база сохранится рядом.")
     await show(target, text, kb([[("💾 Сделать сейчас", "cfg:bk:now", "success")],
                                  [("📢 Указать канал", "cfg:bk:ch"), ("♻️ Восстановить", "cfg:bk:rs")],
-                                 [("⬅️ Настройки", "cfg:menu"), BACK_MENU]]))
+                                 [("⬅️ Система", "cfg:menu"), BACK_MENU]]))
 
 
 @router.callback_query(F.data == "cfg:bk")
@@ -442,7 +442,7 @@ async def _plans_screen(target) -> None:
                                  [(("✓ " if st["trial_cents"] == v else "") + (f"${v / 100:.2f}" if v else "без лимита"),
                                    f"cfg:pl:trial_cents:{v}") for v in PLAN_STEPS["trial_cents"]],
                                  [("🎭 Общий характер для бесплатных", "cfg:pl:persona")],
-                                 [("⬅️ Настройки", "cfg:menu"), BACK_MENU]]))
+                                 [("⬅️ Система", "cfg:menu"), BACK_MENU]]))
 
 
 # ---------- потолки активности для всех чатов ----------
@@ -469,7 +469,7 @@ async def _caps(cb: CallbackQuery) -> None:
                    [(("✓ " if st["max_chance"] == v else "") + f"{v}%", f"cfg:cap:max_chance:{v}") for v in CAP_CHANCE[4:]],
                    [("Потолок доли ИИ:", "noop")],
                    [(("✓ " if st["max_ai_share"] == v else "") + f"{v}%", f"cfg:cap:max_ai_share:{v}") for v in CAP_AI],
-                   [back_for(uid, "cap", ("⬅️ Настройки", "cfg:menu")), BACK_MENU]]))
+                   [back_for(uid, "cap", ("⬅️ Система", "cfg:menu")), BACK_MENU]]))
 
 
 @router.callback_query(F.data == "cfg:cap")
