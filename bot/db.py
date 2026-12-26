@@ -518,6 +518,11 @@ async def connect() -> None:
     _db.row_factory = aiosqlite.Row
     await _db.execute("PRAGMA journal_mode=WAL")
     await _db.execute("PRAGMA synchronous=NORMAL")
+    await _db.execute("PRAGMA busy_timeout=5000")        # база занята (бэкап): ждём до 5 сек, а не падаем
+    await _db.execute("PRAGMA temp_store=MEMORY")        # временные таблицы сортировок в памяти
+    await _db.execute("PRAGMA cache_size=-32000")        # 32 МБ кэша страниц: частые запросы без диска
+    await _db.execute("PRAGMA mmap_size=67108864")       # 64 МБ чтения через память (лимит сервиса 450 МБ)
+    await _db.execute("PRAGMA journal_size_limit=67108864")   # журнал WAL не растёт бесконечно
     await _db.executescript(SCHEMA)
     await _migrate()
     try:   # 🛡 bot/guard: модерация, должники, топы, игры с записью, ФК создают свои таблицы

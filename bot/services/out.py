@@ -15,6 +15,22 @@ AI_TEXT = contextvars.ContextVar("ai_text", default=False)
 _TEXT_FIELDS = ("text", "caption", "title", "description", "error_message")
 
 
+async def auto_retry(make_request, bot, method):
+    """Telegram ответил «слишком часто» (429): ждём сколько он сказал и пробуем снова, до 3 раз.
+    Так рекомендуют разработчики библиотек (auto-retry): не терять сообщения при лимитах. Ждать дольше 30 сек
+    не будем: такая ошибка уйдёт наверх, как раньше."""
+    import asyncio
+
+    from aiogram.exceptions import TelegramRetryAfter
+    for attempt in range(3):
+        try:
+            return await make_request(bot, method)
+        except TelegramRetryAfter as exc:
+            if exc.retry_after > 30 or attempt == 2:
+                raise
+            await asyncio.sleep(exc.retry_after + 0.5)
+
+
 async def sanitize_requests(make_request, bot, method):
     """Фильтр на ВСЕ запросы бота к Telegram: убирает длинные тире и кавычки-ёлочки
     из текстов, подписей, всплывашек, счетов и надписей на кнопках."""

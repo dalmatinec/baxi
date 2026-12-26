@@ -37,8 +37,10 @@ async def main() -> None:
     from bot.services import menu
     await menu.upgrade_start()  # новый порядок кнопок главного меню
     await stars.refresh_looks()
-    bot = Bot(config.BOT_TOKEN)
+    bot = Bot(config.BOT_TOKEN, session=_session())
     bot.session.middleware(sanitize_requests)  # никаких длинных тире и ёлочек ни в одном сообщении
+    from bot.services.out import auto_retry
+    bot.session.middleware(auto_retry)         # лимиты Telegram (429): подождать и отправить ещё раз
     dp = Dispatcher(storage=MemoryStorage())
     dp.message.outer_middleware(CommandResetsState())
     dp.message.outer_middleware(GroupTracker())
@@ -103,7 +105,28 @@ async def main() -> None:
         await bot.session.close()
 
 
+def _session():
+    """Сессия Telegram. Есть orjson: JSON в 3-5 раз быстрее. Нет: обычный json, всё работает как раньше."""
+    from aiogram.client.session.aiohttp import AiohttpSession
+    try:
+        import orjson
+        return AiohttpSession(json_loads=orjson.loads, json_dumps=lambda o: orjson.dumps(o).decode())
+    except ImportError:
+        return AiohttpSession()
+
+
+def _fast_loop() -> None:
+    """uvloop: цикл событий в 2-4 раза быстрее стандартного (так по умолчанию делают, например, Azure Functions).
+    Не установлен: работаем на обычном asyncio."""
+    try:
+        import uvloop
+        asyncio.set_event_loop_policy(uvloop.EventLoopPolicy())
+    except ImportError:
+        pass
+
+
 if __name__ == "__main__":
+    _fast_loop()
     try:
         asyncio.run(main())
     except (KeyboardInterrupt, SystemExit) as exc:

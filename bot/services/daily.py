@@ -354,6 +354,10 @@ async def tick(bot: Bot) -> None:
     day = db.today()
     if now.hour == 4 and now.minute == 30:
         await db.prune_ai_log()   # разбивку расхода держим 40 дней
+        try:   # SQLite советует раз в день: обновить статистику для быстрых запросов
+            await db.conn().execute("PRAGMA optimize")
+        except Exception:
+            pass
     if now.minute in (0, 30):
         trim_memory()
     results_off = await db.kv_get("results_off") == "1"   # владелец выключил итоги дня во всех чатах
