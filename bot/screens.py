@@ -53,7 +53,8 @@ def defaults() -> dict[str, dict]:
         data["start"]["buttons"] = [b for b in data["start"]["buttons"]
                                     if b.get("action") not in ("screen:wl", "pf:home", "pl:dm")]
         for b in data["start"]["buttons"]:   # компактно: Реклама и Что я умею в один ряд, Поддержка ниже
-            b["row"] = {"screen:add": 0, "screen:ads": 1, "screen:help": 1, "act:support": 2}.get(b["action"], b["row"])
+            b["row"] = {"screen:add": 0, "act:mychats": 0, "screen:ads": 1, "screen:help": 1,
+                        "act:support": 2}.get(b["action"], 2 if b["action"].startswith("url:") else b["row"])
         data["add"]["text"] = ("➕ <b>Бот в твой чат</b>\n\n"
                                "1️⃣ Нажми кнопку и выбери группу. Telegram сам предложит дать мне права.\n"
                                "2️⃣ Заявку проверят, обычно в течение часа.\n"
