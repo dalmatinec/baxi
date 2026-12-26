@@ -46,12 +46,29 @@ async def cb_menu(cb: CallbackQuery, state: FSMContext) -> None:
             f"📊 Итоги дня в чатах: <b>{'выключены везде' if await db.kv_get('results_off') == '1' else 'как в настройках чата'}</b>\n\n"
             "<i>Строки в .env меняются на сервере: nano /opt/linkhub/.env, потом systemctl restart linkhub</i>")
     res_off = await db.kv_get("results_off") == "1"
+    from bot.services import capacity
+    cap = await capacity.max_chats()
+    text += (f"\n\n📈 Чатов: <b>{await capacity.active_count()}</b> из {cap} · бот занимает "
+             f"<b>{capacity.rss_mb()} МБ</b> из {config.MEM_LIMIT_MB} МБ")
     came_from(cb.from_user.id, ("⬅️ Система", "cfg:menu"), "cap")
     await show(cb, text.replace("⚙️ <b>Настройки</b>", "⚙️ <b>Система</b>"),
                kb([[("💾 Бэкап", "cfg:bk", "primary"), ("🩺 Сервер", "cfg:hl")],
                    [("🎁 Пробный", "cfg:pl"), ("🎚 Активность", "cfg:cap")],
                    [("📊 Итоги: " + ("выкл" if res_off else "вкл"), "cfg:res"), ("🔄 Меню команд", "cfg:cmds")],
+                   [(f"📈 Лимит чатов: {cap}", "cfg:cap_chats")],
                    [BACK_MENU]]))
+
+
+@router.callback_query(F.data == "cfg:cap_chats")
+async def cb_cap_chats(cb: CallbackQuery, state: FSMContext) -> None:
+    """📈 Лимит чатов по кругу: на 100% новые чаты ждут одобрения, на 80% бот предупреждает."""
+    from bot.services import capacity
+    cur = await capacity.max_chats()
+    steps = list(capacity.STEPS)
+    nxt = steps[(steps.index(cur) + 1) % len(steps)] if cur in steps else steps[0]
+    await db.kv_set("max_chats", str(nxt))
+    await cb.answer(f"📈 Лимит чатов: {nxt}")
+    await cb_menu(cb, state)
 
 
 @router.callback_query(F.data == "cfg:res")

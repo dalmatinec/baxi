@@ -88,6 +88,13 @@ async def request(bot: Bot, chat_id: int, title: str, added_by: int = 0, added_n
     if chat["pending_since"]:
         return
     await db.update_chat(chat_id, added_by=added_by, added_name=added_name, added_username=added_username)
+    from bot.services import capacity
+    if await capacity.full():   # 📈 лимит чатов: новый чат ждёт владельца, сам не включается
+        await db.update_chat(chat_id, pending_since=__import__("time").time())
+        await notify.owners(bot, f"📈 <b>Лимит чатов достигнут</b> ({await capacity.max_chats()}). Новый чат "
+                                 f"<b>{esc(title)}</b> ждёт в 🔔 Заявки. Увеличь сервер и подними лимит в "
+                                 "/admin → ⚙️ Система, потом одобри заявку.")
+        return
     members = "?"
     try:
         members = str(await bot.get_chat_member_count(chat_id))

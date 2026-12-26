@@ -25,9 +25,10 @@ ProtectHome=true
 PrivateTmp=true
 # instances: сюда основной бот пишет сроки оплаты копий white label (папки может не быть)
 ReadWritePaths=/opt/linkhub/data -/opt/linkhub/instances
-# память: с 260 МБ systemd начинает поджимать, выше 300 МБ перезапускает (а не весь сервер встаёт)
-MemoryHigh=380M
-MemoryMax=450M
+# память: сервер 4 ГБ, боту можно до 1.5 ГБ. С 1.2 ГБ systemd начинает поджимать, выше 1.5 ГБ перезапускает
+# (а не весь сервер встаёт). Бот сам пишет владельцу, когда занимает больше 1 ГБ: пора увеличивать сервер
+MemoryHigh=1200M
+MemoryMax=1536M
 
 [Install]
 WantedBy=multi-user.target

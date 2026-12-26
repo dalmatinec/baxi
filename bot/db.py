@@ -434,19 +434,20 @@ NEW_COLUMNS = {
         "call_max": "INTEGER NOT NULL DEFAULT 50",
         "trial": "INTEGER NOT NULL DEFAULT 0",            # сейчас идёт пробный период
         "qday": "INTEGER NOT NULL DEFAULT 1",             # вопрос дня включён
-        "spor": "INTEGER NOT NULL DEFAULT 1",             # ⚔️ спор дня
+        "spor": "INTEGER NOT NULL DEFAULT 0",             # ⚔️ спор дня
         "spor_hour": "INTEGER NOT NULL DEFAULT 21",       # во сколько спор дня
         "spor_len": "INTEGER NOT NULL DEFAULT 60",        # через сколько минут итог спора
         "last_spor": "TEXT NOT NULL DEFAULT ''",
-        "hero": "INTEGER NOT NULL DEFAULT 1",             # 🏆 человек недели (воскресенье 20:00)
+        "hero": "INTEGER NOT NULL DEFAULT 0",             # 🏆 человек недели (воскресенье 20:00)
         "last_hero": "TEXT NOT NULL DEFAULT ''",
-        "comeback": "INTEGER NOT NULL DEFAULT 1",         # 👋 встреча вернувшихся
+        "comeback": "INTEGER NOT NULL DEFAULT 0",         # 👋 встреча вернувшихся
         "comeback_days": "INTEGER NOT NULL DEFAULT 7",    # сколько дней молчал, чтобы считаться вернувшимся
         "moved_to": "INTEGER NOT NULL DEFAULT 0",         # чат перенесли сюда: в списках старого больше нет
         "call_by": "TEXT NOT NULL DEFAULT 'admins'",      # кто может звать зазывалой: admins | all
         "greet_text": "TEXT NOT NULL DEFAULT ''",         # свой текст приветствия (HTML), пусто: бот придумывает
         "rules_text": "TEXT NOT NULL DEFAULT ''",         # правила чата (HTML): /rules, кнопка под приветствием
         "greet_rules_btn": "INTEGER NOT NULL DEFAULT 1",  # кнопка 📜 Правила под приветствием
+        "biggames": "INTEGER NOT NULL DEFAULT 0",         # 🏆 большие игры (аукцион, детектив, последний день)
         "last_qday": "TEXT NOT NULL DEFAULT ''",          # когда последний раз задавали
         "qday_queue": "TEXT NOT NULL DEFAULT ''",         # свои вопросы дня от админа, по строке
         "revive": "INTEGER NOT NULL DEFAULT 0",           # через сколько минут тишины оживлять чат (0 выкл)
@@ -484,7 +485,7 @@ CHAT_FIELDS = {"bot_name", "aliases", "persona", "topic", "chance", "ai_share",
                "quiet_until", "humor", "mat", "banned", "protect_admins", "call_text", "call_who", "call_style",
                "call_max", "trial", "rand", "news", "words", "vision_chance", "draw", "qday", "last_qday", "qday_queue", "revive", "revive_mode", "b2b_jump", "last_revive", "free", "trial_used", "last_nudge",
                "spor", "spor_hour", "spor_len", "last_spor", "hero", "last_hero", "comeback", "comeback_days", "moved_to", "call_by",
-               "greet_text", "rules_text", "greet_rules_btn"}
+               "greet_text", "rules_text", "greet_rules_btn", "biggames"}
 AD_FIELDS = {"title", "media_kind", "file_id", "text_html", "buttons", "interval",
              "enabled", "delete_prev"}
 
@@ -520,11 +521,14 @@ async def connect() -> None:
     await _db.execute("PRAGMA synchronous=NORMAL")
     await _db.execute("PRAGMA busy_timeout=5000")        # база занята (бэкап): ждём до 5 сек, а не падаем
     await _db.execute("PRAGMA temp_store=MEMORY")        # временные таблицы сортировок в памяти
-    await _db.execute("PRAGMA cache_size=-32000")        # 32 МБ кэша страниц: частые запросы без диска
-    await _db.execute("PRAGMA mmap_size=67108864")       # 64 МБ чтения через память (лимит сервиса 450 МБ)
+    await _db.execute("PRAGMA cache_size=-64000")        # 64 МБ кэша страниц: частые запросы без диска
+    await _db.execute("PRAGMA mmap_size=268435456")      # 256 МБ чтения через память (лимит сервиса 1.5 ГБ)
     await _db.execute("PRAGMA journal_size_limit=67108864")   # журнал WAL не растёт бесконечно
     await _db.executescript(SCHEMA)
     await _migrate()
+    if await kv_get("defaults_off_2712") != "1":   # новое по умолчанию выключено: спор дня, человек недели, вернувшиеся
+        await _db.execute("UPDATE chats SET spor = 0, hero = 0, comeback = 0")
+        await kv_set("defaults_off_2712", "1")
     try:   # 🛡 bot/guard: модерация, должники, топы, игры с записью, ФК создают свои таблицы
         from bot.guard.debts import store as debts_store
         from bot.guard.fc import store as fc_store
@@ -2000,7 +2004,7 @@ SETTING_FIELDS = ["bot_name", "aliases", "persona", "topic", "chance", "ai_share
                   "pairpoll", "results", "results_hour", "rep", "bday", "shop", "quiz", "quiz_count", "quiet_from",
                   "quiet_to", "humor", "mat", "banned", "protect_admins", "call_text", "call_who", "call_style",
                   "call_max", "spor", "spor_hour", "spor_len", "hero", "comeback", "comeback_days", "call_by",
-                  "greet_text", "rules_text", "greet_rules_btn"]
+                  "greet_text", "rules_text", "greet_rules_btn", "biggames"]
 MOVE_TABLES = ["rep_points", "quiz_scores", "call_list"]   # переносятся целиком, с заменой chat_id
 
 

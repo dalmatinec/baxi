@@ -55,6 +55,20 @@ class CommandResetsState(BaseMiddleware):
         return await handler(event, data)
 
 
+STALE_SECONDS = 30
+
+
+class SkipStale(BaseMiddleware):
+    """После перезапуска бот получает сообщения, пришедшие, пока он лежал. Отвечаем только на свежие (до 30 сек),
+    чтобы не было десятков ответов подряд. В историю чата старые всё равно попадают (GroupTracker стоит раньше)."""
+    async def __call__(self, handler, event: Message, data: dict):
+        import time as _t
+        date = getattr(event, "date", None)
+        if date is not None and _t.time() - date.timestamp() > STALE_SECONDS:
+            return None
+        return await handler(event, data)
+
+
 class GroupTracker(BaseMiddleware):
     async def __call__(self, handler, event: Message, data: dict):
         if event.chat.type == "private" and event.from_user and not event.from_user.is_bot:

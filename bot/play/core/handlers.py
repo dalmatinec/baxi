@@ -34,7 +34,7 @@ def _which(text: str) -> str | None:
 
 
 async def play_filter(message: Message, chat_row=None) -> dict | bool:
-    if chat_row is None or not chat_row["games"] or config.LITE:
+    if chat_row is None or not chat_row["games"] or not chat_row["biggames"] or config.LITE:
         return False
     key = _which(message.text or "")
     return {"what": key} if key else False
@@ -135,8 +135,9 @@ async def cb_open(cb: CallbackQuery, bot: Bot) -> None:
     if m is None or cb.message is None or cb.message.chat.type not in GROUPS:
         return await cb.answer("Игры запускаются в чате", show_alert=True)
     chat = await db.get_chat(cb.message.chat.id)
-    if chat is None or not chat["games"]:
-        return await cb.answer("Игры в этом чате выключены", show_alert=True)
+    if chat is None or not chat["games"] or not chat["biggames"]:
+        return await cb.answer("Большие игры в этом чате выключены. Включает админ: /settings → Фишки → Игры",
+                               show_alert=True)
     thread = cb.message.message_thread_id if cb.message.is_topic_message else None
     err = await _open(bot, cb.message.chat.id, cb.message.chat.title or "", m, cb.from_user, thread)
     await cb.answer(err or "Лобби открыто 👇", show_alert=bool(err))

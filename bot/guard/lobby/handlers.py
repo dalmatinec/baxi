@@ -303,9 +303,12 @@ async def menu(message: Message, bot: Bot) -> None:
                  b(text=BTN_SHOOT, callback_data="lg:shoot", style="primary")],
                 [b(text=BTN_BINGO, callback_data="lg:bingo", style="primary"),
                  b(text=BTN_SPORT, callback_data="lg:sport", style="primary")]]
-        try:   # 🏆 большие игры (bot/play), если есть
+        try:   # 🏆 большие игры (bot/play), если есть и включены в чате
             import bot.play  # noqa: F401
-            rows.append([b(text=BTN_BIG, callback_data="pl:menu", style="success")])
+            from bot import db
+            chat = await db.get_chat(chat_id)
+            if chat is not None and chat["biggames"]:
+                rows.append([b(text=BTN_BIG, callback_data="pl:menu", style="success")])
         except ImportError:
             pass
         return await say(bot, chat_id, await render("lb_menu"), reply_to=message,

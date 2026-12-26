@@ -384,6 +384,11 @@ async def tick(bot: Bot) -> None:
     except Exception:
         log.exception("Бэкап: ошибка в расписании")
     try:
+        from bot.services import capacity
+        await capacity.tick(bot)   # 📈 запас сервера: чаты и память
+    except Exception:
+        log.exception("Запас сервера: проверка не прошла")
+    try:
         from bot.services import hero, spor
         await spor.tick(bot)   # ⚔️ спор дня: запуск и итоги
         await hero.tick(bot)   # 🏆 человек недели по воскресеньям

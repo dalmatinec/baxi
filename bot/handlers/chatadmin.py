@@ -495,12 +495,12 @@ async def cb_lock(cb: CallbackQuery) -> None:
     await cb.answer("🔒 Закреплено: админы чата не поменяют" if not chat["act_locked"] else "🔓 Админы снова могут менять")
     await section(cb, cid, "act")
 # короткие подписи на кнопках фишек, чтобы влезали по две в ряд
-FX_SHORT = {"spor": "Спор дня", "hero": "Герой недели", "comeback": "Вернувшиеся", "draw": "Рисование", "greet": "Приветы", "pairpoll": "Как пара", "bday": "ДР", "shop": "Деньги", "share_notes": "Память",
+FX_SHORT = {"biggames": "Большие", "spor": "Спор дня", "hero": "Герой недели", "comeback": "Вернувшиеся", "draw": "Рисование", "greet": "Приветы", "pairpoll": "Как пара", "bday": "ДР", "shop": "Деньги", "share_notes": "Память",
             "results": "Итоги", "quiz": "Викторины", "qday": "Вопрос дня"}
 TOGGLE_FIELDS = set(CLIENT_TOGGLES) | {"protect_admins", "voice_hint", "voice_auto", "manner", "greet_rules_btn"}
 # 🎲 Фишки по разделам: (ключ, заголовок, переключатели); у Нелли пустые разделы прячутся
 FX_GROUPS = [("talk", "💬 Общение", ["greet", "comeback", "reactions", "share_notes", "draw", "qday"]),
-             ("games", "🎮 Игры", ["games", "quiz", "bets", "rand"]),
+             ("games", "🎮 Игры", ["games", "biggames", "quiz", "bets", "rand"]),
              ("events", "📅 События", ["results", "spor", "hero", "bday", "pairpoll", "news"]),
              ("money", "💰 Деньги", ["shop", "rep"]),
              ("voice", "🎙 Голос", [])]
@@ -514,7 +514,8 @@ FX_INFO = {"greet": "встречаю новичков в чате", "reactions"
            "bday": "поздравляю именинников всем чатом", "pairpoll": "опрос: как вам эта пара",
            "news": "5 главных новостей по слову новости", "shop": "монеты, работа, дома, семьи и животные",
            "rep": "плюс или спасибо ответом: +1 к репутации",
-           "hero": "в воскресенье в 20:00 выбираю героя недели по переписке"}
+           "hero": "в воскресенье в 20:00 выбираю героя недели по переписке",
+           "biggames": "аукцион, детектив и последний день: слово игры или /games"}
 
 
 def _fx_info(field: str, c) -> str:

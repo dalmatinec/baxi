@@ -7,7 +7,7 @@ from aiogram import Bot, Dispatcher
 from aiogram.fsm.storage.memory import MemoryStorage
 
 from bot import ai, config, db, handlers
-from bot.middlewares import CommandResetsState, GroupTracker
+from bot.middlewares import CommandResetsState, GroupTracker, SkipStale
 from bot.services.out import sanitize_requests
 from bot.services import adorders, ads, daily, emoji, stars
 from bot.services.commands_menu import set_commands
@@ -44,6 +44,7 @@ async def main() -> None:
     dp = Dispatcher(storage=MemoryStorage())
     dp.message.outer_middleware(CommandResetsState())
     dp.message.outer_middleware(GroupTracker())
+    dp.message.outer_middleware(SkipStale())   # после перезапуска отвечаем только на сообщения не старше 30 сек
     dp.include_router(handlers.setup())
 
     me = None
@@ -88,7 +89,7 @@ async def main() -> None:
         pass
     season_tasks = seasonal.start_tasks(bot)   # 🎄 новый год: ёлки зажигаются сами в заданный час
     try:
-        await bot.delete_webhook(drop_pending_updates=True)
+        await bot.delete_webhook(drop_pending_updates=False)   # пришедшее за время перезапуска: свежее до 30 сек
         await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types())
     finally:
         scheduler.cancel()
