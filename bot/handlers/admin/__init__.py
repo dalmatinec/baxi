@@ -18,5 +18,11 @@ from bot import seasonal  # noqa: E402
 from bot.handlers.admin import thanks  # noqa: E402
 
 router.include_routers(thanks.router, *seasonal.admin_routers())
+try:   # 🎮 большие игры: настройки и картинки (bot/play)
+    from bot import play
+    if not config.LITE:
+        router.include_routers(*play.admin_routers())
+except ImportError:
+    pass
 if config.IS_MAIN:
     router.include_router(clients.router)

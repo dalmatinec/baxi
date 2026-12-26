@@ -7,6 +7,15 @@ from bot.handlers import (adshop, admin, chatadmin, chatwizard, commands, econom
 from bot import seasonal  # noqa: E402  🎄 сезонные фишки (новый год): удалить папку, и их нет
 
 
+def _play_routers() -> list:
+    """🎮 Большие игры (bot/play). Нет папки: игр нет, остальное работает."""
+    try:
+        from bot import play
+        return play.routers()
+    except ImportError:
+        return []
+
+
 def _from_human(message) -> bool:
     return not (message.from_user and message.from_user.is_bot)
 
@@ -30,7 +39,8 @@ def setup() -> Router:
     full = not config.LITE   # облегчённая версия «для актива»: без денег, игр и гороскопа
     routers = [admin.router, members.router, owner_chat.router, petition.router, voicetext.router,
                economy.router if full else None, weather.router if full else None, horo.router if full else None,
-               commands.router, itogi.router if full else None, *seasonal.routers(), rand.router if full else None,
+               commands.router, itogi.router if full else None, *(_play_routers() if full else []),
+               *seasonal.routers(), rand.router if full else None,
                fun.router, games.router if full else None, group.router, stars.router, adshop.router,
                chatadmin.router, chatwizard.router, private.router]
     for r in routers:
