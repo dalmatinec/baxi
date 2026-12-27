@@ -24,10 +24,9 @@ router = Router(name="economy_chat")
 
 _TAIL = r"(@\w+)?\s*[!?.]*\s*$"
 COMMANDS = [
-    ("wallet", re.compile(r"^\s*(профиль|мой профиль|кошел[её]к|баланс|ранг|мой ранг|мой уровень|/wallet|/me|/rank)"
+    ("wallet", re.compile(r"^\s*(профиль|мой профиль|кошел[её]к|баланс|ранг|мой ранг|мой уровень|/wallet|/me|/rank|/profile)"
                           + _TAIL, re.I)),
     ("tops", re.compile(r"^\s*(топы|/top)" + _TAIL, re.I)),
-    ("profile", re.compile(r"^\s*(/profile)" + _TAIL, re.I)),
     ("bonus", re.compile(r"^\s*(бонус|/bonus)" + _TAIL, re.I)),
     ("rich", re.compile(r"^\s*(богачи|топ богачей|топ монет|/rich)" + _TAIL, re.I)),
     ("ranks", re.compile(r"^\s*(топ рангов|топ уровней|ранги|/ranks|/levels)" + _TAIL, re.I)),
@@ -71,7 +70,7 @@ async def profile_kb(bot: Bot, text: str = "👤 Профиль и магази�
     return kb([[(text, await dm_link(bot), "success")]])
 
 
-SHOP_HINT = ("👤 Профиль у каждого свой, в личке бота: 💵, семья, дом, животные, ник и пополнение. "
+SHOP_HINT = ("👤 Профиль у каждого свой, в личке бота: 💵, браки, ник, стикер и пополнение. "
              "Всё общее во всех чатах.")
 
 
@@ -87,8 +86,6 @@ async def on_eco(message: Message, bot: Bot, eco: tuple[str, str], chat_row) -> 
             await say(bot, chat_id, await rank_card(chat_id, user), reply_to=message, markup=await profile_kb(bot))
         elif name == "tops":
             await say(bot, chat_id, "🏆 <b>Топы</b>: выбирай 👇", reply_to=message, markup=kb(TOPS_KB_ROWS))
-        elif name == "profile":
-            await say(bot, chat_id, SHOP_HINT, reply_to=message, markup=await profile_kb(bot, "🛒 Открыть в личке"))
         elif name == "bonus":
             await say(bot, chat_id, await bonus_text(user), reply_to=message)
         elif name in ("rich", "ranks", "global"):
