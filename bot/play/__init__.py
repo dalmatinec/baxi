@@ -10,7 +10,7 @@ import importlib
 import logging
 
 log = logging.getLogger(__name__)
-GAMES = ["detective", "survival"]   # 🔨 auction убран 28.12 (код в папке остался)
+GAMES = ["detective", "survival"]
 
 
 def _mods():

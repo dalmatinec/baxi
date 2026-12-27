@@ -4,7 +4,6 @@
 Описание картинки зависит от вида раздела:
   person: возраст (молодой, средний, пожилой), род деятельности, особые приметы
   title:  название (место, предмет, событие)
-  lot:    название и серия (для аукциона)
   stage:  стадия 1, 2 или 3 (убежище)"""
 
 import json
@@ -116,7 +115,7 @@ def describe(row, female: bool = False) -> str:
         return text
     if row["stage"]:
         return f"стадия {row['stage']}"
-    return row["title"] + (f" (серия: {row['series']})" if row["series"] else "")
+    return row["title"]
 
 
 # ---------- статистика ----------

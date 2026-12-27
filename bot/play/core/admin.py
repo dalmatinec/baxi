@@ -2,7 +2,7 @@
 
 Картинки: игра → раздел → листаешь ◀️ ▶️, ✏️ меняешь описание, 🗑 удаляешь, ➕ добавляешь сколько угодно.
 Добавление: шлёшь фото сразу с подписью снизу (по одному или альбомом, у каждого фото своя подпись):
-портреты: 28 лет, повар, усы; места и предметы: название; лоты: название, серия; убежище: 1, 2 или 3."""
+портреты: 28 лет, повар, усы; места и предметы: название; убежище: 1, 2 или 3."""
 
 import logging
 
@@ -18,7 +18,7 @@ log = logging.getLogger(__name__)
 router = Router(name="play_admin")
 _w: dict[int, dict] = {}            # мастер добавления: владелец → состояние
 KIND_HINT = {"person": "возраст, род деятельности, особые приметы", "title": "название",
-             "lot": "название и серия", "stage": "стадия 1, 2 или 3"}
+             "stage": "стадия 1, 2 или 3"}
 
 
 def _cats(game) -> list[tuple[str, str, str]]:
@@ -262,8 +262,6 @@ def _card(row, kind: str, female: bool = False) -> str:
     if kind == "person":
         return (f"🎂 Возраст: <b>{store.age_text(row['age'], female) or 'не указан'}</b>\n💼 Род деятельности: "
                 f"<b>{esc(row['job']) or 'не указан'}</b>\n🔎 Особые приметы: <b>{esc(row['marks']) or 'нет'}</b>")
-    if kind == "lot":
-        return f"🏷 Название: <b>{esc(row['title']) or 'нет'}</b>\n📚 Серия: <b>{esc(row['series']) or 'нет'}</b>"
     if kind == "stage":
         return f"🏗 Стадия: <b>{row['stage'] or 'не указана'}</b>"
     return f"🏷 Название: <b>{esc(row['title']) or 'нет'}</b>"
@@ -298,18 +296,13 @@ async def cb_delete_yes(cb: CallbackQuery) -> None:
 
 # ---------- добавление: фото сразу с подписью ----------
 
-EXAMPLE = {"person": "28 лет, повар, усы и шрам на щеке", "title": "заброшенная больница",
-           "lot": "карманные часы 1890 года, старина", "stage": "2"}
+EXAMPLE = {"person": "28 лет, повар, усы и шрам на щеке", "title": "заброшенная больница", "stage": "2"}
 HELP = {"person": "Подпись: возраст, род деятельности, особые приметы через запятую.",
-        "title": "Подпись: название.", "lot": "Подпись: название и серия через запятую.",
+        "title": "Подпись: название.",
         "stage": "Подпись: стадия 1, 2 или 3 (1 разруха, 2 середина, 3 отстроено)."}
 
 
-def _series(game) -> list[str]:
-    return game.INFO.get("series", [])
-
-
-def parse(kind: str, text: str, series: list[str] | None = None) -> tuple[dict | None, str]:
+def parse(kind: str, text: str) -> tuple[dict | None, str]:
     """Подпись → поля картинки. (None, почему) если не разобрал."""
     import re
     text = (text or "").strip()
@@ -321,15 +314,6 @@ def parse(kind: str, text: str, series: list[str] | None = None) -> tuple[dict |
     if kind == "title":
         return {"title": text[:80]}, ""
     parts = [p.strip() for p in re.split(r"[,;\n]", text) if p.strip()]
-    if kind == "lot":
-        fields = {"title": parts[0][:80], "series": ""}
-        for p in parts[1:]:
-            hit = next((s for s in series or [] if s.lower()[:5] in p.lower() or p.lower()[:5] in s.lower()), "")
-            if hit:
-                fields["series"] = hit
-            else:
-                fields["title"] = (fields["title"] + ", " + p)[:80]
-        return fields, "" if fields["series"] else "серию не узнал"
     age, rest = "", []
     for p in parts:
         low = p.lower()
@@ -357,9 +341,8 @@ async def cb_add(cb: CallbackQuery) -> None:
     if c is None:
         return await cb.answer()
     _w[cb.from_user.id] = {"game": key, "cat": cat, "kind": c[2], "saved": 0}
-    extra = (f"\nСерии: {', '.join(_series(m))}" if c[2] == "lot" else "")
     await _text(cb, f"➕ <b>{c[1]}</b>\n\nПрисылай фото, каждое сразу с подписью снизу. Можно по одному или альбомом, "
-                    f"если у каждого фото своя подпись.\n\n{HELP[c[2]]}{extra}\nНапример: <code>{EXAMPLE[c[2]]}</code>",
+                    f"если у каждого фото своя подпись.\n\n{HELP[c[2]]}\nНапример: <code>{EXAMPLE[c[2]]}</code>",
                 kb([[("✅ Готово", f"pi:v:{key}:{cat}:0")]]))
 
 
@@ -391,7 +374,7 @@ def _editing(message: Message) -> bool:
 async def on_photo(message: Message) -> None:
     w = _w[message.from_user.id]
     m = play.game(w["game"])
-    fields, why = parse(w["kind"], message.caption or "", _series(m))
+    fields, why = parse(w["kind"], message.caption or "")
     if fields is None:
         return await message.reply(f"Не сохранил: {why}. {HELP[w['kind']]}\nНапример: <code>{EXAMPLE[w['kind']]}</code>",
                                    parse_mode="HTML")
@@ -411,8 +394,7 @@ def _row(fields: dict) -> dict:
 @router.message(F.text, _editing)
 async def on_edit_text(message: Message) -> None:
     w = _w[message.from_user.id]
-    m = play.game(w["game"])
-    fields, why = parse(w["kind"], message.text, _series(m))
+    fields, why = parse(w["kind"], message.text)
     if fields is None:
         return await message.answer(f"Не понял: {why}. {HELP[w['kind']]}")
     await store.update_image(w["edit_id"], **fields)
