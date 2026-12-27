@@ -69,12 +69,6 @@ async def cmd_start(message: Message, bot: Bot, state: FSMContext, command: Comm
     if args == "val":   # 💌 кнопка из подсказки: сразу валентинка
         from bot.handlers.extras import start_valentine
         return await start_valentine(message, message.from_user)
-    if args.startswith("pj"):   # 🎮 кнопка ✋ Играю открыла личку: сразу в игру
-        try:
-            from bot.play.core.handlers import join_from_dm
-            return await join_from_dm(bot, message, args[2:])
-        except ImportError:
-            pass
     if args == "mychats":
         from bot.handlers.chatadmin import show_list
         return await show_list(bot, message)

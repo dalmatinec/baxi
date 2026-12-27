@@ -16,7 +16,6 @@ from bot.textutil import full_name, human_date, humanize, mention
 router = Router(name="games")
 
 HELP_KB = InlineKeyboardMarkup(inline_keyboard=[
-    [InlineKeyboardButton(text="🏆 Большие игры", callback_data="pl:menu", style="primary")],
     [InlineKeyboardButton(text="🎯 Викторина", callback_data="gm:quiz"),
      InlineKeyboardButton(text="💘 Пара дня", callback_data="gm:couple")],
     [InlineKeyboardButton(text="🏆 Топы", callback_data="gm:tops"),
@@ -159,7 +158,7 @@ def menu_kb() -> InlineKeyboardMarkup:
 
 
 SECTION_BUTTONS = {
-    "games": [("🏆 Большие игры", "pl:menu"), ("🎯 Викторина", "gm:quiz"), ("💘 Пара дня", "gm:couple")],
+    "games": [("🎯 Викторина", "gm:quiz"), ("💘 Пара дня", "gm:couple")],
     "life": [("💍 Мой брак", "eco:fam"), ("🛒 Магазин", "eco:shop")],
     "money": [("👤 Кошелёк", "eco:w"), ("🎁 Бонус", "eco:b")],
     "tops": [("🏆 Топы", "gm:tops")],

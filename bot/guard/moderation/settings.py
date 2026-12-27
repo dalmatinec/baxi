@@ -72,6 +72,7 @@ async def main(target, bot: Bot, cid: int) -> None:
             + f"\n⚠️ <b>Предупреждения:</b> {c['warn_limit']}, затем {logic.WARN_ACTION_TEXT[c['warn_action']]}\n"
             f"📊 <b>Сегодня:</b> {await _today(cid)}")
     rows = [
+        [("⚡ Включить всё одной кнопкой", f"mm:all:{cid}", "success")],
         [(f"{'✅ Команды включены' if on else '❌ Команды выключены'}", f"mm:t:{cid}:enabled",
           "success" if not on else None)],
         [(f"{ON(c['spam_on'])} Антиспам", f"mm:s:{cid}:spam"), (f"{ON(c['stop_on'])} Стоп-слова", f"mm:s:{cid}:stop")],
@@ -244,6 +245,27 @@ async def cb_change(cb: CallbackQuery, bot: Bot) -> None:
     elif op == "c" and key in CYCLES:
         await store.set_setting(cid, key, logic_next(CYCLES[key], c[key]))
     await _back_to(cb, bot, cid, key)
+
+
+ALL_ON = ("enabled", "spam_on", "flood_on", "attack_auto", "svc_join", "svc_left", "game_roul", "game_shoot")
+
+
+@router.callback_query(F.data.startswith("mm:all:"))
+async def cb_all_on(cb: CallbackQuery, bot: Bot) -> None:
+    """⚡ Одной кнопкой: команды, антиспам, антифлуд, защита от набегов, чистка входов и выходов, игры с записью.
+    Пересылки и стоп-слова не трогаем: им нужны свои настройки (кому можно, какие слова)."""
+    cid = int(cb.data.split(":")[2])
+    if not await _guard(cb, bot, cid):
+        return
+    from bot.services import plans
+    if plans.is_free(await db.get_chat(cid)):
+        return await cb.answer("🔒 Модерация доступна по подписке. Оплатить: карточка чата, кнопка 💳 Подключить",
+                               show_alert=True)
+    for key in ALL_ON:
+        await store.set_setting(cid, key, True)
+    await cb.answer("✅ Включено: команды, антиспам, антифлуд, защита от набегов, чистка входов, игры с записью",
+                    show_alert=True)
+    await main(cb, bot, cid)
 
 
 def logic_next(values: list, current):

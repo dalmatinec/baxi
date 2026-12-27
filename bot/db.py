@@ -447,7 +447,6 @@ NEW_COLUMNS = {
         "greet_text": "TEXT NOT NULL DEFAULT ''",         # свой текст приветствия (HTML), пусто: бот придумывает
         "rules_text": "TEXT NOT NULL DEFAULT ''",         # правила чата (HTML): /rules, кнопка под приветствием
         "greet_rules_btn": "INTEGER NOT NULL DEFAULT 1",  # кнопка 📜 Правила под приветствием
-        "biggames": "INTEGER NOT NULL DEFAULT 0",         # 🏆 большие игры (детектив, последний день)
         "greet_buttons": "TEXT NOT NULL DEFAULT ''",      # свои кнопки под приветствием (JSON, до 5)
         "last_qday": "TEXT NOT NULL DEFAULT ''",          # когда последний раз задавали
         "qday_queue": "TEXT NOT NULL DEFAULT ''",         # свои вопросы дня от админа, по строке
@@ -486,7 +485,7 @@ CHAT_FIELDS = {"bot_name", "aliases", "persona", "topic", "chance", "ai_share",
                "quiet_until", "humor", "mat", "banned", "protect_admins", "call_text", "call_who", "call_style",
                "call_max", "trial", "rand", "news", "words", "vision_chance", "draw", "qday", "last_qday", "qday_queue", "revive", "revive_mode", "b2b_jump", "last_revive", "free", "trial_used", "last_nudge",
                "spor", "spor_hour", "spor_len", "last_spor", "hero", "last_hero", "comeback", "comeback_days", "moved_to", "call_by",
-               "greet_text", "rules_text", "greet_rules_btn", "biggames", "greet_buttons"}
+               "greet_text", "rules_text", "greet_rules_btn", "greet_buttons"}
 AD_FIELDS = {"title", "media_kind", "file_id", "text_html", "buttons", "interval",
              "enabled", "delete_prev"}
 
@@ -548,10 +547,26 @@ async def connect() -> None:
         await contest_store.init()
     except ImportError:
         pass
+    await _purge_old_games()
     # другие боты (бот-друг) не участники: из топов, пары дня, репутации и игр. Юзернейм на «bot» бывает только у ботов
     await _db.execute("DELETE FROM users WHERE lower(username) LIKE '%bot'")
     await _db.commit()
     await _seed_phrases()
+
+
+async def _purge_old_games() -> None:
+    """28.12: большие игры (аукцион, детектив, последний день) удалены целиком: их таблицы, настройки, колонка."""
+    if await kv_get("old_games_purged") == "1":
+        return
+    for table in ("play_images", "play_stats", "play_settings"):
+        await _db.execute(f"DROP TABLE IF EXISTS {table}")
+    await _db.execute("DELETE FROM kv WHERE key LIKE 'play\\_%' ESCAPE '\\'")
+    try:
+        await _db.execute("ALTER TABLE chats DROP COLUMN biggames")
+    except Exception:
+        pass   # старый SQLite без DROP COLUMN: колонка просто не используется
+    await _db.commit()
+    await kv_set("old_games_purged", "1")
 
 
 async def _migrate() -> None:
@@ -2012,7 +2027,7 @@ SETTING_FIELDS = ["bot_name", "aliases", "persona", "topic", "chance", "ai_share
                   "pairpoll", "results", "results_hour", "rep", "bday", "shop", "quiz", "quiz_count", "quiet_from",
                   "quiet_to", "humor", "mat", "banned", "protect_admins", "call_text", "call_who", "call_style",
                   "call_max", "spor", "spor_hour", "spor_len", "hero", "comeback", "comeback_days", "call_by",
-                  "greet_text", "rules_text", "greet_rules_btn", "biggames", "greet_buttons"]
+                  "greet_text", "rules_text", "greet_rules_btn", "greet_buttons"]
 MOVE_TABLES = ["rep_points", "quiz_scores", "call_list"]   # переносятся целиком, с заменой chat_id
 
 

@@ -130,16 +130,6 @@ async def menu_text() -> str:
     return "\n".join(lines)
 
 
-def _games_on() -> bool:
-    if config.LITE:
-        return False
-    try:
-        import bot.play  # noqa: F401
-        return True
-    except ImportError:
-        return False
-
-
 def _guard_on() -> bool:
     try:
         import bot.guard.moderation  # noqa: F401
@@ -156,8 +146,8 @@ async def menu_kb() -> InlineKeyboardMarkup:
         [(f"🔔 Ждут тебя: {total}", "wt:menu", "success")] if total else [],
         [("💬 Чаты и люди", "sec:people"), ("💰 Деньги", "sec:money")],
         [("📣 Реклама", "sec:ads"), ("🤖 ИИ", "sec:ai")],
-        [("🎮 Игры", "pg:menu"), ("🎨 Оформление", "sec:look")] if _games_on() else [("🎨 Оформление", "sec:look")],
-        [("👮 Модерация", "ma:menu"), ("⚙️ Система", "cfg:menu")] if _guard_on() else [("⚙️ Система", "cfg:menu")],
+        [("🎨 Оформление", "sec:look"), ("👮 Модерация", "ma:menu")] if _guard_on() else [("🎨 Оформление", "sec:look")],
+        [("⚙️ Система", "cfg:menu")],
     ])
 
 

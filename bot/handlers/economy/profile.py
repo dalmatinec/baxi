@@ -31,27 +31,10 @@ class StickerWait(StatesGroup):
 
 # ---------- экраны ----------
 
-async def _games_line(user_id: int) -> str:
-    """🎮 Большие игры в профиле: сколько сыграл и выиграл (если играл)."""
-    try:
-        from bot import play
-        from bot.play.core import store as pstore
-        stats = await pstore.stats_of(user_id)
-    except Exception:
-        return ""
-    parts = []
-    for m in play.games():
-        s = stats.get(m.INFO["key"])
-        if s:
-            parts.append(f"{m.INFO['emoji']} {m.INFO['button']}: игр {s['played']}, побед {s['won']}")
-    return ("\n🎮 " + " · ".join(parts)) if parts else ""
-
-
 async def profile_screen(user: User) -> tuple[str, object]:
     w = await store.wallet(user.id, name_of(user))
     text = await profile_text(user)
     # профиль отдельно от общего меню (/start): только своё, мало кнопок, зелёная одна
-    text += await _games_line(user.id)
     ref = config.IS_MAIN and not config.LITE
     rows = [[("🎁 Забрать бонус", "pf:bonus", "success")] if service.bonus_ready(w) else [],
             [("💸 Пригласить и заработать 30%", "rf:menu:p", "primary")] if ref else [],
@@ -102,7 +85,7 @@ async def about_screen(bot: Bot) -> tuple[str, object]:
     me = await bot.me()
     text = (f"🤖 <b>{esc(config.DEFAULT_NAME or me.first_name or 'Бот')}</b>\n\n"
             "Живой участник твоего чата: болтает в своём характере, помнит людей, подводит итоги дня, "
-            "устраивает викторины, большие игры и модерацию, а ещё 💵, уровни и свадьбы.\n\n"
+            "устраивает викторины, игры и модерацию, а ещё 💵, уровни и свадьбы.\n\n"
             "<b>Главное в чате:</b> /baksi всё, что я умею, /shop магазин, /marry, /family, /me кошелёк, /bonus бонус, "
             "/rich богачи, /dice 1000 ответом, /give 1000 ответом.\n\n"
             "Все команды и описание на сайте 👇")

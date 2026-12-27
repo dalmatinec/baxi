@@ -52,7 +52,7 @@ def defaults() -> dict[str, dict]:
                                 "⚙️ <b>Админ чата?</b> Имя, характер, частоту, тихие часы и фишки настраиваешь сам: "
                                 "/mychats в личке или /settings в чате.\n\nВсе команды в чате: /" + config.HELP_CMD)
         data["start"]["buttons"] = [b for b in data["start"]["buttons"]
-                                    if b.get("action") not in ("screen:wl", "pf:home", "pl:dm")]
+                                    if b.get("action") not in ("screen:wl", "pf:home")]
         for b in data["start"]["buttons"]:   # компактно: Реклама и Что я умею в один ряд, Поддержка ниже
             b["row"] = {"screen:add": 0, "act:mychats": 0, "screen:ads": 1, "screen:help": 1,
                         "act:support": 2}.get(b["action"], 2 if b["action"].startswith("url:") else b["row"])
@@ -91,9 +91,8 @@ def _defaults() -> dict[str, dict]:
     # Добавить в чат (единственная цветная) / Свой бот, Реклама / Что я умею, Сайт и команды / Поддержка
     # 👤 Мой профиль, 🎮 Игры / ➕ Добавить в чат, ⚙️ Мои чаты (если есть свои) / 📣 Реклама, 🤖 Что я умею /
     # 💼 Свой бот, 🌐 Сайт / 💬 Поддержка
-    earn = (btn("💸 Зарабатывай", "rf:menu:s", 0, "primary") if config.IS_MAIN and not config.LITE
-            else btn("🎮 Игры", "pl:dm", 0, "primary"))   # 💸 рефералы вместо Игр: игры всё равно в чате
-    start_buttons = [btn("👤 Мой профиль", "pf:home", 0, "primary"), earn,
+    earn = [btn("💸 Зарабатывай", "rf:menu:s", 0, "primary")] if config.IS_MAIN and not config.LITE else []
+    start_buttons = [btn("👤 Мой профиль", "pf:home", 0, "primary"), *earn,
                      btn("➕ Добавить в чат", "screen:add", 1, "success"), btn("⚙️ Мои чаты", "act:mychats", 1),
                      btn("📣 Реклама", "screen:ads", 2), btn("🤖 Что я умею", "screen:help", 2)]
     if config.IS_MAIN:
@@ -106,7 +105,7 @@ def _defaults() -> dict[str, dict]:
                     "Я {botname} 😼 Живу в чатах и делаю их живее:\n"
                     "💬 болтаю как обычный участник и помню людей\n"
                     "📊 подвожу итоги дня, 🎯 устраиваю викторины\n"
-                    "🏆 большие игры, 💵 деньги, 💍 свадьбы и 🎲 кости\n\n"
+                    "🎰 рулетка и списки, 💵 деньги, 💍 свадьбы и 🎲 кости\n\n"
                     "Выбирай 👇",
             "photo": "asset:start.jpg",   # аватарка; своя ставится в админке: Меню и тексты → Главное → Картинка
             "buttons": start_buttons,

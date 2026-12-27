@@ -22,11 +22,6 @@ REF_TIP = {"html": "💸 Зарабатывай с Бакси: <b>30%</b> с к�
            "buttons": [[["💸 Получить ссылку", "https://t.me/{bot}?start=ref", "success"]]], "main": True}
 # 2026-12: старые подсказки убраны, теперь про игры и новые фишки (см. load: один раз заменяет список)
 DEFAULT = [
-    {"html": "🔍 Любите детективы? Я загадаю убийство, вы ищете улики и допрашиваете подозреваемых, а потом тайно "
-             "называете убийцу. Напиши <b>детектив</b> или /detective", "buttons": [], "games": True},
-    {"html": "☢️ Сможете прожить 7 дней после катастрофы? Вылазки, общее убежище, болезни и мародёры. "
-             "Напиши <b>последний день</b> или /survival", "buttons": [], "games": True},
-    {"html": "🎮 Все большие игры чата в одном месте: напиши /play", "buttons": [], "games": True},
     {"html": "⚔️ Хотите поспорить? Напиши <b>спор дня</b>, и я устрою голосование. Через час объявлю, кто победил",
      "buttons": [], "spor": True},
     {"html": "💌 Хочешь анонимно признаться кому-то из чата? Напиши мне в личку слово <b>валентинка</b>. "
@@ -46,14 +41,15 @@ async def load() -> list[dict]:
         await db.kv_set("tips", json.dumps(DEFAULT, ensure_ascii=False))
         await db.kv_set("tips_version", TIPS_VERSION)
     raw = await db.kv_get("tips")
-    if raw and "аукцион" in raw:   # 28.12: аукцион убран, его подсказку тоже
-        try:
-            raw = json.dumps([t for t in json.loads(raw) if "аукцион" not in t.get("html", "")], ensure_ascii=False)
+    if raw and ("аукцион" in raw or "/play" in raw or "детектив" in raw or "последний день" in raw.lower()):
+        try:   # 28.12: большие игры удалены, их подсказки тоже
+            raw = json.dumps([t for t in json.loads(raw) if not any(w in t.get("html", "").lower() for w in (
+                "аукцион", "/play", "детектив", "последний день", "кто убийца"))], ensure_ascii=False)
             await db.kv_set("tips", raw)
         except ValueError:
             pass
     if raw and "<b>игры</b> или /games" in raw:   # 27.12.2026: слово «игры» и /games больше не про большие игры
-        raw = raw.replace("напиши <b>игры</b> или /games", "напиши /play")
+        raw = raw.replace("напиши <b>игры</b> или /games", "напиши /games")
         await db.kv_set("tips", raw)
     if raw and "start=ref" not in raw and await db.kv_get("tip_ref") != "1":   # 💸 рефералка: добавить один раз
         try:
@@ -138,7 +134,7 @@ async def tick(bot: Bot) -> None:
         if now - float(await db.kv_get(key, "0") or 0) < hours * 3600:
             continue
         pool = [t for t in items if (not t.get("voice") or voice.enabled(chat))
-                and (not t.get("games") or (chat["games"] and chat["biggames"] and not chat["free"])) and (not t.get("spor") or (chat["spor"] and not chat["free"]))
+                and (not t.get("games") or (chat["games"] and not chat["free"])) and (not t.get("spor") or (chat["spor"] and not chat["free"]))
                 and (not t.get("news") or chat["news"]) and (not t.get("search") or search_on)
                 and (not (t.get("draw") or t.get("vision")) or ai.gate is None or ai.gate(chat))
                 and (not t.get("draw") or (draw_on and chat["draw"])) and (not t.get("vision") or vision_on)
