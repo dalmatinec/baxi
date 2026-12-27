@@ -121,6 +121,11 @@ async def render(bot: Bot, key: str, user: User | None) -> tuple[str, str, Inlin
                 cut = i
                 break
         button_rows = button_rows[:cut] + added + button_rows[cut:]
+    if key == "start":   # 📢 канал и 💬 чат Бакси, если владелец задал ссылки: строкой перед Поддержкой
+        from bot.services import community
+        own = [InlineKeyboardButton(text=t, url=u) for t, u in await community.menu_row()]
+        if own:
+            button_rows.insert(max(0, len(button_rows) - 1), own)
     if key == "start" and user and user.id in config.OWNER_IDS:
         admin = InlineKeyboardButton(text="⚙️ Админка", callback_data="menu")
         if button_rows and len(button_rows[-1]) == 1:   # рядом с одиночной кнопкой (Поддержка), а не отдельной строкой

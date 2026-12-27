@@ -69,6 +69,8 @@ async def main() -> None:
     log.info("Бот @%s запущен. ИИ: %s", me.username,
              "включён" if ai.enabled() else "выключен (нет AI_API_KEY)")
     await set_commands(bot)
+    from bot.services import community
+    await community.apply_description(bot)   # описание бота в Telegram, один раз на версию текста
     await emoji.load()
     from bot.services import creator
     await creator.refresh(bot, force=True)   # все юзернеймы создателя, в том числе NFT
