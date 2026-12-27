@@ -20,6 +20,8 @@ WORDS: dict[str, str] = {
     "+пересылка": "fwd", "-пересылка": "unfwd", "пересылки": "fwds",
     "+долг": "dolg", "-долг": "deldolg", "долги": "dolgs",
     "+топ": "addtop", "-топ": "deltop", "топы": "tops",
+    "+ топ": "addtop", "- топ": "deltop", "+в топ": "addtop", "+ в топ": "addtop", "в топ": "addtop",
+    "-из топа": "deltop", "из топа": "deltop",
     "рандом": "rand",
 }
 # короткая английская команда через слэш → действие
@@ -35,7 +37,7 @@ SLASH: dict[str, str] = {
     "wlist": "fwd", "dlist": "unfwd", "addadmin": "addadmin", "deladmin": "deladmin",
     "call": "call", "callall": "callall", "stop": "stopcall", "stopcall": "stopcall", "unreg": "unreg",
     "dolg": "dolg", "deldolg": "deldolg", "dolgs": "dolgs",
-    "addtop": "addtop", "deltop": "deltop", "tops": "tops",
+    "addtop": "addtop", "deltop": "deltop", "tops": "tops", "vtop": "addtop", "untop": "deltop",
     "rulls": "roul", "closerulls": "close", "shoots": "shoot", "closeshoots": "close", "sports": "sport",
     "closesports": "close", "rand": "rand", "fc": "fc", "games": "games", "stopgame": "endgame", "open": "reopen",
 }

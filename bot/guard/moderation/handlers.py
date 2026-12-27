@@ -29,6 +29,7 @@ ANY_ADMIN = {"wl", "unwl", "wls", "fwd", "unfwd", "fwds", "tr", "deltr", "dolg",
 # игры с записью: админ с правом закреплять и удалять. Не админ на /games получает витрину больших игр (bot/play)
 GAME_ACTIONS = {"roul", "shoot", "sport", "close", "games", "endgame", "reopen"}
 PUBLIC = {"ping", "id", "trs", "dolgs", "tops", "fc"}
+TOP_ACTIONS = {"addtop", "deltop", "tops"}   # топы работают вместе с играми с записью, даже если модерация выключена
 # защита от спама командами: один человек не чаще раза в 10 сек, одна и та же команда в чате не чаще раза в 3 сек.
 # Лишние молча пропускаем, чтобы бот не ловил лимиты Telegram и его не считали спамером
 USER_GAP = logic.Cooldown(10)
@@ -60,6 +61,18 @@ async def on_command(message: Message, bot: Bot, mod: logic.Parsed, chat_row=Non
         if not (await rights.message_can(bot, message, PIN) and await rights.message_can(bot, message, DELETE)):
             raise SkipHandler
         return await _admin_feature(message, bot, action, logic.split_args(mod.rest, action))
+    if action in TOP_ACTIONS:   # 🏆 топы для игр с записью: как игры, без выключателя модерации
+        args = logic.split_args(mod.rest, action)
+        if not mod.slash and (args.extra or (action != "tops" and not args.target
+                                             and not message.reply_to_message)):
+            raise SkipHandler   # «в топ сегодня попал», «в топ» без ответа: разговор
+        if action == "tops":
+            return await _public(message, bot, action)
+        if not await rights.is_admin(bot, message):
+            if mod.slash:
+                return
+            raise SkipHandler
+        return await _admin_feature(message, bot, action, args)
     if not (await store.settings(message.chat.id)).get("enabled"):
         raise SkipHandler   # 👮 в этом чате команды выключены (по умолчанию): дальше старые /call, рандом и болтовня
     args = logic.split_args(mod.rest, action)
