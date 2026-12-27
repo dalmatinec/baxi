@@ -177,8 +177,10 @@ async def finish(bot: Bot, spor_id: int) -> bool:
     if na == nb:
         verdict = f"🤝 <b>Ничья</b>, {na} на {nb}. Чат разделился поровну!" if na else "🤷 Никто не проголосовал."
     else:
-        win, lose = (row["a"], row["b"]) if na > nb else (row["b"], row["a"])
-        verdict = f"🏆 Победил вариант <b>{esc(win)}</b>: {max(na, nb)} против {min(na, nb)}."
+        win = row["a"] if na > nb else row["b"]
+        # оба варианта с голосами, потом итог: «Победил вариант Модератора» без вариантов было непонятно
+        verdict = (f"{esc(row['a'])}: <b>{na}</b>\n{esc(row['b'])}: <b>{nb}</b>\n\n"
+                   f"🏆 Чат решил: <b>{esc(win)}</b>")
     top = await db.fetch_all("SELECT user_id, name, COUNT(*) AS n FROM history WHERE chat_id = ? AND is_bot = 0 "
                              "AND ts >= ? AND ts <= ? GROUP BY user_id ORDER BY n DESC LIMIT 1",
                              (row["chat_id"], row["started"], time.time()))
