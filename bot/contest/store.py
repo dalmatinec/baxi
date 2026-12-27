@@ -28,6 +28,12 @@ CREATE TABLE IF NOT EXISTS contest_members (
     joined REAL NOT NULL,
     PRIMARY KEY (contest_id, user_id)
 );
+CREATE TABLE IF NOT EXISTS contest_posts (
+    contest_id INTEGER NOT NULL,
+    chat_id INTEGER NOT NULL,
+    message_id INTEGER NOT NULL,
+    PRIMARY KEY (contest_id, chat_id)
+);
 CREATE TABLE IF NOT EXISTS contest_seen (
     contest_id INTEGER NOT NULL,
     user_id INTEGER NOT NULL,
@@ -38,9 +44,37 @@ CREATE TABLE IF NOT EXISTS contest_seen (
 CONDS = ("channel", "chat", "bot", "site")   # bot: человек открыл личку бота, выполняется само
 
 
+NEW_COLUMNS = {"repeat_min": "INTEGER NOT NULL DEFAULT 0",   # 🔁 повтор поста по чатам: раз в столько минут
+               "last_post": "REAL NOT NULL DEFAULT 0"}
+
+
 async def init() -> None:
     await db.conn().executescript(SCHEMA)
+    async with db.conn().execute("PRAGMA table_info(contests)") as cur:
+        have = {r[1] for r in await cur.fetchall()}
+    for name, ddl in NEW_COLUMNS.items():
+        if name not in have:
+            await db.conn().execute(f"ALTER TABLE contests ADD COLUMN {name} {ddl}")
     await db.conn().commit()
+
+
+async def post_ids(cid: int) -> dict[int, int]:
+    async with db.conn().execute("SELECT chat_id, message_id FROM contest_posts WHERE contest_id = ?", (cid,)) as cur:
+        return {r[0]: r[1] for r in await cur.fetchall()}
+
+
+async def save_post(cid: int, chat_id: int, message_id: int) -> None:
+    await db.conn().execute("INSERT OR REPLACE INTO contest_posts (contest_id, chat_id, message_id) VALUES (?, ?, ?)",
+                            (cid, chat_id, message_id))
+    await db.conn().commit()
+
+
+async def repeat_due() -> list:
+    """Идущие конкурсы, где пора повторить пост по чатам (до итогов больше 20 минут)."""
+    now = time.time()
+    async with db.conn().execute("SELECT * FROM contests WHERE status = 'open' AND repeat_min > 0 "
+                                 "AND last_post + repeat_min * 60 <= ? AND ends_at - ? > 1200", (now, now)) as cur:
+        return await cur.fetchall()
 
 
 async def create(prize: str, ends_at: float, conds: list[str]) -> int:

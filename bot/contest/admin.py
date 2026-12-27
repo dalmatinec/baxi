@@ -19,6 +19,11 @@ log = logging.getLogger(__name__)
 router = Router(name="contest_admin")
 PAGE = 30
 DEFAULT = {"prize": "20 USDT", "t": 3, "conds": ["channel", "chat", "bot", "site"], "to_channel": 1, "to_chats": 1}
+REPEATS = (0, 90, 120, 180)   # 🔁 повтор поста по чатам, минут (0: выкл)
+
+
+def _rep(m: int) -> str:
+    return "выкл" if not m else f"{m // 60} ч" if m % 60 == 0 else f"{m / 60:g} ч"
 
 
 class ContestEdit(StatesGroup):
@@ -55,7 +60,13 @@ async def _menu(target) -> None:
     if row["winner_uid"]:
         w = await store.by_num(row["id"], row["winner_num"])
         text += f"\n\n🏆 Выбран: номер {row['winner_num']}, {esc(w['name'] if w else '')}"
-    rows = [[("📋 Список", "cs:l:0"), ("🎲 Выбрать победителя", "cs:draw", "primary")],
+    if row["status"] == "open":
+        nxt = row["last_post"] + row["repeat_min"] * 60 - time.time() if row["repeat_min"] else 0
+        text += (f"\n\n🔁 Повтор поста по чатам: <b>{_rep(row['repeat_min'])}</b>"
+                 + (f", следующий через {max(0, int(nxt // 60))} мин" if row["repeat_min"] else "")
+                 + "\n<i>Перед новым постом удаляю свой прошлый в этом чате.</i>")
+    rows = [[(f"🔁 Повтор: {_rep(row['repeat_min'])}", "cs:rep"), ("📤 Разослать сейчас", "cs:push")],
+            [("📋 Список", "cs:l:0"), ("🎲 Выбрать победителя", "cs:draw", "primary")],
             [("🔢 По номеру", "cs:num"), ("⏹ Закончить приём" if row["status"] == "open" else "▶️ Открыть приём",
                                           "cs:close" if row["status"] == "open" else "cs:open")],
             [("📢 Пост в канал ещё раз", "cs:repost"), ("✖️ Отменить", "cs:cancel", "danger")],
@@ -167,7 +178,8 @@ async def _launch(cb: CallbackQuery, bot: Bot, state: FSMContext, d: dict) -> No
         oid = await db.create_order(cb.from_user.id, "владелец", "groups", f"Конкурс {d['prize']}", 0, 1, "", "",
                                     html, [[["🎁 Участвовать", url, "success"]]], "paid")
         adorders.spawn(adorders.run_order(bot, await db.get_order(oid)))
-        notes.append("👥 Рассылка по чатам запущена, итог пришлю отдельно")
+        await store.update(cid, repeat_min=120, last_post=time.time())   # 🔁 по умолчанию повтор раз в 2 часа
+        notes.append("👥 Рассылка по чатам запущена, итог пришлю отдельно\n🔁 Повтор по чатам раз в 2 часа до итогов")
     warn = await logic.can_check(bot) if ("channel" in d["conds"] or "chat" in d["conds"]) else []
     link = f"https://t.me/{me.username}?start=cn{cid}"
     await bot.send_message(cb.from_user.id, "🚀 <b>Конкурс запущен</b>\n\n" + "\n".join(notes)
@@ -352,11 +364,65 @@ async def cb_paid(cb: CallbackQuery, bot: Bot) -> None:
         pass
 
 
+# ---------- 🔁 повтор поста по чатам ----------
+
+async def push(bot: Bot, row) -> int:
+    """Пост о конкурсе во все чаты с рекламой: прошлый свой пост в чате удаляем, ставим новый. Сколько отправлено."""
+    from bot.services.ads import send_ad
+    me = await bot.me()
+    url = f"https://t.me/{me.username}?start=cn{row['id']}"
+    ad = {"media_kind": "", "file_id": "", "text_html": logic.post_text(row, await store.count(row["id"])),
+          "buttons": [[["🎁 Участвовать", url, "success"]]]}
+    old = await store.post_ids(row["id"])
+    sent = 0
+    for chat in [c for c in await db.list_chats() if c["ads"]]:
+        cid = chat["chat_id"]
+        if cid in old:
+            try:
+                await bot.delete_message(cid, old[cid])
+            except Exception:
+                pass
+        try:
+            await store.save_post(row["id"], cid, await send_ad(bot, ad, cid))
+            sent += 1
+        except Exception as exc:
+            log.info("Конкурс: пост в %s не ушёл: %s", cid, exc)
+        await asyncio.sleep(0.1)   # не упираемся в лимиты Telegram
+    await store.update(row["id"], last_post=time.time())
+    return sent
+
+
+@router.callback_query(F.data == "cs:rep")
+async def cb_repeat(cb: CallbackQuery) -> None:
+    row = await store.current()
+    if row is None:
+        return await cb.answer()
+    cur = row["repeat_min"] if row["repeat_min"] in REPEATS else 0
+    nxt = REPEATS[(REPEATS.index(cur) + 1) % len(REPEATS)]
+    await store.update(row["id"], repeat_min=nxt, last_post=time.time())   # первый повтор через выбранный срок
+    await cb.answer(f"🔁 Повтор: {_rep(nxt)}")
+    await _menu(cb)
+
+
+@router.callback_query(F.data == "cs:push")
+async def cb_push(cb: CallbackQuery, bot: Bot) -> None:
+    row = await store.current()
+    if row is None or row["status"] != "open":
+        return await cb.answer("Приём закрыт", show_alert=True)
+    await cb.answer("📤 Рассылаю...")
+    n = await push(bot, row)
+    await bot.send_message(cb.from_user.id, f"📤 Пост о конкурсе разослан в {n} чатов")
+    await _menu(cb.message)
+
+
 # ---------- время вышло: закрыть приём и написать владельцу ----------
 
 async def run_scheduler(bot: Bot) -> None:
     while True:
         try:
+            for row in await store.repeat_due():
+                n = await push(bot, row)
+                log.info("Конкурс %s: повтор поста в %s чатов", row["id"], n)
             for row in await store.due():
                 await store.update(row["id"], status="closed", notified=1)
                 n = await store.count(row["id"])
