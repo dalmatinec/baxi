@@ -74,7 +74,7 @@ def test_game_triggers():
     assert games.match("Пара дня")[0] == "couple"
     assert games.match("шип")[0] == "ship"
     assert games.match("кто сегодня красавчик?") == ("who", "сегодня красавчик")
-    assert games.match("/games@my_bot")[0] == "help"
+    assert games.match("/games@my_bot") is None   # /games теперь меню игр с записью (guard), не справка
     assert games.match("предсказание!")[0] == "predict"
     assert games.match("пара") is None
     assert games.match("шипучка") is None
