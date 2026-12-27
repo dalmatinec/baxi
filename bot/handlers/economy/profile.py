@@ -119,8 +119,13 @@ async def show(target: Message | CallbackQuery, text: str, markup) -> None:
         if target.message.text:
             try:
                 return await target.message.edit_text(text, parse_mode="HTML", reply_markup=markup)
-            except Exception:
-                pass
+            except Exception as exc:
+                if "not modified" in str(exc):   # тот же экран: новое сообщение не шлём
+                    return
+                try:   # не смогли заменить: старое убираем, чтобы в личке не копилось
+                    await target.message.delete()
+                except Exception:
+                    pass
         elif target.message.photo:   # главное меню с картинкой: убираем его, чтобы не висело два меню
             try:
                 await target.message.delete()

@@ -378,13 +378,8 @@ async def cb_ref(cb: CallbackQuery, bot: Bot) -> None:
     """rf:menu:p из профиля, rf:menu:s из главного меню."""
     came = cb.data.split(":")[2] if cb.data.count(":") >= 2 else "p"
     text, markup = await ref_screen(cb.from_user.id, bot, came)
-    await cb.answer()
-    if cb.message.text:
-        try:
-            return await cb.message.edit_text(text, parse_mode="HTML", reply_markup=markup)
-        except Exception:
-            pass
-    await cb.message.answer(text, parse_mode="HTML", reply_markup=markup)
+    from bot.handlers.economy.profile import show
+    await show(cb, text, markup)   # текст заменяем, меню с картинкой убираем: в личке не копится
 
 
 @router.callback_query(F.data == "rf:out")
