@@ -236,21 +236,72 @@ async def _ready_preview(bot: Bot, chat_id: int, state: FSMContext) -> None:
                                             [("Отмена", "bc:new")]]))
 
 
+async def _ready_saved() -> dict:
+    """Свой текст готовой рекламы владельца (сохраняется), иначе стандартный."""
+    import json
+    try:
+        saved = json.loads(await db.kv_get("ready_ad") or "{}")
+    except ValueError:
+        saved = {}
+    return saved if saved.get("html") or saved.get("file_id") else {}
+
+
+async def _ready_menu(target) -> None:
+    own = await _ready_saved()
+    text = ("🔥 <b>Готовая реклама Бакси</b>\n\n"
+            + ("Текст: <b>твой</b>, сохранён.\n" if own else "Текст: стандартный, про Бакси + Гард.\n")
+            + "Кнопки: канал, чат, добавить в чат и сайт.\n\n"
+              "✏️ <b>Изменить текст</b>: пришлёшь свой текст или фото с подписью, я его запомню.\n"
+              "👁 <b>Посмотреть</b>: покажу, как выглядит пост.\n\nКуда отправить?")
+    rows = [[("✏️ Изменить текст", "bc:re", "primary"), ("👁 Посмотреть", "bc:rv")],
+            [("👥 По группам", "bc:rt:groups", "success"), ("👤 В личку", "bc:rt:dm")],
+            [("🌐 Везде", "bc:rt:both")]]
+    if own:
+        rows.append([("↩️ Вернуть стандартный текст", "bc:rr")])
+    rows.append([("Отмена", "bc:new")])
+    await show(target, text, kb(rows))
+
+
 @router.callback_query(F.data == "bc:rd")
 async def cb_ready(cb: CallbackQuery, state: FSMContext) -> None:
     await state.clear()
-    await show(cb, "🔥 <b>Готовая реклама Бакси</b>\n\nТекст про Бакси + Гард и кнопки: канал, чат, добавить в чат "
-                   "и сайт. Перед отправкой покажу, как выглядит, и можно поменять текст.\n\nКуда отправить?",
-               kb([[("👥 По группам", "bc:rt:groups", "primary"), ("👤 В личку", "bc:rt:dm")],
-                   [("🌐 Везде", "bc:rt:both")], [("Отмена", "bc:new")]]))
+    await _ready_menu(cb)
+
+
+@router.callback_query(F.data == "bc:re")
+async def cb_ready_edit(cb: CallbackQuery, state: FSMContext) -> None:
+    await state.set_state(Broadcast.ready_text)
+    await state.update_data(target="")
+    await show(cb, "✏️ Пришли текст рекламы (или фото, видео, гифку с подписью). Эмодзи и форматирование сохранятся, "
+                   "кнопки останутся.\n\n<i>Стандартный текст можно скопировать: нажми 👁 Посмотреть.</i>",
+               kb([[("Отмена", "bc:rd")]]))
+
+
+@router.callback_query(F.data == "bc:rv")
+async def cb_ready_view(cb: CallbackQuery, bot: Bot, state: FSMContext) -> None:
+    own = await _ready_saved()
+    from bot.services import emoji
+    await cb.answer()
+    await send_ad(bot, {"media_kind": own.get("media_kind", ""), "file_id": own.get("file_id", ""),
+                        "text_html": own.get("html") or emoji.decorate(READY_HTML),
+                        "buttons": await ready_buttons(bot)}, cb.from_user.id)
+    await _ready_menu(cb.message)
+
+
+@router.callback_query(F.data == "bc:rr")
+async def cb_ready_reset(cb: CallbackQuery, state: FSMContext) -> None:
+    await db.kv_set("ready_ad", "")
+    await cb.answer("Вернул стандартный текст")
+    await _ready_menu(cb)
 
 
 @router.callback_query(F.data.startswith("bc:rt:"))
 async def cb_ready_target(cb: CallbackQuery, bot: Bot, state: FSMContext) -> None:
     from bot.services import emoji
+    own = await _ready_saved()
     await state.set_state(Broadcast.buttons)   # в этом состоянии работает 🚀 Отправить (bc:go)
-    await state.update_data(target=cb.data[6:], media_kind="", file_id="", html=emoji.decorate(READY_HTML),
-                            buttons=await ready_buttons(bot))
+    await state.update_data(target=cb.data[6:], media_kind=own.get("media_kind", ""), file_id=own.get("file_id", ""),
+                            html=own.get("html") or emoji.decorate(READY_HTML), buttons=await ready_buttons(bot))
     await cb.answer()
     await _ready_preview(bot, cb.from_user.id, state)
 
@@ -268,8 +319,17 @@ async def on_ready_text(message: Message, bot: Bot, state: FSMContext) -> None:
     post = extract_post(message)
     if isinstance(post, str):
         return await message.answer(post)
+    import json
+
     from bot.services import emoji
-    await state.update_data(media_kind=post[0], file_id=post[1], html=emoji.decorate(post[2]))
+    html = emoji.decorate(post[2])
+    await db.kv_set("ready_ad", json.dumps({"media_kind": post[0], "file_id": post[1], "html": html},
+                                           ensure_ascii=False))   # запоминаем: в следующий раз уже этот текст
+    if not (await state.get_data()).get("target"):   # меняли текст из меню готовой рекламы: назад в меню
+        await state.clear()
+        await message.answer("✅ Текст сохранён")
+        return await _ready_menu(message)
+    await state.update_data(media_kind=post[0], file_id=post[1], html=html)
     await state.set_state(Broadcast.buttons)
     await _ready_preview(bot, message.chat.id, state)
 
