@@ -143,7 +143,7 @@ async def _ask_interval(target, state: FSMContext) -> None:
 
 @router.message(AdNew.buttons, F.text)
 async def on_new_buttons(message: Message, state: FSMContext) -> None:
-    rows, errors = parse_buttons(message.text)
+    rows, errors = parse_buttons(message.text.replace("{bot}", (await message.bot.me()).username or ""))
     if errors or not rows:
         return await message.answer("Не разобрал:\n" + "\n".join(esc(e) for e in errors[:5]) +
                                     "\n\n" + BUTTONS_HINT, parse_mode="HTML")
@@ -281,7 +281,7 @@ async def on_edit_buttons(message: Message, state: FSMContext) -> None:
     if message.text.strip() == "-":
         rows = []
     else:
-        rows, errors = parse_buttons(message.text)
+        rows, errors = parse_buttons(message.text.replace("{bot}", (await message.bot.me()).username or ""))
         if errors or not rows:
             return await message.answer("Не разобрал:\n" + "\n".join(esc(e) for e in errors[:5]) +
                                         "\n\n" + BUTTONS_HINT, parse_mode="HTML")

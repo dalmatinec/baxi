@@ -399,7 +399,7 @@ async def _broadcast_preview(bot: Bot, chat_id: int, state: FSMContext) -> None:
 
 @router.message(Broadcast.buttons, F.text)
 async def on_broadcast_buttons(message: Message, bot: Bot, state: FSMContext) -> None:
-    rows, errors = parse_buttons(message.text)
+    rows, errors = parse_buttons(message.text.replace("{bot}", (await message.bot.me()).username or ""))
     if errors or not rows:
         return await message.answer("Не разобрал:\n" + "\n".join(esc(e) for e in errors[:5]))
     from bot.services.ads import button_icons
