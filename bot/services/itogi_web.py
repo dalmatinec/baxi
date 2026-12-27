@@ -156,6 +156,11 @@ def make_app(bot: Bot) -> web.Application:
     app.router.add_get("/api/itogi/p/{key}.jpg", api_portrait)
     from bot import seasonal
     seasonal.web_routes(app)   # 🎁 мешок Деда Мороза и другие сезонные страницы
+    try:   # 🎁 конкурс: сайт открыли как мини-апп
+        from bot.contest import web as contest_web
+        contest_web.add_routes(app)
+    except ImportError:
+        pass
     return app
 
 

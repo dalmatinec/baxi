@@ -90,6 +90,11 @@ async def main() -> None:
     except ImportError:
         pass
     season_tasks = seasonal.start_tasks(bot)   # 🎄 новый год: ёлки зажигаются сами в заданный час
+    try:   # 🎁 конкурсы: в назначенное время закрыть приём и написать владельцу
+        from bot.contest import admin as contest_admin
+        season_tasks.append(asyncio.create_task(contest_admin.run_scheduler(bot)))
+    except ImportError:
+        pass
     try:
         await bot.delete_webhook(drop_pending_updates=False)   # пришедшее за время перезапуска: свежее до 30 сек
         await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types())

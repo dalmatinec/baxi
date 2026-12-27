@@ -23,6 +23,15 @@ def _guard_routers() -> tuple[list, list]:
     return [moderation_admin, moderation_settings, autoprotect], [moderation, promote, moderation_help, lobby, fc]
 
 
+def _contest_routers() -> list:
+    """🎁 Конкурсы (bot/contest): личка участника. Нет папки: конкурсов нет, остальное работает."""
+    try:
+        from bot.contest import dm
+        return [dm.router]
+    except ImportError:
+        return []
+
+
 def _play_routers() -> list:
     """🎮 Большие игры (bot/play). Нет папки: игр нет, остальное работает."""
     try:
@@ -56,7 +65,7 @@ def setup() -> Router:
     early, mod = _guard_routers()
     routers = [*early, admin.router, members.router, *mod, owner_chat.router, petition.router, voicetext.router,
                economy.router if full else None, weather.router if full else None, horo.router if full else None,
-               commands.router, extras.router, itogi.router if full else None, *(_play_routers() if full else []),
+               commands.router, extras.router, itogi.router if full else None, *_contest_routers(), *(_play_routers() if full else []),
                *seasonal.routers(), rand.router if full else None,
                fun.router, games.router if full else None, group.router, stars.router, adshop.router,
                chatadmin.router, chatwizard.router, private.router]

@@ -297,6 +297,31 @@ section.band{padding-top:96px}
 
 <script src="assets/baxi.js"></script>
 <script>
+// 🎁 конкурс: сайт открыли из бота (мини-апп) → отмечаем условие «Открыть сайт»
+{
+  const cn = new URLSearchParams(location.search).get("cn");
+  if (cn && /^\d+$/.test(cn)) {
+    const s = document.createElement("script");
+    s.src = "https://telegram.org/js/telegram-web-app.js";
+    s.onload = () => {
+      const tg = window.Telegram && window.Telegram.WebApp;
+      if (!tg || !tg.initData) return;
+      tg.ready(); tg.expand();
+      fetch("/api/contest/seen?cn=" + cn, { method: "POST", headers: { "X-Init-Data": tg.initData } })
+        .then((r) => r.ok ? r.json() : null).then((j) => {
+          if (!j || !j.ok) return;
+          const b = document.createElement("div");
+          b.style.cssText = "position:fixed;left:12px;right:12px;top:56px;z-index:90;background:#14b87a;color:#fff;font:800 15px Manrope,sans-serif;padding:12px 16px;border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.25);text-align:center";
+          b.textContent = "✅ Условие выполнено! Вернись в бота и нажми Проверить и участвовать";
+          document.body.appendChild(b);
+          setTimeout(() => b.remove(), 7000);
+        }).catch(() => {});
+    };
+    document.head.appendChild(s);
+  }
+}
+</script>
+<script>
 {
   const { icon, bubble, play } = window.BX;
   const ARM = "#2f9be6", DINA = "#e0457b", ERL = "#16a34a", ADM = "#d97706";

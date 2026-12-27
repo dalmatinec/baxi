@@ -1,0 +1,110 @@
+"""🎁 Конкурсы: условия, проверка подписок, тексты."""
+
+import logging
+import re
+from datetime import datetime, timedelta
+
+from aiogram import Bot
+
+from bot import config
+from bot.contest import store
+
+log = logging.getLogger(__name__)
+
+COND_TEXT = {"channel": "Подписаться на канал", "chat": "Вступить в чат Бакси", "bot": "Запустить бота",
+             "site": "Открыть наш сайт"}
+COND_ICON = {"channel": "📢", "chat": "💬", "bot": "🤖", "site": "🌐"}
+TIMES = ("18:00", "19:00", "20:00", "21:00", "22:00", "завтра 21:00")   # время итогов по кругу
+
+
+def chat_ref(link: str) -> str | None:
+    """https://t.me/baksi_news → @baksi_news. Пригласительную ссылку (+...) проверить нельзя: None."""
+    m = re.fullmatch(r"https?://t\.me/([A-Za-z]\w{3,31})/?", link or "")
+    return "@" + m.group(1) if m else None
+
+
+def ends_from(choice: str, now: datetime | None = None) -> float:
+    now = now or datetime.now(config.TZ)
+    tomorrow = choice.startswith("завтра")
+    hh, mm = (int(x) for x in choice.split()[-1].split(":"))
+    end = now.replace(hour=hh, minute=mm, second=0, microsecond=0)
+    if tomorrow or end <= now:
+        end += timedelta(days=1)
+    return end.timestamp()
+
+
+def when_text(ts: float) -> str:
+    end = datetime.fromtimestamp(ts, config.TZ)
+    today = datetime.now(config.TZ).date()
+    day = "сегодня" if end.date() == today else "завтра" if end.date() == today + timedelta(days=1) \
+        else end.strftime("%d.%m")
+    return f"{day} в {end:%H:%M}"
+
+
+async def links() -> dict[str, str]:
+    from bot.services import community
+    return await community.links()
+
+
+async def check(bot: Bot, row, user_id: int) -> dict[str, bool]:
+    """Что выполнено: {условие: да/нет}. Не проверить подписку (бот не админ в канале): считаем выполненным."""
+    have = await links()
+    out = {}
+    for c in store.conds_of(row):
+        if c == "bot":
+            out[c] = True
+        elif c == "site":
+            out[c] = await store.seen(row["id"], user_id)
+        else:
+            ref = chat_ref(have["channel" if c == "channel" else "chat"])
+            out[c] = True if ref is None else await is_member(bot, ref, user_id)
+    return out
+
+
+async def is_member(bot: Bot, ref: str, user_id: int) -> bool:
+    try:
+        m = await bot.get_chat_member(ref, user_id)
+    except Exception as exc:
+        log.info("Конкурс: не проверил %s в %s: %s", user_id, ref, exc)
+        return True   # бот не видит участников (не админ в канале): не наказываем человека
+    if m.status in ("creator", "administrator", "member"):
+        return True
+    return m.status == "restricted" and bool(getattr(m, "is_member", False))
+
+
+async def can_check(bot: Bot) -> list[str]:
+    """Чего не хватает боту для проверки: список предупреждений владельцу."""
+    have = await links()
+    warn = []
+    for c, name in (("channel", "канал"), ("chat", "чат")):
+        ref = chat_ref(have[c])
+        if not ref:
+            warn.append(f"{name}: ссылка не @username, подписку проверить нельзя")
+            continue
+        try:
+            me = await bot.get_chat_member(ref, bot.id)
+            if c == "channel" and me.status not in ("administrator", "creator"):
+                warn.append(f"{name} {ref}: бот не админ, подписку проверить нельзя")
+        except Exception:
+            warn.append(f"{name} {ref}: бот там не состоит")
+    return warn
+
+
+def post_text(row, people: int = 0) -> str:
+    lines = [f"{COND_ICON[c]} {COND_TEXT[c]}" for c in store.conds_of(row)]
+    return (f"🎁 <b>Розыгрыш {row['prize']}</b>\n\nУсловия:\n" + "\n".join(lines) +
+            f"\n\nИтоги {when_text(row['ends_at'])}, победителя выберет рандом 🎲"
+            + (f"\nУчастников: {people}" if people else ""))
+
+
+def status_text(row, done: dict[str, bool] | None) -> str:
+    lines = []
+    for c in store.conds_of(row):
+        mark = "✅" if (done or {}).get(c) or c == "bot" else "❌"
+        lines.append(f"{mark} {COND_TEXT[c]}")
+    return (f"🎁 <b>Розыгрыш {row['prize']}</b>\nИтоги {when_text(row['ends_at'])}\n\nВыполни условия:\n"
+            + "\n".join(lines))
+
+
+def site_url(cid: int) -> str:
+    return f"{config.SITE_URL}/baxi.html?cn={cid}" if config.SITE_URL else ""

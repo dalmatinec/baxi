@@ -56,6 +56,12 @@ async def cmd_start(message: Message, bot: Bot, state: FSMContext, command: Comm
                 return await message.answer(f"📜 <b>Правила чата {esc(c['title'] or '')}</b>\n\n"
                                             + typed_tags(c["rules_text"]), parse_mode="HTML")
         return await message.answer("📜 Правила этого чата пока не заданы.")
+    if args.startswith("cn") and args[2:].isdigit():   # 🎁 кнопка Участвовать из поста конкурса
+        try:
+            from bot.contest import dm as contest_dm
+            return await contest_dm.open_contest(message, bot, int(args[2:]))
+        except ImportError:
+            pass
     if args == "val":   # 💌 кнопка из подсказки: сразу валентинка
         from bot.handlers.extras import start_valentine
         return await start_valentine(message, message.from_user)

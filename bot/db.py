@@ -543,6 +543,11 @@ async def connect() -> None:
         pass
     from bot.services import sponsors   # 🤝 спонсоры в приветствии
     await sponsors.ensure()
+    try:   # 🎁 конкурсы: отдельная папка bot/contest
+        from bot.contest import store as contest_store
+        await contest_store.init()
+    except ImportError:
+        pass
     # другие боты (бот-друг) не участники: из топов, пары дня, репутации и игр. Юзернейм на «bot» бывает только у ботов
     await _db.execute("DELETE FROM users WHERE lower(username) LIKE '%bot'")
     await _db.commit()

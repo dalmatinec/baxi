@@ -1,0 +1,373 @@
+"""🎁 Конкурс в админке: /admin → Реклама → 🎁 Конкурс. Создать, запустить, список, победитель, объявить."""
+
+import asyncio
+import logging
+import random
+import time
+
+from aiogram import Bot, F, Router
+from aiogram.fsm.context import FSMContext
+from aiogram.fsm.state import State, StatesGroup
+from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
+
+from bot import config, db
+from bot.contest import logic, store
+from bot.handlers.admin.common import kb, show
+from bot.textutil import esc
+
+log = logging.getLogger(__name__)
+router = Router(name="contest_admin")
+PAGE = 30
+DEFAULT = {"prize": "20 USDT", "t": 3, "conds": ["channel", "chat", "bot", "site"], "to_channel": 1, "to_chats": 1}
+
+
+class ContestEdit(StatesGroup):
+    prize = State()
+    number = State()
+
+
+def _join_kb(username: str, cid: int) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(
+        text="🎁 Участвовать", url=f"https://t.me/{username}?start=cn{cid}", style="success")]])
+
+
+# ---------- меню ----------
+
+@router.callback_query(F.data == "cs:menu")
+async def cb_menu(cb: CallbackQuery, state: FSMContext) -> None:
+    await state.clear()
+    await _menu(cb)
+
+
+async def _menu(target) -> None:
+    row = await store.current()
+    if row is None:
+        return await show(target, "🎁 <b>Конкурсы</b>\n\nПост с кнопкой Участвовать, условия проверяю в личке, "
+                                  "список участников у тебя, вечером рандом.\n\nСейчас конкурсов нет.",
+                          kb([[("➕ Новый конкурс", "cs:new", "success")], [("⬅️ Реклама", "sec:ads")]]))
+    n = await store.count(row["id"])
+    last = await store.last_join(row["id"])
+    ago = f"{int((time.time() - last) // 60)} мин назад" if last else "пока никого"
+    state_line = "идёт" if row["status"] == "open" else "приём закончен"
+    text = (f"🎁 <b>Розыгрыш {esc(row['prize'])}</b> · {state_line}\nИтоги: {logic.when_text(row['ends_at'])}\n\n"
+            f"👥 Участников: <b>{n}</b>\n🕐 Последний: {ago}\n\n"
+            + (f"Для рандома в чате: <code>рандом {n}</code>, потом 🔢 По номеру" if n else ""))
+    if row["winner_uid"]:
+        w = await store.by_num(row["id"], row["winner_num"])
+        text += f"\n\n🏆 Выбран: номер {row['winner_num']}, {esc(w['name'] if w else '')}"
+    rows = [[("📋 Список", "cs:l:0"), ("🎲 Выбрать победителя", "cs:draw", "primary")],
+            [("🔢 По номеру", "cs:num"), ("⏹ Закончить приём" if row["status"] == "open" else "▶️ Открыть приём",
+                                          "cs:close" if row["status"] == "open" else "cs:open")],
+            [("📢 Пост в канал ещё раз", "cs:repost"), ("✖️ Отменить", "cs:cancel", "danger")],
+            [("⬅️ Реклама", "sec:ads")]]
+    await show(target, text, kb(rows))
+
+
+# ---------- новый конкурс ----------
+
+async def _draft(state: FSMContext) -> dict:
+    data = await state.get_data()
+    return {**DEFAULT, **data.get("draft", {})}
+
+
+async def _draft_screen(target, state: FSMContext) -> None:
+    d = await _draft(state)
+    conds = ", ".join((logic.COND_TEXT[c][:1].lower() + logic.COND_TEXT[c][1:]) for c in store.CONDS if c in d["conds"])
+    text = ("🎁 <b>Новый конкурс</b>\n\n"
+            f"1. Приз: <b>{esc(d['prize'])}</b>\n2. Итоги: <b>{logic.TIMES[d['t']]}</b>\n3. Условия: {conds}\n\n"
+            f"Пост: {'в канал' if d['to_channel'] else ''}{' и ' if d['to_channel'] and d['to_chats'] else ''}"
+            f"{'по чатам с рекламой' if d['to_chats'] else ''}{'никуда (только ссылка)' if not (d['to_channel'] or d['to_chats']) else ''}")
+    mark = lambda c: ("✅ " if c in d["conds"] else "❌ ") + {"channel": "Канал", "chat": "Чат", "site": "Сайт"}[c]  # noqa: E731
+    rows = [[("✏️ Приз", "cs:d:prize"), (f"🕘 {logic.TIMES[d['t']]}", "cs:d:t")],
+            [(mark("channel"), "cs:d:c:channel"), (mark("chat"), "cs:d:c:chat")],
+            [(mark("site"), "cs:d:c:site"), ("👁 Пост", "cs:d:view")],
+            [(("✅" if d["to_channel"] else "❌") + " В канал", "cs:d:ch"),
+             (("✅" if d["to_chats"] else "❌") + " По чатам", "cs:d:cc")],
+            [("🚀 Запустить", "cs:d:go", "success")], [("Отмена", "cs:menu")]]
+    await show(target, text, kb(rows))
+
+
+@router.callback_query(F.data == "cs:new")
+async def cb_new(cb: CallbackQuery, state: FSMContext) -> None:
+    if await store.current():
+        return await cb.answer("Сначала закончи или отмени текущий конкурс", show_alert=True)
+    await state.clear()
+    await state.update_data(draft=dict(DEFAULT))
+    await _draft_screen(cb, state)
+
+
+@router.callback_query(F.data.startswith("cs:d:"))
+async def cb_draft(cb: CallbackQuery, bot: Bot, state: FSMContext) -> None:
+    d = await _draft(state)
+    what = cb.data[5:]
+    if what == "prize":
+        await state.set_state(ContestEdit.prize)
+        return await show(cb, "✏️ Пришли приз одной строкой, например: 20 USDT", kb([[("Отмена", "cs:back")]]))
+    if what == "t":
+        d["t"] = (d["t"] + 1) % len(logic.TIMES)
+    elif what.startswith("c:"):
+        c = what[2:]
+        d["conds"] = [x for x in d["conds"] if x != c] if c in d["conds"] else d["conds"] + [c]
+    elif what == "ch":
+        d["to_channel"] = 0 if d["to_channel"] else 1
+    elif what == "cc":
+        d["to_chats"] = 0 if d["to_chats"] else 1
+    elif what == "view":
+        fake = {"id": 0, "prize": d["prize"], "ends_at": logic.ends_from(logic.TIMES[d["t"]]),
+                "conds": __import__("json").dumps(d["conds"])}
+        me = await bot.me()
+        await cb.answer()
+        await bot.send_message(cb.from_user.id, logic.post_text(fake), parse_mode="HTML",
+                               reply_markup=_join_kb(me.username or "", 0))
+        await state.update_data(draft=d)
+        return await _draft_screen(cb.message, state)
+    elif what == "go":
+        return await _launch(cb, bot, state, d)
+    await state.update_data(draft=d)
+    await cb.answer()
+    await _draft_screen(cb, state)
+
+
+@router.callback_query(F.data == "cs:back")
+async def cb_back(cb: CallbackQuery, state: FSMContext) -> None:
+    await state.set_state(None)
+    await _draft_screen(cb, state)
+
+
+@router.message(ContestEdit.prize, F.text)
+async def on_prize(message: Message, state: FSMContext) -> None:
+    d = await _draft(state)
+    d["prize"] = message.text.strip()[:60]
+    await state.set_state(None)
+    await state.update_data(draft=d)
+    await _draft_screen(message, state)
+
+
+async def _launch(cb: CallbackQuery, bot: Bot, state: FSMContext, d: dict) -> None:
+    if await store.current():
+        return await cb.answer("Уже идёт конкурс", show_alert=True)
+    cid = await store.create(d["prize"], logic.ends_from(logic.TIMES[d["t"]]), d["conds"])
+    row = await store.get(cid)
+    await state.clear()
+    await cb.answer("🚀 Запущен")
+    me = await bot.me()
+    html = logic.post_text(row)
+    notes = []
+    if d["to_channel"]:
+        ref = logic.chat_ref((await logic.links())["channel"])
+        try:
+            sent = await bot.send_message(ref, html, parse_mode="HTML", reply_markup=_join_kb(me.username or "", cid))
+            await store.update(cid, channel_msg=f"{sent.chat.id}:{sent.message_id}")
+            notes.append(f"📢 Пост в канале {ref}")
+        except Exception as exc:
+            notes.append(f"⚠️ В канал не отправил ({esc(str(exc)[:80])}): сделай бота админом канала")
+    if d["to_chats"]:
+        from bot.services import adorders
+        url = f"https://t.me/{me.username}?start=cn{cid}"
+        oid = await db.create_order(cb.from_user.id, "владелец", "groups", f"Конкурс {d['prize']}", 0, 1, "", "",
+                                    html, [[["🎁 Участвовать", url, "success"]]], "paid")
+        adorders.spawn(adorders.run_order(bot, await db.get_order(oid)))
+        notes.append("👥 Рассылка по чатам запущена, итог пришлю отдельно")
+    warn = await logic.can_check(bot) if ("channel" in d["conds"] or "chat" in d["conds"]) else []
+    link = f"https://t.me/{me.username}?start=cn{cid}"
+    await bot.send_message(cb.from_user.id, "🚀 <b>Конкурс запущен</b>\n\n" + "\n".join(notes)
+                           + (("\n\n⚠️ " + "\n⚠️ ".join(esc(w) for w in warn)) if warn else "")
+                           + f"\n\nСсылка для своих постов:\n<code>{link}</code>", parse_mode="HTML")
+    await _menu(cb.message)
+
+
+# ---------- идёт конкурс ----------
+
+@router.callback_query(F.data.startswith("cs:l:"))
+async def cb_list(cb: CallbackQuery) -> None:
+    row = await store.current()
+    if row is None:
+        return await cb.answer("Конкурса нет", show_alert=True)
+    page = int(cb.data[5:])
+    n = await store.count(row["id"])
+    pages = max(1, (n + PAGE - 1) // PAGE)
+    page = max(0, min(page, pages - 1))
+    people = await store.members(row["id"], page * PAGE, PAGE)
+    lines = [f"{m['num']}. {esc(m['name'])}" + (f" @{esc(m['username'])}" if m["username"] else "") for m in people]
+    nav = ([("◀️", f"cs:l:{page - 1}")] if page > 0 else []) + ([("▶️", f"cs:l:{page + 1}")] if page < pages - 1 else [])
+    await cb.answer()
+    await show(cb, f"📋 <b>Участники</b> · {n}" + (f" · стр. {page + 1} из {pages}" if pages > 1 else "")
+               + "\n\n" + ("\n".join(lines) or "Пока никого"), kb([nav, [("⬅️ Конкурс", "cs:menu")]]))
+
+
+async def _pick(bot: Bot, row, people: list, exclude: set[int]) -> tuple:
+    """Случайный участник, который до сих пор выполняет условия. (участник, сколько отсеяли)."""
+    rnd = random.SystemRandom()
+    pool = [m for m in people if m["user_id"] not in exclude]
+    rnd.shuffle(pool)
+    dropped = 0
+    for m in pool[:25]:
+        done = await logic.check(bot, row, m["user_id"])
+        if all(done.get(c, True) for c in ("channel", "chat")):
+            return m, dropped
+        dropped += 1
+    return None, dropped
+
+
+async def _winner_screen(target, row, m, note: str = "") -> None:
+    await show(target, f"🎲 <b>Победитель: номер {m['num']}</b>\n{esc(m['name'])}"
+                       + (f" @{esc(m['username'])}" if m["username"] else "") + "\n✅ Подписки на месте" + note,
+               kb([[("📢 Объявить в канале", "cs:ann", "success"), ("🔁 Перевыбрать", "cs:redraw")],
+                   [("⬅️ Конкурс", "cs:menu")]]))
+
+
+@router.callback_query(F.data.in_({"cs:draw", "cs:redraw"}))
+async def cb_draw(cb: CallbackQuery, bot: Bot) -> None:
+    row = await store.current()
+    if row is None:
+        return await cb.answer("Конкурса нет", show_alert=True)
+    people = await store.members(row["id"])
+    if not people:
+        return await cb.answer("Участников пока нет", show_alert=True)
+    await cb.answer("🎲 Выбираю...")
+    exclude = {row["winner_uid"]} if cb.data == "cs:redraw" and row["winner_uid"] else set()
+    m, dropped = await _pick(bot, row, people, exclude)
+    if m is None:
+        return await show(cb, "😔 Не нашёл никого, кто до сих пор выполняет условия.", kb([[("⬅️ Конкурс", "cs:menu")]]))
+    await store.update(row["id"], winner_uid=m["user_id"], winner_num=m["num"], status="closed")
+    await _winner_screen(cb, await store.get(row["id"]), m, f"\n\n<i>Отписались и пропущены: {dropped}</i>" if dropped else "")
+
+
+@router.callback_query(F.data == "cs:num")
+async def cb_num(cb: CallbackQuery, state: FSMContext) -> None:
+    row = await store.current()
+    if row is None:
+        return await cb.answer("Конкурса нет", show_alert=True)
+    await state.set_state(ContestEdit.number)
+    await show(cb, f"🔢 Пришли номер, который выпал в рандоме (от 1 до {await store.count(row['id'])})",
+               kb([[("Отмена", "cs:menu")]]))
+
+
+@router.message(ContestEdit.number, F.text)
+async def on_number(message: Message, bot: Bot, state: FSMContext) -> None:
+    row = await store.current()
+    if row is None or not message.text.strip().isdigit():
+        return await message.answer("Пришли номер цифрами")
+    m = await store.by_num(row["id"], int(message.text.strip()))
+    if m is None:
+        return await message.answer("Такого номера в списке нет")
+    done = await logic.check(bot, row, m["user_id"])
+    await state.clear()
+    if not all(done.get(c, True) for c in ("channel", "chat")):
+        return await message.answer(f"❌ Номер {m['num']} ({esc(m['name'])}) отписался от канала или чата. "
+                                    "Сделай рандом ещё раз.", parse_mode="HTML",
+                                    reply_markup=kb([[("🔢 Другой номер", "cs:num"), ("⬅️ Конкурс", "cs:menu")]]))
+    await store.update(row["id"], winner_uid=m["user_id"], winner_num=m["num"], status="closed")
+    await _winner_screen(message, row, m)
+
+
+@router.callback_query(F.data == "cs:ann")
+async def cb_announce(cb: CallbackQuery, bot: Bot) -> None:
+    row = await store.current()
+    if row is None or not row["winner_uid"]:
+        return await cb.answer("Сначала выбери победителя", show_alert=True)
+    m = await store.by_num(row["id"], row["winner_num"])
+    n = await store.count(row["id"])
+    from bot.textutil import mention
+    text = (f"🏆 <b>Итоги розыгрыша {esc(row['prize'])}</b>\n\nУчастников: {n}\n"
+            f"Победитель: {mention(m['user_id'], m['name'])} (номер {m['num']}) 🎉\n\nСпасибо всем! Следующий конкурс скоро 😼")
+    ref = logic.chat_ref((await logic.links())["channel"])
+    posted = False
+    if ref:
+        try:
+            await bot.send_message(ref, text, parse_mode="HTML")
+            posted = True
+        except Exception as exc:
+            log.info("Конкурс: итоги в канал не ушли: %s", exc)
+    from bot.contest import dm
+    try:
+        await bot.send_message(m["user_id"], f"🎉 <b>Поздравляю, ты выиграл {esc(row['prize'])}!</b>\n\n"
+                                             "Пришли сюда одним сообщением адрес кошелька USDT (TON или TRC20).",
+                               parse_mode="HTML")
+        dm.wait_wallet(m["user_id"], row["id"])
+        wrote = "✉️ Победителю написал за адресом USDT"
+    except Exception:
+        wrote = "⚠️ Победителю написать не смог (не открывал бота): свяжись сам"
+    await store.update(row["id"], status="done")
+    await cb.answer()
+    await show(cb, ("📢 Итоги опубликованы в канале\n" if posted else "⚠️ В канал не отправил, текст ниже\n")
+               + wrote + "\n\n" + text, kb([[("⬅️ Реклама", "sec:ads")]]))
+
+
+@router.callback_query(F.data.in_({"cs:close", "cs:open"}))
+async def cb_close(cb: CallbackQuery, state: FSMContext) -> None:
+    row = await store.current()
+    if row is None:
+        return await cb.answer()
+    await store.update(row["id"], status="closed" if cb.data == "cs:close" else "open", notified=1)
+    await cb.answer("Приём закрыт" if cb.data == "cs:close" else "Приём снова открыт")
+    await _menu(cb)
+
+
+@router.callback_query(F.data == "cs:repost")
+async def cb_repost(cb: CallbackQuery, bot: Bot) -> None:
+    row = await store.current()
+    if row is None:
+        return await cb.answer()
+    ref = logic.chat_ref((await logic.links())["channel"])
+    me = await bot.me()
+    try:
+        await bot.send_message(ref, logic.post_text(row, await store.count(row["id"])), parse_mode="HTML",
+                               reply_markup=_join_kb(me.username or "", row["id"]))
+        await cb.answer("📢 Отправил в канал", show_alert=True)
+    except Exception:
+        await cb.answer("Не отправил: бот должен быть админом канала", show_alert=True)
+
+
+@router.callback_query(F.data == "cs:cancel")
+async def cb_cancel(cb: CallbackQuery) -> None:
+    await show(cb, "✖️ Отменить конкурс? Список участников останется в базе, но приём закроется навсегда.",
+               kb([[("Да, отменить", "cs:cancel!", "danger"), ("Нет", "cs:menu")]]))
+
+
+@router.callback_query(F.data == "cs:cancel!")
+async def cb_cancel_yes(cb: CallbackQuery) -> None:
+    row = await store.current()
+    if row:
+        await store.update(row["id"], status="cancelled")
+    await cb.answer("Конкурс отменён")
+    await _menu(cb)
+
+
+@router.callback_query(F.data.startswith("cs:paid:"))
+async def cb_paid(cb: CallbackQuery, bot: Bot) -> None:
+    row = await store.get(int(cb.data.split(":")[2]))
+    if row is None:
+        return await cb.answer()
+    await store.update(row["id"], paid=1)
+    try:
+        await bot.send_message(row["winner_uid"], f"✅ Приз {esc(row['prize'])} выплачен! Спасибо за участие 🎉",
+                               parse_mode="HTML")
+    except Exception:
+        pass
+    await cb.answer("✅ Отмечено, победителю написал", show_alert=True)
+    try:
+        await cb.message.edit_reply_markup(reply_markup=None)
+    except Exception:
+        pass
+
+
+# ---------- время вышло: закрыть приём и написать владельцу ----------
+
+async def run_scheduler(bot: Bot) -> None:
+    while True:
+        try:
+            for row in await store.due():
+                await store.update(row["id"], status="closed", notified=1)
+                n = await store.count(row["id"])
+                for owner in config.OWNER_IDS:
+                    try:
+                        await bot.send_message(owner, f"⏰ <b>Розыгрыш {esc(row['prize'])}</b>: приём закончен\n"
+                                                      f"👥 Участников: <b>{n}</b>\n\nРандом в чате: <code>рандом {n}</code>"
+                                                      " или выбери победителя кнопкой.", parse_mode="HTML",
+                                               reply_markup=kb([[("🎁 Открыть конкурс", "cs:menu", "success")]]))
+                    except Exception:
+                        pass
+        except Exception:
+            log.exception("Конкурс: проверка времени")
+        await asyncio.sleep(60)
