@@ -26,7 +26,7 @@ DEFAULT = [
              "называете убийцу. Напиши <b>детектив</b> или /detective", "buttons": [], "games": True},
     {"html": "☢️ Сможете прожить 7 дней после катастрофы? Вылазки, общее убежище, болезни и мародёры. "
              "Напиши <b>последний день</b> или /survival", "buttons": [], "games": True},
-    {"html": "🎮 Все большие игры чата в одном месте: напиши <b>игры</b> или /games", "buttons": [], "games": True},
+    {"html": "🎮 Все большие игры чата в одном месте: напиши /play", "buttons": [], "games": True},
     {"html": "⚔️ Хотите поспорить? Напиши <b>спор дня</b>, и я устрою голосование. Через час объявлю, кто победил",
      "buttons": [], "spor": True},
     {"html": "💌 Хочешь анонимно признаться кому-то из чата? Напиши мне в личку слово <b>валентинка</b>. "
@@ -45,6 +45,9 @@ async def load() -> list[dict]:
         await db.kv_set("tips", json.dumps(DEFAULT, ensure_ascii=False))
         await db.kv_set("tips_version", TIPS_VERSION)
     raw = await db.kv_get("tips")
+    if raw and "<b>игры</b> или /games" in raw:   # 27.12.2026: слово «игры» и /games больше не про большие игры
+        raw = raw.replace("напиши <b>игры</b> или /games", "напиши /play")
+        await db.kv_set("tips", raw)
     try:
         return json.loads(raw) if raw else [dict(t) for t in DEFAULT]
     except ValueError:

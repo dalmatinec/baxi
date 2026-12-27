@@ -54,10 +54,14 @@ def _by(message: Message) -> int:
 @router.message(F.text, _filter)
 async def on_command(message: Message, bot: Bot, mod: logic.Parsed, chat_row=None) -> None:
     action = mod.action
-    if not (await store.settings(message.chat.id)).get("enabled"):
-        raise SkipHandler   # 👮 в этом чате команды выключены (по умолчанию): дальше старые /call, рандом и болтовня
     if chat_row is not None and chat_row["free"]:   # 💳 по подписке: в бесплатном чате молчим, там может быть другой бот
         raise SkipHandler
+    if action in GAME_ACTIONS and mod.slash:   # 🎮 игры с записью (/games, /rulls...): свой выключатель, не модерация
+        if not (await rights.message_can(bot, message, PIN) and await rights.message_can(bot, message, DELETE)):
+            raise SkipHandler
+        return await _admin_feature(message, bot, action, logic.split_args(mod.rest, action))
+    if not (await store.settings(message.chat.id)).get("enabled"):
+        raise SkipHandler   # 👮 в этом чате команды выключены (по умолчанию): дальше старые /call, рандом и болтовня
     args = logic.split_args(mod.rest, action)
     if not mod.slash and args.extra and (action not in logic.TAKES_TEXT
                                          or (action == "pin" and args.extra.lower() != "тихо")):

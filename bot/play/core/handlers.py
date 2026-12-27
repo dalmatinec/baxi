@@ -1,6 +1,6 @@
 """Запуск больших игр в чате и кнопки лобби.
 
-Словами или командой: «игры» или /games: витрина; «аукцион» /auction, «детектив» /detective,
+Витрина: /play или /baksi → Игры (слово «игры» и /games не трогаем, /games это игры с записью); «аукцион» /auction, «детектив» /detective,
 «последний день» /survival: сразу лобби. Работает, если в чате включены игры (Фишки → Игры)."""
 
 import re
@@ -25,7 +25,7 @@ def _norm(text: str) -> str:
 
 def _which(text: str) -> str | None:
     t = _norm(text)
-    if t in ("игры", "/games", "/play", "большие игры"):
+    if t == "/play":   # витрина только командой: слово «игры» и /games не трогаем (/games: игры с записью)
         return "menu"
     for m in play.games():
         if t in m.INFO["words"]:

@@ -14,7 +14,7 @@ from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMar
 
 from bot.guard.debts import store as debts
 from bot.guard.lobby import logic, store
-from bot.guard.lobby.texts import (BTN_AGAIN, BTN_BIG, BTN_BINGO, BTN_CLOSE, BTN_END, BTN_JOIN, BTN_RANDOM, BTN_REOPEN,
+from bot.guard.lobby.texts import (BTN_AGAIN, BTN_BINGO, BTN_CLOSE, BTN_END, BTN_JOIN, BTN_RANDOM, BTN_REOPEN,
                                    BTN_ROUL, BTN_SHOOT, BTN_SPORT, GAME_NAMES, JOIN_EMOJI, render)
 from bot.middlewares import GROUPS
 from bot.guard.moderation import actions, rights
@@ -303,14 +303,6 @@ async def menu(message: Message, bot: Bot) -> None:
                  b(text=BTN_SHOOT, callback_data="lg:shoot", style="primary")],
                 [b(text=BTN_BINGO, callback_data="lg:bingo", style="primary"),
                  b(text=BTN_SPORT, callback_data="lg:sport", style="primary")]]
-        try:   # 🏆 большие игры (bot/play), если есть и включены в чате
-            import bot.play  # noqa: F401
-            from bot import db
-            chat = await db.get_chat(chat_id)
-            if chat is not None and chat["biggames"] and not chat["free"]:
-                rows.append([b(text=BTN_BIG, callback_data="pl:menu", style="success")])
-        except ImportError:
-            pass
         return await say(bot, chat_id, await render("lb_menu"), reply_to=message,
                          markup=InlineKeyboardMarkup(inline_keyboard=rows))
     kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=BTN_END, callback_data="lg:end")]])
@@ -352,6 +344,9 @@ async def on_menu(cb: CallbackQuery, bot: Bot) -> None:
         return await cb.answer("🔒 Игры с записью доступны по подписке. Подключает админ в настройках чата",
                                show_alert=True)
     what = cb.data[3:]
+    if what in logic.KINDS and not (await mod_store.settings(msg.chat.id))[SETTING[what]]:   # выключено: только всплывашка
+        return await cb.answer(f"{GAME_NAMES[what]} выключена в этом чате. Включить: /settings → 🛡 Управление → "
+                               "🎮 Игры с записью", show_alert=True)
     if what == "bingo":
         await cb.answer()
         kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔔 Хочу бинго", callback_data="lg:bwant",
