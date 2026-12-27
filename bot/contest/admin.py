@@ -102,19 +102,14 @@ async def cb_check_all(cb: CallbackQuery, bot: Bot) -> None:
     await show(cb, text, kb(rows + [[("🔄 Ещё раз", "cs:chk"), ("⬅️ Конкурс", "cs:menu")]]))
 
 
-@router.callback_query(F.data == "cs:nag")
-async def cb_nag(cb: CallbackQuery, bot: Bot) -> None:
-    """Неподписанным участникам в личку карточка: чего не хватает, кнопки канала и чата, проверить."""
+async def nag(bot: Bot, row, force: bool = False) -> tuple[int, int]:
+    """Участникам, у кого сейчас не хватает канала или чата, карточка в личку. Без force каждому один раз."""
     import asyncio
     from bot.contest.dm import _keyboard
-    row = await store.current()
-    if row is None or row["status"] != "open":
-        return await cb.answer("Приём уже закончен", show_alert=True)
-    if await logic.can_check(bot):
-        return await cb.answer("Сначала сделай бота админом в канале и чате", show_alert=True)
-    await cb.answer("📩 Рассылаю...")
     sent = failed = 0
     for m in await store.members(row["id"]):
+        if m["nagged"] and not force:
+            continue
         done = await logic.check(bot, row, m["user_id"])
         if all(done.get(c, True) for c in ("channel", "chat")):
             continue
@@ -126,7 +121,20 @@ async def cb_nag(cb: CallbackQuery, bot: Bot) -> None:
             sent += 1
         except Exception:
             failed += 1
+        await store.set_nagged(row["id"], m["user_id"])
         await asyncio.sleep(0.05)
+    return sent, failed
+
+
+@router.callback_query(F.data == "cs:nag")
+async def cb_nag(cb: CallbackQuery, bot: Bot) -> None:
+    row = await store.current()
+    if row is None or row["status"] != "open":
+        return await cb.answer("Приём уже закончен", show_alert=True)
+    if await logic.can_check(bot):
+        return await cb.answer("Сначала сделай бота админом в канале и чате", show_alert=True)
+    await cb.answer("📩 Рассылаю...")
+    sent, failed = await nag(bot, row, force=True)
     await show(cb, f"📩 <b>Напоминание отправлено</b>\n\n✅ Дошло: <b>{sent}</b>"
                    + (f"\n❌ Не дошло (заблокировали бота): {failed}" if failed else ""),
                kb([[("🔍 Проверить подписки", "cs:chk"), ("⬅️ Конкурс", "cs:menu")]]))
@@ -475,9 +483,20 @@ async def cb_push(cb: CallbackQuery, bot: Bot) -> None:
 
 # ---------- время вышло: закрыть приём и написать владельцу ----------
 
+NAG_EVERY = 15 * 60   # раз в 15 минут сам напоминает новым неподписанным участникам
+
+
 async def run_scheduler(bot: Bot) -> None:
+    last_nag = 0.0
     while True:
         try:
+            if time.time() - last_nag >= NAG_EVERY:
+                last_nag = time.time()
+                row = await store.current()
+                if row and row["status"] == "open" and not await logic.can_check(bot):
+                    sent, failed = await nag(bot, row)
+                    if sent or failed:
+                        log.info("Конкурс %s: напомнил неподписанным %s, не дошло %s", row["id"], sent, failed)
             for row in await store.repeat_due():
                 n = await push(bot, row)
                 log.info("Конкурс %s: повтор поста в %s чатов", row["id"], n)

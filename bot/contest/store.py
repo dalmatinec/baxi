@@ -55,6 +55,16 @@ async def init() -> None:
     for name, ddl in NEW_COLUMNS.items():
         if name not in have:
             await db.conn().execute(f"ALTER TABLE contests ADD COLUMN {name} {ddl}")
+    async with db.conn().execute("PRAGMA table_info(contest_members)") as cur:
+        mcols = {r[1] for r in await cur.fetchall()}
+    if "nagged" not in mcols:   # когда отправили напоминание «не хватает условий» (0: ещё нет)
+        await db.conn().execute("ALTER TABLE contest_members ADD COLUMN nagged REAL NOT NULL DEFAULT 0")
+    await db.conn().commit()
+
+
+async def set_nagged(cid: int, user_id: int) -> None:
+    await db.conn().execute("UPDATE contest_members SET nagged = ? WHERE contest_id = ? AND user_id = ?",
+                            (time.time(), cid, user_id))
     await db.conn().commit()
 
 
