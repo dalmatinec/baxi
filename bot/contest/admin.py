@@ -98,7 +98,38 @@ async def cb_check_all(cb: CallbackQuery, bot: Bot) -> None:
             + ("\n\n" + "\n".join(bad[:25]) + ("\n..." if len(bad) > 25 else "") if bad else "")
             + ("\n\n⚠️ " + "\n⚠️ ".join(warn) if warn else "")
             + "\n\n<i>При выборе победителя неподписанные пропускаются сами.</i>")
-    await show(cb, text, kb([[("🔄 Ещё раз", "cs:chk"), ("⬅️ Конкурс", "cs:menu")]]))
+    rows = [[(f"📩 Напомнить им ({len(bad)})", "cs:nag", "success")]] if bad and not warn else []
+    await show(cb, text, kb(rows + [[("🔄 Ещё раз", "cs:chk"), ("⬅️ Конкурс", "cs:menu")]]))
+
+
+@router.callback_query(F.data == "cs:nag")
+async def cb_nag(cb: CallbackQuery, bot: Bot) -> None:
+    """Неподписанным участникам в личку карточка: чего не хватает, кнопки канала и чата, проверить."""
+    import asyncio
+    from bot.contest.dm import _keyboard
+    row = await store.current()
+    if row is None or row["status"] != "open":
+        return await cb.answer("Приём уже закончен", show_alert=True)
+    if await logic.can_check(bot):
+        return await cb.answer("Сначала сделай бота админом в канале и чате", show_alert=True)
+    await cb.answer("📩 Рассылаю...")
+    sent = failed = 0
+    for m in await store.members(row["id"]):
+        done = await logic.check(bot, row, m["user_id"])
+        if all(done.get(c, True) for c in ("channel", "chat")):
+            continue
+        text = ("⚠️ <b>Ты ещё не участвуешь</b>\n\nТвой номер в списке есть, но не все условия выполнены. "
+                "Без них выиграть нельзя: перед итогами я проверяю каждого.\n\n" + logic.status_text(row, done)
+                + "\n\nПодпишись и нажми ✅ Проверить")
+        try:
+            await bot.send_message(m["user_id"], text, parse_mode="HTML", reply_markup=await _keyboard(row, done))
+            sent += 1
+        except Exception:
+            failed += 1
+        await asyncio.sleep(0.05)
+    await show(cb, f"📩 <b>Напоминание отправлено</b>\n\n✅ Дошло: <b>{sent}</b>"
+                   + (f"\n❌ Не дошло (заблокировали бота): {failed}" if failed else ""),
+               kb([[("🔍 Проверить подписки", "cs:chk"), ("⬅️ Конкурс", "cs:menu")]]))
 
 
 # ---------- новый конкурс ----------
