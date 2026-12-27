@@ -68,7 +68,11 @@ BUILTIN = {   # лоты без картинок, если в библиотек
 
 
 async def settings() -> dict:
-    return await store.settings("auction", DEFAULTS)
+    s = await store.settings("auction", DEFAULTS)
+    if not s.get("off_1228"):   # 28.12: владелец убрал аукцион, включить обратно можно на экране игры
+        s["on"], s["off_1228"] = 0, 1
+        await store.save_settings("auction", s)
+    return s
 
 
 def _cycle(steps, cur):

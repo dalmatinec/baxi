@@ -40,10 +40,12 @@ async def play_filter(message: Message, chat_row=None) -> dict | bool:
     return {"what": key} if key else False
 
 
-def showcase() -> tuple[str, object]:
+async def showcase() -> tuple[str, object]:
     lines = ["🎮 <b>Игры Бакси</b>\n"]
     rows, line = [], []
     for m in play.games():
+        if hasattr(m, "settings") and not (await m.settings()).get("on", 1):
+            continue   # выключенную владельцем игру не показываем
         i = m.INFO
         lines.append(f"{i['emoji']} <b>{esc(i['title'])}</b>: {i['min']}-{i['max']} чел., {i['time']}")
         line.append((f"{i['emoji']} {i['button']}", f"pl:i:{i['key']}", "primary"))
@@ -78,10 +80,29 @@ async def _open(bot: Bot, chat_id: int, title: str, m, user, thread=None) -> str
                                                                              user.username), thread)
 
 
+_STOP_RE = re.compile(r"^\s*(стоп игра|стоп игру|стоп детектив|остановить игру|/stopplay(@\w+)?)\s*$", re.I)
+
+
+def _stop_filter(message: Message) -> bool:
+    return bool(_STOP_RE.match(message.text or "")) and lb.get(message.chat.id) is not None
+
+
+@router.message(F.chat.type.in_(GROUPS), F.text, _stop_filter)
+async def on_stop(message: Message, bot: Bot) -> None:
+    """⏹ стоп игра: организатор, админ чата или владелец бота останавливают большую игру."""
+    lob = lb.get(message.chat.id)
+    uid = message.from_user.id if message.from_user else 0
+    if lob is None or not (uid in config.OWNER_IDS or lb.can_control(lob, uid)
+                           or await perms.is_real_admin_id(bot, message.chat.id, uid)):
+        return
+    who = "админ" if uid not in config.OWNER_IDS else "владелец бота"
+    await lb.stop(bot, lob, who)
+
+
 @router.message(F.chat.type.in_(GROUPS), F.text, play_filter)
 async def on_word(message: Message, bot: Bot, what: str, chat_row) -> None:
     if what == "menu":
-        text, markup = showcase()
+        text, markup = await showcase()
         await message.reply(text, parse_mode="HTML", reply_markup=markup)
         return
     m = play.game(what)
@@ -95,7 +116,7 @@ async def on_word(message: Message, bot: Bot, what: str, chat_row) -> None:
 
 @router.callback_query(F.data == "pl:menu")
 async def cb_menu(cb: CallbackQuery) -> None:
-    text, markup = showcase()
+    text, markup = await showcase()
     await cb.answer()
     try:
         await cb.message.edit_text(text, parse_mode="HTML", reply_markup=markup)
@@ -219,7 +240,7 @@ async def join_from_dm(bot: Bot, message: Message, arg: str) -> bool:
 @router.callback_query(F.data == "pl:dm")
 async def cb_dm_games(cb: CallbackQuery) -> None:
     """🎮 Игры из главного меню лички: какие есть и как запустить в чате."""
-    text, _ = showcase()
+    text, _ = await showcase()
     rows, line = [], []
     for m in play.games():
         line.append((f"{m.INFO['emoji']} {m.INFO['button']}", f"pl:dmi:{m.INFO['key']}", "primary"))

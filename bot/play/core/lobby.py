@@ -231,7 +231,22 @@ async def start(bot: Bot, lob: Lobby) -> None:
                                     parse_mode="HTML")
     except Exception:
         pass
-    asyncio.create_task(_run(bot, lob))
+    lob.run_task = asyncio.create_task(_run(bot, lob))   # ⏹ стоп игра отменяет эту задачу
+
+
+async def stop(bot: Bot, lob: Lobby, by: str) -> None:
+    """⏹ Остановить игру: в наборе это отмена, на ходу обрываем задачу игры."""
+    if lob.state == "lobby":
+        return await cancel(bot, lob, f"Игру остановил {by}.")
+    lob.state = "done"
+    ACTIVE.pop(lob.chat_id, None)
+    task = getattr(lob, "run_task", None)
+    if task and not task.done():
+        task.cancel()
+    try:
+        await lob.send(bot, f"⏹ <b>{esc(lob.info['title'])}</b>: игру остановил {by}. Монеты не начислены.")
+    except Exception:
+        pass
 
 
 async def _run(bot: Bot, lob: Lobby) -> None:
@@ -241,6 +256,8 @@ async def _run(bot: Bot, lob: Lobby) -> None:
         if chat is not None:
             ai.CURRENT_CHAT.set(chat)
         await lob.game.run(bot, lob)
+    except asyncio.CancelledError:
+        pass   # ⏹ остановили командой
     except Exception:
         log.exception("Игра %s в чате %s упала", lob.key, lob.chat_id)
         try:
