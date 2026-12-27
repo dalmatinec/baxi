@@ -65,11 +65,30 @@ async def is_member(bot: Bot, ref: str, user_id: int) -> bool:
     try:
         m = await bot.get_chat_member(ref, user_id)
     except Exception as exc:
-        log.info("Конкурс: не проверил %s в %s: %s", user_id, ref, exc)
-        return True   # бот не видит участников (не админ в канале): не наказываем человека
+        # не смогли проверить: НЕ засчитываем (раньше засчитывали, и в список попадали неподписанные)
+        log.warning("Конкурс: не проверил %s в %s: %s", user_id, ref, exc)
+        await _warn_owner(bot, ref, exc)
+        return False
     if m.status in ("creator", "administrator", "member"):
         return True
     return m.status == "restricted" and bool(getattr(m, "is_member", False))
+
+
+_warned: dict[str, float] = {}
+
+
+async def _warn_owner(bot: Bot, ref: str, exc: Exception) -> None:
+    """Раз в час говорим владельцу, что подписку в канале/чате проверить нельзя (обычно бот не админ)."""
+    import time
+    if time.time() - _warned.get(ref, 0) < 3600:
+        return
+    _warned[ref] = time.time()
+    try:
+        from bot import notify
+        await notify.owners(bot, f"⚠️ <b>Конкурс:</b> не могу проверить подписку в {ref}. Сделай бота админом там, "
+                                 f"иначе никто не сможет участвовать.\n<i>{str(exc)[:150]}</i>")
+    except Exception:
+        pass
 
 
 async def can_check(bot: Bot) -> list[str]:

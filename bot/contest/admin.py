@@ -69,9 +69,36 @@ async def _menu(target) -> None:
             [("📋 Список", "cs:l:0"), ("🎲 Выбрать победителя", "cs:draw", "primary")],
             [("🔢 По номеру", "cs:num"), ("⏹ Закончить приём" if row["status"] == "open" else "▶️ Открыть приём",
                                           "cs:close" if row["status"] == "open" else "cs:open")],
-            [("📢 Пост в канал ещё раз", "cs:repost"), ("✖️ Отменить", "cs:cancel", "danger")],
-            [("⬅️ Реклама", "sec:ads")]]
+            [("🔍 Проверить подписки", "cs:chk"), ("📢 Пост в канал ещё раз", "cs:repost")],
+            [("✖️ Отменить", "cs:cancel", "danger"), ("⬅️ Реклама", "sec:ads")]]
     await show(target, text, kb(rows))
+
+
+@router.callback_query(F.data == "cs:chk")
+async def cb_check_all(cb: CallbackQuery, bot: Bot) -> None:
+    """Сколько участников прямо сейчас подписаны на канал и чат."""
+    import asyncio
+    row = await store.current()
+    if row is None:
+        return await cb.answer("Конкурса нет", show_alert=True)
+    people = await store.members(row["id"])
+    await cb.answer("🔍 Проверяю, это займёт немного времени...")
+    ok, bad = 0, []
+    for m in people:
+        done = await logic.check(bot, row, m["user_id"])
+        if all(done.get(c, True) for c in ("channel", "chat")):
+            ok += 1
+        else:
+            miss = [n for c, n in (("channel", "канал"), ("chat", "чат")) if not done.get(c, True)]
+            bad.append(f"{m['num']}. {esc(m['name'])}: нет {', '.join(miss)}")
+        await asyncio.sleep(0.05)
+    warn = await logic.can_check(bot)
+    text = (f"🔍 <b>Проверка подписок</b>\n\n✅ Выполняют условия: <b>{ok}</b> из {len(people)}\n"
+            f"❌ Не подписаны сейчас: <b>{len(bad)}</b>"
+            + ("\n\n" + "\n".join(bad[:25]) + ("\n..." if len(bad) > 25 else "") if bad else "")
+            + ("\n\n⚠️ " + "\n⚠️ ".join(warn) if warn else "")
+            + "\n\n<i>При выборе победителя неподписанные пропускаются сами.</i>")
+    await show(cb, text, kb([[("🔄 Ещё раз", "cs:chk"), ("⬅️ Конкурс", "cs:menu")]]))
 
 
 # ---------- новый конкурс ----------
