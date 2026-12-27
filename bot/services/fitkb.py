@@ -6,7 +6,7 @@
 2) ряд из нескольких кнопок, который не влезет даже в самый широкий пузырь, раскладываем по одной в ряд;
 3) если пузырь уже, чем нужно кнопкам, дописываем в конец текста невидимые знаки (пустой шрифт Брайля),
    и пузырь становится шире. Видимый текст не меняется.
-Работает для текстовых сообщений (send_message, edit_message_text). У фото ширину задаёт сама картинка."""
+Работает только в группах и только для текстовых сообщений. Личку не трогаем: там раскладка как задумана."""
 
 import html
 import math
@@ -86,8 +86,9 @@ async def fit_requests(make_request, bot, method):
             if rows and isinstance(method.text, str):
                 mode = method.parse_mode if isinstance(method.parse_mode, str) else ""
                 chat = getattr(method, "chat_id", None)
-                group = isinstance(chat, str) or (isinstance(chat, int) and chat < 0)
-                text, new_rows = fit(method.text, rows, mode.upper() == "HTML", MAXW_GROUP if group else MAXW)
+                if not (isinstance(chat, str) or (isinstance(chat, int) and chat < 0)):
+                    return await make_request(bot, method)   # личка как была: только чаты (игры, выбор игры)
+                text, new_rows = fit(method.text, rows, mode.upper() == "HTML", MAXW_GROUP)
                 if text != method.text or new_rows != rows:
                     method = method.model_copy(update={"text": text,
                                                        "reply_markup": InlineKeyboardMarkup(inline_keyboard=new_rows)})
