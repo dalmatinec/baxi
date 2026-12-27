@@ -53,7 +53,7 @@ DEFAULTS = {"on": 1, "rounds": 3, "minutes": 1, "prize": [1000, 500, 250]}
 ROUNDS_STEPS, MINUTES_STEPS = (2, 3, 4), (1, 2, 3, 5)   # 28.12: по минуте, как мафия
 PRIZE_STEPS = ([500, 250, 100], [1000, 500, 250], [2000, 1000, 500])
 ACTIONS = 2
-ACCUSE_SECONDS = 60
+ACCUSE_SECONDS = 30
 
 MEN = ["Арман", "Ерлан", "Данияр", "Тимур", "Сергей", "Марат", "Олжас", "Игорь", "Руслан", "Бауыржан"]
 WOMEN = ["Динара", "Жанна", "Айгерим", "Ольга", "Камила", "Асель", "Марина", "Салтанат", "Алия", "Елена"]
@@ -484,7 +484,7 @@ async def _reply(g: Game, k: int, question: str) -> str:
 async def _final(bot: Bot, g: Game) -> None:
     g.phase = "accuse"
     await g.lob.send(bot, f"⚖️ <b>Время обвинения!</b>\nВ личке выберите убийцу и мотив. На это "
-                          f"{ACCUSE_SECONDS // 60} мин {ACCUSE_SECONDS % 60} сек.")
+                          f"{ACCUSE_SECONDS} сек.")
     c = g.lob.chat_id
     rows = [[(f"🔪 {s['name']}", f"dt:a:{c}:{k}") for k, s in enumerate(g.case["cast"])][i:i + 2] for i in (0, 2)]
     for u in g.lob.players:

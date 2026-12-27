@@ -447,7 +447,7 @@ NEW_COLUMNS = {
         "greet_text": "TEXT NOT NULL DEFAULT ''",         # свой текст приветствия (HTML), пусто: бот придумывает
         "rules_text": "TEXT NOT NULL DEFAULT ''",         # правила чата (HTML): /rules, кнопка под приветствием
         "greet_rules_btn": "INTEGER NOT NULL DEFAULT 1",  # кнопка 📜 Правила под приветствием
-        "biggames": "INTEGER NOT NULL DEFAULT 0",         # 🏆 большие игры (аукцион, детектив, последний день)
+        "biggames": "INTEGER NOT NULL DEFAULT 0",         # 🏆 большие игры (детектив, последний день)
         "greet_buttons": "TEXT NOT NULL DEFAULT ''",      # свои кнопки под приветствием (JSON, до 5)
         "last_qday": "TEXT NOT NULL DEFAULT ''",          # когда последний раз задавали
         "qday_queue": "TEXT NOT NULL DEFAULT ''",         # свои вопросы дня от админа, по строке

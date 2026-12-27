@@ -22,8 +22,6 @@ REF_TIP = {"html": "💸 Зарабатывай с Бакси: <b>30%</b> с к�
            "buttons": [[["💸 Получить ссылку", "https://t.me/{bot}?start=ref", "success"]]], "main": True}
 # 2026-12: старые подсказки убраны, теперь про игры и новые фишки (см. load: один раз заменяет список)
 DEFAULT = [
-    {"html": "🔨 Устроим аукцион? Подделки, проклятые вещи и редкие сокровища, а в конце я вскрываю настоящие цены. "
-             "Напиши <b>аукцион</b> или /auction", "buttons": [], "games": True},
     {"html": "🔍 Любите детективы? Я загадаю убийство, вы ищете улики и допрашиваете подозреваемых, а потом тайно "
              "называете убийцу. Напиши <b>детектив</b> или /detective", "buttons": [], "games": True},
     {"html": "☢️ Сможете прожить 7 дней после катастрофы? Вылазки, общее убежище, болезни и мародёры. "
@@ -48,6 +46,12 @@ async def load() -> list[dict]:
         await db.kv_set("tips", json.dumps(DEFAULT, ensure_ascii=False))
         await db.kv_set("tips_version", TIPS_VERSION)
     raw = await db.kv_get("tips")
+    if raw and "аукцион" in raw:   # 28.12: аукцион убран, его подсказку тоже
+        try:
+            raw = json.dumps([t for t in json.loads(raw) if "аукцион" not in t.get("html", "")], ensure_ascii=False)
+            await db.kv_set("tips", raw)
+        except ValueError:
+            pass
     if raw and "<b>игры</b> или /games" in raw:   # 27.12.2026: слово «игры» и /games больше не про большие игры
         raw = raw.replace("напиши <b>игры</b> или /games", "напиши /play")
         await db.kv_set("tips", raw)

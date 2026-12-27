@@ -252,7 +252,7 @@ async def cb_dm_games(cb: CallbackQuery) -> None:
     rows.append([("⬅️ Меню", "sc:start")])
     text = text.replace("Все команды: /baksi", "Запускаются в чате, где есть Бакси")
     await cb.answer()
-    await _dm_show(cb, text + "\n\nНапиши в чате название игры, например <b>аукцион</b>, или /games.", lb.kb(rows))
+    await _dm_show(cb, text + "\n\nНапиши в чате название игры, например <b>детектив</b>, или /play.", lb.kb(rows))
 
 
 @router.callback_query(F.data.startswith("pl:dmi:"))

@@ -1,4 +1,4 @@
-"""🎮 Большие игры Бакси: аукцион, детектив, последний день. Всё в этой папке.
+"""🎮 Большие игры Бакси: детектив, последний день. Всё в этой папке.
 
 Убрать игры целиком: удалить папку bot/play, остальной бот работает (места подключения обёрнуты в try).
 Откатить к состоянию до игр: ветка before-games в GitHub.
@@ -10,7 +10,7 @@ import importlib
 import logging
 
 log = logging.getLogger(__name__)
-GAMES = ["auction", "detective", "survival"]
+GAMES = ["detective", "survival"]   # 🔨 auction убран 28.12 (код в папке остался)
 
 
 def _mods():
