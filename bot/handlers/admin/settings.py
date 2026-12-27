@@ -458,7 +458,7 @@ async def _plans_screen(target) -> None:
                                  [("Лимит пробного чата в день:", "noop")],
                                  [(("✓ " if st["trial_cents"] == v else "") + (f"${v / 100:.2f}" if v else "без лимита"),
                                    f"cfg:pl:trial_cents:{v}") for v in PLAN_STEPS["trial_cents"]],
-                                 [("🎭 Общий характер для бесплатных", "cfg:pl:persona")],
+                                 [("🎭 Характер бесплатных", "cfg:pl:persona")],
                                  [("⬅️ Система", "cfg:menu"), BACK_MENU]]))
 
 

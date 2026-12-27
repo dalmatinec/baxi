@@ -6,7 +6,7 @@
 
 import logging
 
-from aiogram import F, Router
+from aiogram import Bot, F, Router
 from aiogram.types import CallbackQuery, InputMediaPhoto, Message
 
 from bot import play
@@ -106,9 +106,85 @@ async def game_screen(m) -> tuple[str, object]:
         extra_text, extra_rows = await m.admin_view()
         text += "\n\n" + extra_text
         rows += extra_rows
+    rows.append([("🚀 Запустить в чат", f"pg:L:{i['key']}:0", "success")])
     rows.append([("🖼 Картинки", f"pi:c:{i['key']}"), ("📖 Правила", f"pg:r:{i['key']}")])
     rows.append([("⬅️ Игры", "pg:menu")])
     return text, kb(rows)
+
+
+# ---------- запуск в чат из админки ----------
+
+LAUNCH_WAIT = 300      # набор 5 минут: чату нужно время заметить
+PAGE = 8
+
+
+def _short(title: str, n: int = 26) -> str:
+    title = (title or "без названия").strip()
+    return title if len(title) <= n else title[:n - 1].rstrip() + "…"
+
+
+async def launch_screen(m, page: int) -> tuple[str, object]:
+    from bot import db
+    from bot.play.core import lobby as lb
+    i = m.INFO
+    chats = [c for c in await db.list_chats() if c["chat_id"] < 0]
+    pages = max(1, (len(chats) + PAGE - 1) // PAGE)
+    page = max(0, min(page, pages - 1))
+    rows = []
+    for c in chats[page * PAGE:(page + 1) * PAGE]:
+        busy = "⏳ " if lb.get(c["chat_id"]) else ""
+        rows.append([(busy + _short(c["title"]), f"pg:LG:{i['key']}:{c['chat_id']}")])
+    if pages > 1:
+        rows.append([("◀️", f"pg:L:{i['key']}:{(page - 1) % pages}"), ("▶️", f"pg:L:{i['key']}:{(page + 1) % pages}")])
+    rows.append([("⬅️ Назад", f"pg:g:{i['key']}")])
+    text = (f"🚀 <b>{i['emoji']} {esc(i['title'])}: запуск в чат</b>\n\n"
+            f"Выбери чат. Бакси сам позовёт людей, объяснит, как играть, и откроет набор на "
+            f"{LAUNCH_WAIT // 60} минут.\nИтог набора пришлю сюда: сколько нажали, сколько дошли до игры.\n\n"
+            f"<i>Работает в любом чате, даже без тарифа. ⏳ значит там уже идёт игра.</i>"
+            + (f"\n\nСтраница {page + 1} из {pages}" if pages > 1 else ""))
+    return text, kb(rows)
+
+
+def invite_text(m) -> str:
+    import random
+    i = m.INFO
+    phrase = random.choice(i.get("invite") or [f"Кто со мной в игру {i['emoji']} {i['title']}? Собираю игроков."])
+    how = i.get("how") or []
+    text = phrase
+    if how:
+        text += "\n\n<b>Как играть:</b>\n" + "\n".join(how)
+    return text + f"\n\n👥 Нужно минимум {i['min']}, набор {LAUNCH_WAIT // 60} минут."
+
+
+@router.callback_query(F.data.startswith("pg:L:"))
+async def cb_launch(cb: CallbackQuery) -> None:
+    _, _, key, page = cb.data.split(":")
+    m = play.game(key)
+    if m:
+        await _text(cb, *await launch_screen(m, int(page)))
+
+
+@router.callback_query(F.data.startswith("pg:LG:"))
+async def cb_launch_go(cb: CallbackQuery, bot: Bot) -> None:
+    from bot import db
+    from bot.play.core import lobby as lb
+    _, _, key, chat_id = cb.data.split(":")
+    m = play.game(key)
+    chat = await db.get_chat(int(chat_id)) if m else None
+    if chat is None:
+        return await cb.answer("Чат не найден", show_alert=True)
+    await store.ensure()
+    if hasattr(m, "settings") and not (await m.settings()).get("on", 1):
+        return await cb.answer("Эта игра выключена. Включи её на экране игры", show_alert=True)
+    err = await lb.open_lobby(bot, chat["chat_id"], chat["title"] or "", m, cb.from_user.id, "Бакси",
+                              wait=LAUNCH_WAIT, join_host=False, report_to=cb.from_user.id, intro=invite_text(m))
+    if err:
+        return await cb.answer(err, show_alert=True)
+    await _text(cb, f"✅ <b>Набор открыт</b> в чате {esc(chat['title'] or '')}\n\n"
+                    f"Бакси позвал людей и объяснил правила. Через {LAUNCH_WAIT // 60} минут игра начнётся, "
+                    f"если наберётся минимум {m.INFO['min']}. Итог пришлю сюда.\n\n"
+                    f"<i>Начать раньше или отменить можно кнопками ▶️ Старт и ✖️ Отмена под набором в чате.</i>",
+                kb([[("⬅️ К игре", f"pg:g:{key}"), ("🚀 Ещё чат", f"pg:L:{key}:0")]]))
 
 
 @router.callback_query(F.data.startswith("pg:g:"))

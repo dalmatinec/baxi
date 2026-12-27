@@ -143,7 +143,7 @@ async def show_list(bot: Bot, target: Message | CallbackQuery) -> None:
                                 [("⬅️ В меню", "sc:start")]]))
     rows = [[(f"💬 {short(c['title'] or str(c['chat_id']), 40)}", f"mc:o:{c['chat_id']}")] for c in chats]
     if await db.lost_chats(target.from_user.id):
-        rows.append([("📦 Перенести из пропавшего чата", "mc:lost")])
+        rows.append([("📦 Перенос из старого чата", "mc:lost")])
     await _show(target, "⚙️ <b>Мои чаты</b>\n\nВыбери чат, чтобы настроить бота в нём.",
                 _kb(rows + [[("⬅️ В меню", "sc:start")]]))
 

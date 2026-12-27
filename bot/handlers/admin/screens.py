@@ -174,7 +174,7 @@ async def _buttons(target, key: str) -> None:
     extra = "\n\nКнопки форматов рекламы и товаров добавляются сами, их тут нет." if key in ("ads", "shop") else ""
     await show(target, f"🔘 <b>Кнопки экрана {esc(screens.TITLES.get(key, key))}</b>\n\n"
                        f"Кнопки с одинаковым номером ряда стоят рядом.{extra}",
-               kb([[("🔀 Расставить стрелками (вживую)", f"se:lv:{key}:-1", "primary")]] + rows
+               kb([[("🔀 Расставить стрелками", f"se:lv:{key}:-1", "primary")]] + rows
                   + [[("➕ Добавить кнопку", f"se:ba:{key}", "success")], [("⬅️ К экрану", f"se:o:{key}")]]))
 
 

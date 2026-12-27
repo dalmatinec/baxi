@@ -29,7 +29,7 @@ async def cb_menu(cb: CallbackQuery, state: FSMContext) -> None:
     await show(cb, "👥 <b>Люди</b>\n\nПришли @username или id человека, покажу всё о нём: в каких чатах, "
                    "сколько задонатил, VIP и щит."
                + ("\n\n<b>Топ донатеров:</b>\n" + "\n".join(lines) if lines else ""),
-               kb([[("🧠 Стереть заметки о людях во всех чатах", "ppl:nzall")], [BACK_MENU]]))
+               kb([[("🧠 Стереть все заметки о людях", "ppl:nzall")], [BACK_MENU]]))
 
 
 async def person_card(target, uid: int) -> None:
@@ -55,7 +55,7 @@ async def person_card(target, uid: int) -> None:
         rows.append([(f"💬 @{p['username']} напрямую", f"https://t.me/{p['username']}")])
     rows += [[("👑 VIP +30 дн", f"ppl:vip:{uid}", "success"), ("🛡 Щит +7 дн", f"ppl:sh:{uid}")],
              [("❌ Снять VIP и щит", f"ppl:off:{uid}", "danger")] if vip or shield else [],
-             [("🧠 Стереть, что бот о нём помнит", f"ppl:nz:{uid}")] if notes else [],
+             [("🧠 Забыть всё о нём", f"ppl:nz:{uid}")] if notes else [],
              [("🔎 Искать ещё", "ppl:menu"), BACK_MENU]]
     await show(target, text, kb(rows))
 

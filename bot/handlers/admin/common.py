@@ -197,7 +197,7 @@ SECTIONS = {
         [("🧾 Заказы", "or:list"), ("📅 Аренды", "rent:list")],
         [("⭐ Донаты", "dn:top"), ("👛 Кошельки", "pay:info")],
         [("🛒 Товары за звёзды", "sh:menu"), ("🧾 Платежи и возвраты", "sh:pay")],
-        [] if config.LITE else [("💵 Деньги и Жизнь: выдать, тесты", "eca:menu", "success")],
+        [] if config.LITE else [("💵 Деньги: выдать, тесты", "eca:menu", "success")],
     ]),
     "look": ("🎨 <b>Оформление</b>\n\nТо, что люди видят в личке, тексты бота в чатах, премиум-эмодзи и фразы.", [
         [("📄 Меню и экраны лички", "se:list", "primary"), ("✏️ Тексты бота в чатах", "cfg:tx")],
@@ -377,7 +377,7 @@ async def cb_spend(cb: CallbackQuery) -> None:
     came_from(uid, ("⬅️ Расход", "spend"), "vspend", "cap")
     await show(cb, text, kb([[("⏰ По часам", "spend:hour"), ("💬 По чатам", "spend:chat_id"), ("🧩 На что", "spend:kind")],
                              [("🎙 Голос: расход", "vspend:1"), ("🧠 ИИ и голос", "aiv:menu")],
-                             [("🎚 Частота и доля ИИ для всех чатов", "cfg:cap")],
+                             [("🎚 Частота ИИ во всех чатах", "cfg:cap")],
                              row[:3], row[3:], [("✏️ Своя сумма", "lim:own")],
                              [back] if back == BACK_MENU else [back, BACK_MENU]]))
 
@@ -498,7 +498,7 @@ async def cb_ai_voice(cb: CallbackQuery, state: FSMContext) -> None:
         rows += [[("🤝 Боты-друзья", "fb:menu")]]
     rows += [[(f"⏳ Пауза: {await _delay_label()}", "dl:menu"), ("🧪 Проверки", "chk:menu")],
              [("🤖 Расход ИИ", "spend"), ("🎙 Расход голоса", "vspend:1")],
-             [("🎚 Частота и доля ИИ для всех чатов", "cfg:cap")],
+             [("🎚 Частота ИИ во всех чатах", "cfg:cap")],
              [BACK_MENU]]
     await show(cb, "🧠 <b>ИИ и голос</b>\n\n"
                    f"🤖 Нейросеть: {ai_line}\n🎙 Голос: {voice_line}\n{extra}\n"

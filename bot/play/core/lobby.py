@@ -50,6 +50,9 @@ class Lobby:
         self.task: asyncio.Task | None = None
         self.join_order: list[int] = []
         self._host_name = host_name
+        self.pressed: set[int] = set()     # кто нажимал ✋ Играю (для отчёта владельцу)
+        self.nodm: set[int] = set()        # кому не смогли написать в личку
+        self.report_to: int | None = None  # запуск из админки: сюда итог набора
 
     @property
     def key(self) -> str:
@@ -64,10 +67,11 @@ class Lobby:
     def card(self) -> tuple[str, InlineKeyboardMarkup]:
         i = self.info
         left = max(0, int(self.deadline - time.time()))
+        when = f"{(left + 59) // 60} мин" if left >= 120 else f"{left} сек"
         names = ", ".join(self.tag(u) for u in self.players) or "пока никого"
         text = (f"{i['emoji']} <b>{esc(i['title'])}! Набираю игроков</b>\n\n{i['short']}\n\n"
                 f"👥 Игроки {len(self.players)} из {i['max']}: {names}\n"
-                f"⏳ Старт примерно через {left} сек, нужно минимум {i['min']}.\n"
+                f"⏳ Старт примерно через {when}, нужно минимум {i['min']}.\n"
                 f"<i>Организатор может нажать ▶️ Старт раньше.</i>")
         c = self.chat_id
         rows = [[("✋ Играю", f"pl:j:{c}", "success"), ("📖 Правила", f"pl:r:{c}", "primary")],
@@ -117,14 +121,25 @@ def players_in_games() -> set[int]:
 
 
 async def open_lobby(bot: Bot, chat_id: int, title: str, game, user_id: int, name: str,
-                     thread: int | None = None) -> str | None:
-    """Новое лобби. Возвращает текст ошибки или None."""
+                     thread: int | None = None, wait: int | None = None, join_host: bool = True,
+                     report_to: int | None = None, intro: str | None = None) -> str | None:
+    """Новое лобби. Возвращает текст ошибки или None.
+    Запуск из админки: join_host=False (владелец не игрок), wait дольше, intro: приглашение перед карточкой,
+    report_to: кому прислать итог набора."""
     cur = get(chat_id)
     if cur:
         return f"Сейчас уже идёт {cur.info['emoji']} {cur.info['title']}. Дождись конца."
     lob = Lobby(chat_id, title, game, user_id, name, thread)
+    if wait:
+        lob.deadline = time.time() + wait
+    lob.report_to = report_to
+    if intro:
+        try:
+            await lob.send(bot, intro)
+        except Exception as e:
+            return f"Не смог написать в чат: {e}"
     ACTIVE[chat_id] = lob
-    if user_id not in players_in_games() and (not lob.info.get("needs_dm") or await lob.dm(
+    if join_host and user_id not in players_in_games() and (not lob.info.get("needs_dm") or await lob.dm(
             bot, user_id, f"✅ Игра {lob.info['emoji']} <b>{esc(lob.info['title'])}</b> открыта в чате "
                           f"{esc(title)}.\nСюда буду присылать то, что видишь только ты.")):
         lob.players[user_id] = name   # кто открыл игру, сразу в ней
@@ -151,6 +166,8 @@ async def join(bot: Bot, lob: Lobby, user_id: int, name: str) -> str:
     """Вход или выход. Возвращает короткий ответ для всплывашки. "dm" значит: нужна личка."""
     if lob.state != "lobby":
         return "Игра уже идёт, жди следующую"
+    if user_id not in lob.players:
+        lob.pressed.add(user_id)
     if user_id in lob.players:
         lob.players.pop(user_id)
         await refresh(bot, lob)
@@ -164,6 +181,7 @@ async def join(bot: Bot, lob: Lobby, user_id: int, name: str) -> str:
         ok = await lob.dm(bot, user_id, f"✅ Ты в игре {lob.info['emoji']} <b>{esc(lob.info['title'])}</b> "
                                          f"в чате {esc(lob.chat_title)}.\nСюда буду присылать то, что видишь только ты.")
         if not ok:
+            lob.nodm.add(user_id)
             return "dm"
     lob.players[user_id] = name
     await refresh(bot, lob)
@@ -192,6 +210,7 @@ async def _countdown(bot: Bot, lob: Lobby) -> None:
 async def cancel(bot: Bot, lob: Lobby, why: str = "Игра отменена.") -> None:
     lob.state = "done"
     ACTIVE.pop(lob.chat_id, None)
+    await _report(bot, lob, f"✖️ Не началась: {why}")
     try:
         await bot.edit_message_text(f"{lob.info['emoji']} <b>{esc(lob.info['title'])}</b>\n\n✖️ {why}",
                                     chat_id=lob.chat_id, message_id=lob.message_id, parse_mode="HTML")
@@ -204,6 +223,7 @@ async def start(bot: Bot, lob: Lobby) -> None:
         return
     lob.state = "running"
     lob.join_order = list(lob.players)
+    await _report(bot, lob, "▶️ Игра началась")
     names = ", ".join(lob.tag(u) for u in lob.players)
     try:
         await bot.edit_message_text(f"{lob.info['emoji']} <b>{esc(lob.info['title'])}: игра началась!</b>\n\n"
@@ -231,6 +251,23 @@ async def _run(bot: Bot, lob: Lobby) -> None:
         lob.state = "done"
         if ACTIVE.get(lob.chat_id) is lob:
             ACTIVE.pop(lob.chat_id, None)
+
+
+async def _report(bot: Bot, lob: Lobby, outcome: str) -> None:
+    """Итог набора владельцу, если игру запустили из админки. Один раз."""
+    to, lob.report_to = lob.report_to, None
+    if not to:
+        return
+    joined = set(lob.players)
+    nodm = lob.nodm - joined
+    left = lob.pressed - joined - nodm
+    text = (f"📊 {lob.info['emoji']} <b>{esc(lob.info['title'])}</b> в чате {esc(lob.chat_title)}\n\n{outcome}\n\n"
+            f"✋ Нажали Играю: <b>{len(lob.pressed)}</b>\n✅ В игре: <b>{len(joined)}</b>\n"
+            f"📩 Не открыли личку с ботом: <b>{len(nodm)}</b>\n🚪 Передумали и вышли: <b>{len(left)}</b>")
+    try:
+        await bot.send_message(to, text, parse_mode="HTML")
+    except Exception:
+        log.warning("Не смог прислать итог набора %s", to)
 
 
 def can_control(lob: Lobby, user_id: int) -> bool:

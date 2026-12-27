@@ -39,6 +39,8 @@ async def main() -> None:
     await stars.refresh_looks()
     bot = Bot(config.BOT_TOKEN, session=_session())
     bot.session.middleware(sanitize_requests)  # никаких длинных тире и ёлочек ни в одном сообщении
+    from bot.services.fitkb import fit_requests
+    bot.session.middleware(fit_requests)       # кнопки никогда не обрезаются: раскладка и ширина пузыря
     from bot.services.out import auto_retry
     bot.session.middleware(auto_retry)         # лимиты Telegram (429): подождать и отправить ещё раз
     dp = Dispatcher(storage=MemoryStorage())

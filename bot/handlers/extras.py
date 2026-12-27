@@ -329,7 +329,7 @@ async def cb_val_complain(cb: CallbackQuery, bot: Bot) -> None:
     for owner in config.OWNER_IDS:
         try:
             await bot.send_message(owner, text, parse_mode="HTML", reply_markup=kb([
-                [("🚫 Запретить ему валентинки", f"vl:ban:{r['sender']}")]]))
+                [("🚫 Запрет валентинок", f"vl:ban:{r['sender']}")]]))
         except Exception:
             pass
 
