@@ -28,6 +28,7 @@ TITLES = {
     "shop": "Магазин",
     "support": "Поддержка",
     "terms": "Правила и оплата",
+    "community": "Сообщество",
 }
 
 
@@ -95,8 +96,7 @@ def _defaults() -> dict[str, dict]:
                      btn("📣 Реклама", "screen:ads", 2), btn("🤖 Что я умею", "screen:help", 2)]
     if config.IS_MAIN:
         start_buttons.append(btn("💼 Свой бот", "screen:wl", 3))
-    if config.SITE_URL:
-        start_buttons.append(btn("🌐 Сайт", f"url:{config.SITE_URL}/baxi", 3))
+    start_buttons.append(btn("🌐 Сообщество", "screen:community", 3))   # канал, чат и сайт: кнопки внутри
     start_buttons.append(btn("💬 Поддержка", "act:support", 4))
     return {
         "start": {
@@ -108,6 +108,13 @@ def _defaults() -> dict[str, dict]:
                     "Выбирай 👇",
             "photo": "asset:start.jpg",   # аватарка; своя ставится в админке: Меню и тексты → Главное → Картинка
             "buttons": start_buttons,
+        },
+        "community": {
+            "text": "🌐 <b>Сообщество {botname}</b>\n\n"
+                    "📢 В канале обновления, новые фишки и советы\n"
+                    "💬 В чате можно задать вопрос и попробовать меня вживую",
+            "buttons": ([btn("🌐 Сайт и справка", f"url:{config.SITE_URL}/baxi", 90)] if config.SITE_URL else [])
+                       + [dict(BACK, row=90)],
         },
         "help": {
             "text": "🤖 <b>Что я умею</b>\n\n"

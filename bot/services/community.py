@@ -1,5 +1,5 @@
 """📢 Канал и 💬 чат Бакси: ссылки задаёт владелец в админке (Реклама → Канал и чат), в главном меню
-появляются кнопки. Плюс описание бота в Telegram (то, что видно до /start и в профиле бота)."""
+кнопка 🌐 Сообщество, внутри канал, чат и сайт. Плюс описание бота в Telegram (то, что видно до /start и в профиле бота)."""
 
 import logging
 import re
@@ -11,6 +11,8 @@ from bot import config, db
 log = logging.getLogger(__name__)
 
 KEYS = {"channel": ("baksi_channel", "📢 Канал Бакси"), "chat": ("baksi_chat", "💬 Чат Бакси")}
+# созданные владельцем 27.12.2026; в админке можно заменить или убрать (убранное хранится как «-»)
+DEFAULTS = {"channel": "https://t.me/baksi_news", "chat": "https://t.me/baksi_chat"}
 
 
 def normalize(text: str) -> str | None:
@@ -23,11 +25,17 @@ def normalize(text: str) -> str | None:
 
 
 async def links() -> dict[str, str]:
-    return {k: await db.kv_get(key) or "" for k, (key, _) in KEYS.items()}
+    out = {}
+    for k, (key, _) in KEYS.items():
+        v = await db.kv_get(key)
+        if v is None or v == "":   # не задавали: ссылка по умолчанию (у Нелли и своих ботов своих нет)
+            v = DEFAULTS[k] if config.IS_MAIN and not config.LITE else ""
+        out[k] = "" if v == "-" else v
+    return out
 
 
 async def menu_row() -> list[tuple[str, str]]:
-    """Кнопки для главного меню: только те, что заданы."""
+    """Кнопки для экрана 🌐 Сообщество: только те, что заданы."""
     have = await links()
     return [(KEYS[k][1], url) for k, url in have.items() if url]
 

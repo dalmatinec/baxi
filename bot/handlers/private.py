@@ -92,6 +92,12 @@ async def cb_support(cb: CallbackQuery, bot: Bot, state: FSMContext) -> None:
     await menu.show(bot, cb, "support")
 
 
+@router.message(Command("id"))
+async def cmd_id(message: Message) -> None:
+    """🆔 Свой Telegram ID в личке: например, чтобы владелец добавил второй аккаунт в OWNER_IDS."""
+    await message.answer(f"🆔 Твой Telegram ID: <code>{message.from_user.id}</code>", parse_mode="HTML")
+
+
 @router.message(Command("mychats"))
 async def cmd_mychats(message: Message, bot: Bot, state: FSMContext) -> None:
     await state.clear()

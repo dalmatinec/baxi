@@ -22,7 +22,7 @@ EXTRA_ROWS: dict[str, Callable[[User], Awaitable[list[list[InlineKeyboardButton]
 SHOW_IF: dict[str, Callable[[User], Awaitable[bool]]] = {}
 
 
-START_LAYOUT = 8   # 2,4: новые кнопки, 3: аватарка на приветствии. Сохранённое в базе меню обновляется один раз
+START_LAYOUT = 9   # 2,4: новые кнопки, 3: аватарка на приветствии, 9: 🌐 Сообщество вместо Сайта. Сохранённое в базе меню обновляется один раз
 
 
 async def upgrade_start() -> None:
@@ -49,6 +49,22 @@ async def load(key: str) -> dict:
         return {"text": typed_tags(row["text_html"]), "photo": row["photo"], "buttons": json.loads(row["buttons"])}
     base = screens.defaults().get(key) or screens.defaults()["start"]
     return {"text": base["text"], "photo": base.get("photo", ""), "buttons": [dict(b) for b in base["buttons"]]}
+
+
+async def _community_rows(user: User) -> list[list[InlineKeyboardButton]]:
+    """🌐 Сообщество: кнопки канала и чата из настроек владельца."""
+    from bot.services import community
+    own = [InlineKeyboardButton(text=t, url=u, style="primary") for t, u in await community.menu_row()]
+    return [own] if own else []
+
+
+async def _community_visible(user: User) -> bool:
+    from bot.services import community
+    return bool(await community.menu_row()) or bool(config.SITE_URL)
+
+
+EXTRA_ROWS["community"] = _community_rows
+SHOW_IF["screen:community"] = _community_visible
 
 
 def make_button(b: dict, bot_username: str) -> InlineKeyboardButton:
@@ -121,11 +137,6 @@ async def render(bot: Bot, key: str, user: User | None) -> tuple[str, str, Inlin
                 cut = i
                 break
         button_rows = button_rows[:cut] + added + button_rows[cut:]
-    if key == "start":   # 📢 канал и 💬 чат Бакси, если владелец задал ссылки: строкой перед Поддержкой
-        from bot.services import community
-        own = [InlineKeyboardButton(text=t, url=u) for t, u in await community.menu_row()]
-        if own:
-            button_rows.insert(max(0, len(button_rows) - 1), own)
     if key == "start" and user and user.id in config.OWNER_IDS:
         admin = InlineKeyboardButton(text="⚙️ Админка", callback_data="menu")
         if button_rows and len(button_rows[-1]) == 1:   # рядом с одиночной кнопкой (Поддержка), а не отдельной строкой
