@@ -108,16 +108,23 @@ async def on_command(message: Message, bot: Bot, mod: logic.Parsed, chat_row=Non
             raise SkipHandler
         return await _admin_feature(message, bot, action, args)
     right = RIGHT[action]
+    # «нет прав» отвечаем, только если команду написали именно Бакси (/ban@baksi_robot). Иначе молчим:
+    # в чате может быть другой бот-модератор, и «бан» не должен превращаться в болтовню Бакси
+    to_us = "@" in (message.text or "").split(maxsplit=1)[0] if message.text else False
     if not await rights.message_can(bot, message, right):
         if not await rights.is_admin(bot, message):
-            if action in PUNISH | {"unmute", "unban"} and (mod.slash or message.reply_to_message or args.target):
-                return await actions.error(bot, message, "mod_err_not_admin")   # «бан» не от админа: коротко
+            if to_us and action in PUNISH | {"unmute", "unban"}:
+                return await actions.error(bot, message, "mod_err_not_admin")
             if mod.slash:
                 return
-            raise SkipHandler   # не админ написал «бан» просто так: это болтовня
-        return await actions.error(bot, message, "mod_err_right", право=NAMES[right])
+            raise SkipHandler   # не админ написал «бан»: молчим
+        if to_us:
+            return await actions.error(bot, message, "mod_err_right", право=NAMES[right])
+        return
     if not await rights.bot_can(bot, message.chat.id, right):
-        return await actions.error(bot, message, "mod_err_bot_right", право=NAMES[right])
+        if to_us:
+            return await actions.error(bot, message, "mod_err_bot_right", право=NAMES[right])
+        return   # у Бакси нет права: молчим, наверняка это команда другому боту
     if action in ("del", "pin", "unpin"):
         return await _message_action(message, bot, action, args)
     if action == "attack":
