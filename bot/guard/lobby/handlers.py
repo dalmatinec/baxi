@@ -20,7 +20,7 @@ from bot.middlewares import GROUPS
 from bot.guard.moderation import actions, rights
 from bot.guard.moderation import store as mod_store
 from bot.services.out import say
-from bot.textutil import esc, full_name, mention
+from bot.textutil import esc, mention
 from bot.guard.tops import store as tops
 
 log = logging.getLogger(__name__)
@@ -31,7 +31,11 @@ SETTING = {"roul": "game_roul", "shoot": "game_shoot", "sport": "game_roul"}   #
 
 
 def _name(u) -> str:
-    return full_name(u.first_name, u.last_name, u.username)
+    """В списке: @юзернейм, без него имя, без имени ID. Человека узнаём по ID, смена юзернейма не даёт второй записи."""
+    if u.username:
+        return "@" + u.username
+    name = " ".join(x for x in (u.first_name, u.last_name) if x).strip()
+    return name or str(u.id)
 
 
 def _started(game: logic.Game) -> bool:
