@@ -52,12 +52,12 @@ async def profile_screen(user: User) -> tuple[str, object]:
     text = await profile_text(user)
     # профиль отдельно от общего меню (/start): только своё, мало кнопок, зелёная одна
     text += await _games_line(user.id)
+    ref = config.IS_MAIN and not config.LITE
     rows = [[("🎁 Забрать бонус", "pf:bonus", "success")] if service.bonus_ready(w) else [],
-            [("🛒 Магазин", "pf:shop"), ("💳 Купить монеты", "pf:top")],
-            [("💍 Браки", "pf:life"), ("🎨 Оформление", "pf:look")],
-            [("🎁 Пригласить", "rf:menu"), ("💡 Как заработать", "pf:earn")],
-            [("⬅️ Меню", "sc:start")],
-            [("🧪 Тесты (видишь только ты)", "eca:menu")] if user.id in config.OWNER_IDS else []]
+            [("💸 Пригласить и заработать 30%", "rf:menu:p", "primary")] if ref else [],
+            [("🛒 Магазин", "pf:shop"), ("🎨 Оформление", "pf:look")],
+            [("💍 Браки", "pf:life"), ("💡 Как заработать", "pf:earn")],
+            [("⬅️ Меню", "sc:start")] + ([("🧪 Тесты", "eca:menu")] if user.id in config.OWNER_IDS else [])]
     if user.id in config.OWNER_IDS:   # из тестов «назад» вернёт в профиль, а не в деньги админки
         from bot.handlers.admin.common import came_from
         came_from(user.id, BACK, "eca")

@@ -33,6 +33,10 @@ async def cmd_start(message: Message, bot: Bot, state: FSMContext, command: Comm
         from bot.handlers.economy.profile import look_menu
         text, markup = await look_menu(message.from_user)
         return await message.answer(text, parse_mode="HTML", reply_markup=markup)
+    if args == "ref":       # 💸 подсказка в чате: сразу экран Пригласить и заработать
+        from bot.handlers.extras import ref_screen
+        text, markup = await ref_screen(message.from_user.id, bot, "s")
+        return await message.answer(text, parse_mode="HTML", reply_markup=markup)
     if args == "order":
         await state.set_state(SupportWrite.message)
         await state.update_data(topic="заказ проекта")

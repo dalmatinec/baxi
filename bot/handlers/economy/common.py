@@ -4,6 +4,7 @@ import time
 
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, User
 
+from bot import config
 from bot.economy import catalog, service, store
 from bot.textutil import esc, full_name, mention
 
@@ -88,10 +89,14 @@ async def profile_values(user: User, chat_id: int = 0) -> dict:
             "ранги": "\n".join(await chat_ranks_lines(user.id)),
             "ник_навсегда": "✨ Свой ник: навсегда ✅" if perks and perks["look_forever"] else ""}
     tips = []
-    if not w["sticker"]:
-        tips.append("💡 Стикер профиля не стоит: поставь в 🎨 Оформление, его увидят все в чате")
-    if not (perks and perks["look_forever"]):
-        tips.append("💡 Ник обычный: сделай свой с премиум-эмодзи в 🎨 Оформление")
+    if not chat_id and config.IS_MAIN and not config.LITE:   # 🎁 рефералы видно прямо в профиле
+        from bot.services import referral
+        rw = await referral.wallet(user.id)
+        tips.append(f"🎁 Рефералы: баланс <b>{rw['balance']:g}$</b> · пригласил {rw['invited']}")
+    no_stk, no_nick = not w["sticker"], not (perks and perks["look_forever"])
+    if no_stk or no_nick:   # одна строка вместо двух
+        what = "стикер и ник" if no_stk and no_nick else "стикер профиля" if no_stk else "свой ник"
+        tips.append(f"💡 Поставь {what} в 🎨 Оформление")
     vals["подсказки"] = "\n".join(tips)
     from bot.economy import work
     vals["работа"] = await work.status(user.id)

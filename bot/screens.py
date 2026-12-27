@@ -91,7 +91,9 @@ def _defaults() -> dict[str, dict]:
     # Добавить в чат (единственная цветная) / Свой бот, Реклама / Что я умею, Сайт и команды / Поддержка
     # 👤 Мой профиль, 🎮 Игры / ➕ Добавить в чат, ⚙️ Мои чаты (если есть свои) / 📣 Реклама, 🤖 Что я умею /
     # 💼 Свой бот, 🌐 Сайт / 💬 Поддержка
-    start_buttons = [btn("👤 Мой профиль", "pf:home", 0, "primary"), btn("🎮 Игры", "pl:dm", 0, "primary"),
+    earn = (btn("💸 Зарабатывай", "rf:menu:s", 0, "primary") if config.IS_MAIN and not config.LITE
+            else btn("🎮 Игры", "pl:dm", 0, "primary"))   # 💸 рефералы вместо Игр: игры всё равно в чате
+    start_buttons = [btn("👤 Мой профиль", "pf:home", 0, "primary"), earn,
                      btn("➕ Добавить в чат", "screen:add", 1, "success"), btn("⚙️ Мои чаты", "act:mychats", 1),
                      btn("📣 Реклама", "screen:ads", 2), btn("🤖 Что я умею", "screen:help", 2)]
     if config.IS_MAIN:

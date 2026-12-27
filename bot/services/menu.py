@@ -22,7 +22,7 @@ EXTRA_ROWS: dict[str, Callable[[User], Awaitable[list[list[InlineKeyboardButton]
 SHOW_IF: dict[str, Callable[[User], Awaitable[bool]]] = {}
 
 
-START_LAYOUT = 9   # 2,4: новые кнопки, 3: аватарка на приветствии, 9: 🌐 Сообщество вместо Сайта. Сохранённое в базе меню обновляется один раз
+START_LAYOUT = 10  # 2,4: новые кнопки, 3: аватарка на приветствии, 9: 🌐 Сообщество вместо Сайта, 10: 💸 Зарабатывай вместо Игр. Сохранённое в базе меню обновляется один раз
 
 
 async def upgrade_start() -> None:

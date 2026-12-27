@@ -18,6 +18,8 @@ from bot import config, db, presets
 
 log = logging.getLogger(__name__)
 
+REF_TIP = {"html": "💸 Зарабатывай с Бакси: <b>30%</b> с каждой оплаты по твоей ссылке. Ссылка в личке у бота",
+           "buttons": [[["💸 Получить ссылку", "https://t.me/{bot}?start=ref", "success"]]], "main": True}
 # 2026-12: старые подсказки убраны, теперь про игры и новые фишки (см. load: один раз заменяет список)
 DEFAULT = [
     {"html": "🔨 Устроим аукцион? Подделки, проклятые вещи и редкие сокровища, а в конце я вскрываю настоящие цены. "
@@ -33,6 +35,7 @@ DEFAULT = [
              "Кто отправил, не узнает никто",
      "buttons": [[["💌 Валентинка", "https://t.me/{bot}?start=val", "success"]]]},
     {"html": "🔮 Гороскоп на сегодня: общее, любовь, деньги и работа. Просто напиши <b>гороскоп</b>", "buttons": []},
+    REF_TIP,
 ]
 TIPS_VERSION = "v4"
 QUIET_GAP = 3 * 60       # не влезаем посреди разговора: последняя реплика человека была минимум 3 минуты назад
@@ -48,6 +51,14 @@ async def load() -> list[dict]:
     if raw and "<b>игры</b> или /games" in raw:   # 27.12.2026: слово «игры» и /games больше не про большие игры
         raw = raw.replace("напиши <b>игры</b> или /games", "напиши /play")
         await db.kv_set("tips", raw)
+    if raw and "start=ref" not in raw and await db.kv_get("tip_ref") != "1":   # 💸 рефералка: добавить один раз
+        try:
+            items = json.loads(raw) + [dict(REF_TIP)]
+            raw = json.dumps(items, ensure_ascii=False)
+            await db.kv_set("tips", raw)
+        except ValueError:
+            pass
+    await db.kv_set("tip_ref", "1")
     try:
         return json.loads(raw) if raw else [dict(t) for t in DEFAULT]
     except ValueError:
@@ -126,7 +137,8 @@ async def tick(bot: Bot) -> None:
                 and (not t.get("games") or (chat["games"] and chat["biggames"] and not chat["free"])) and (not t.get("spor") or (chat["spor"] and not chat["free"]))
                 and (not t.get("news") or chat["news"]) and (not t.get("search") or search_on)
                 and (not (t.get("draw") or t.get("vision")) or ai.gate is None or ai.gate(chat))
-                and (not t.get("draw") or (draw_on and chat["draw"])) and (not t.get("vision") or vision_on)]
+                and (not t.get("draw") or (draw_on and chat["draw"])) and (not t.get("vision") or vision_on)
+                and (not t.get("main") or (config.IS_MAIN and not config.LITE))]
         if not pool:
             continue
         idx = int(await db.kv_get(f"tips_idx_{chat['chat_id']}", "0") or 0)

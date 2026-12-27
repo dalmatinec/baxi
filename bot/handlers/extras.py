@@ -353,35 +353,38 @@ async def cb_val_off(cb: CallbackQuery) -> None:
 _ref_wait: set[int] = set()
 
 
-async def ref_screen(user_id: int, bot: Bot) -> tuple[str, InlineKeyboardMarkup]:
-    from bot.services import referral
+async def ref_screen(user_id: int, bot: Bot, came: str = "p") -> tuple[str, InlineKeyboardMarkup]:
+    """came: p из профиля, s из главного меню /start (Назад вернёт туда)."""
+    from bot.services import referral, texts
+    from bot.services.adorders import REF_SHARE
     me = await bot.me()
     w = await referral.wallet(user_id)
-    text = ("🎁 <b>Приглашай и зарабатывай</b>\n\n"
-            "Дай свою ссылку админу другого чата. Когда он оплатит Бакси или своего бота, ты получишь "
-            f"<b>30%</b> от суммы. С аренды за 60$ это <b>18$</b> тебе, и так за каждую оплату.\n\n"
-            f"🔗 Твоя ссылка:\n<code>{referral.link(me.username or '', user_id)}</code>\n\n"
-            f"👥 Пришли по ссылке: <b>{w['invited']}</b> · платят: <b>{w['paying']}</b>\n"
-            f"💰 Баланс: <b>{w['balance']:g}$</b> · всего заработано: {w['earned']:g}$\n"
-            f"<i>Вывод от {referral.MIN_OUT}$ на кошелёк USDT, обычно в течение суток.</i>")
+    text = await texts.render("ref_screen", процент=round(REF_SHARE * 100),
+                              ссылка=f"<code>{referral.link(me.username or '', user_id)}</code>",
+                              пришли=w["invited"], платят=w["paying"], баланс=f"{w['balance']:g}",
+                              заработано=f"{w['earned']:g}", минимум=referral.MIN_OUT)
     from urllib.parse import quote
     share = ("https://t.me/share/url?url=" + quote(referral.link(me.username or "", user_id))
              + "&text=" + quote("Бакси: живой бот для чата с играми и модерацией 🤖"))
     kb_ = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="📤 Поделиться", url=share, style="success"),
          InlineKeyboardButton(text="💸 Вывести", callback_data="rf:out")],
-        [InlineKeyboardButton(text="⬅️ Профиль", callback_data="pf:home")]])
+        [InlineKeyboardButton(text="⬅️ Назад", callback_data="sc:start" if came == "s" else "pf:home")]])
     return text, kb_
 
 
-@router.callback_query(F.data == "rf:menu")
+@router.callback_query(F.data.startswith("rf:menu"))
 async def cb_ref(cb: CallbackQuery, bot: Bot) -> None:
-    text, markup = await ref_screen(cb.from_user.id, bot)
+    """rf:menu:p из профиля, rf:menu:s из главного меню."""
+    came = cb.data.split(":")[2] if cb.data.count(":") >= 2 else "p"
+    text, markup = await ref_screen(cb.from_user.id, bot, came)
     await cb.answer()
-    try:
-        await cb.message.edit_text(text, parse_mode="HTML", reply_markup=markup)
-    except Exception:
-        await cb.message.answer(text, parse_mode="HTML", reply_markup=markup)
+    if cb.message.text:
+        try:
+            return await cb.message.edit_text(text, parse_mode="HTML", reply_markup=markup)
+        except Exception:
+            pass
+    await cb.message.answer(text, parse_mode="HTML", reply_markup=markup)
 
 
 @router.callback_query(F.data == "rf:out")
