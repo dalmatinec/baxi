@@ -52,9 +52,69 @@ async def card(bot: Bot, chat_id: int, title: str, period: str) -> str:
                         топ="\n".join(lines) or await render("fc_empty"))
 
 
+USER_BUTTON = {"h": "🕐 Час", "d": "🌅 Сегодня", "w": "🗓 Неделя", "a": "♾ Всё время"}
+
+
+def user_keyboard(uid: int, active: str) -> InlineKeyboardMarkup:
+    def b(k: str) -> InlineKeyboardButton:
+        return InlineKeyboardButton(text=USER_BUTTON[k], callback_data=f"fcu:{uid}:{k}",
+                                    style="primary" if k == active else None)
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [b("h"), b("d")], [b("w"), b("a")],
+        [InlineKeyboardButton(text="🌐 ФК в других чатах", callback_data=f"fco:{uid}")],
+        [InlineKeyboardButton(text="⬅️ Общий ФК чата", callback_data="fc:a")]])
+
+
+async def user_card(chat_id: int, title: str, uid: int, period: str) -> str:
+    n, place = await store.user_stat(chat_id, uid, logic.PERIODS[period])
+    return await render("fc_user", кто=await _who(chat_id, uid), чат=esc(title), период=logic.PERIOD_TEXT[period],
+                        сообщений=f"<b>{n}</b>", место=f"<b>{place}</b>" if place else "нет")
+
+
 async def show(message: Message, bot: Bot) -> None:
+    """/fc: ответом на сообщение ФК этого человека (на своё: свой), без ответа ФК всего чата."""
+    r = message.reply_to_message
+    if r is not None and message.message_thread_id and r.message_id == message.message_thread_id:
+        r = None   # в темах «ответ» на шапку темы: это не ответ человеку
+    target = r.from_user if r is not None and r.from_user and not r.from_user.is_bot else None
+    if target is not None:
+        return await say(bot, message.chat.id, await user_card(message.chat.id, message.chat.title or "", target.id, "a"),
+                         reply_to=message, markup=user_keyboard(target.id, "a"))
     await say(bot, message.chat.id, await card(bot, message.chat.id, message.chat.title or "", "a"),
               reply_to=message, markup=keyboard("a"))
+
+
+async def _edit(cb: CallbackQuery, text: str, markup) -> None:
+    try:
+        await cb.message.edit_text(text, parse_mode="HTML", reply_markup=markup)
+    except Exception as exc:
+        if "not modified" not in str(exc):
+            raise
+    await cb.answer()
+
+
+@router.callback_query(F.data.startswith("fcu:"))
+async def on_user_period(cb: CallbackQuery) -> None:
+    _, uid, period = cb.data.split(":")
+    if period not in logic.PERIODS or cb.message is None:
+        return await cb.answer()
+    chat = cb.message.chat
+    await _edit(cb, await user_card(chat.id, chat.title or "", int(uid), period), user_keyboard(int(uid), period))
+
+
+@router.callback_query(F.data.startswith("fco:"))
+async def on_user_other(cb: CallbackQuery) -> None:
+    uid = int(cb.data[4:])
+    if cb.message is None:
+        return await cb.answer()
+    lines = []
+    for i, (cid, n) in enumerate(await store.user_chats(uid)):
+        row = await db.get_chat(cid)
+        lines.append(f"{i + 1}. {esc(row['title'] if row and row['title'] else 'чат')} · <b>{n}</b>")
+    text = await render("fc_other", кто=await _who(cb.message.chat.id, uid), список="\n".join(lines) or "пока пусто")
+    back = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="⬅️ К ФК пользователя",
+                                                                        callback_data=f"fcu:{uid}:a")]])
+    await _edit(cb, text, back)
 
 
 @router.callback_query(F.data.startswith("fc:"))

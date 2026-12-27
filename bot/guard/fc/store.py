@@ -64,3 +64,28 @@ async def top(chat_id: int, seconds: int, limit: int = 10) -> tuple[int, list]:
         async with db.conn().execute("SELECT COALESCE(SUM(n), 0) FROM fc_total WHERE chat_id = ?", (chat_id,)) as cur:
             total = (await cur.fetchone())[0]
     return total, [(r[0], r[1]) for r in rows]
+
+
+async def user_stat(chat_id: int, user_id: int, seconds: int) -> tuple[int, int]:
+    """(сообщений человека за период, место в чате). Место 0: сообщений нет."""
+    if seconds:
+        since = int((time.time() - seconds) // BUCKET) + 1
+        per_user = ("SELECT user_id, SUM(n) AS n FROM fc_buckets WHERE chat_id = ? AND bucket >= ? GROUP BY user_id",
+                    (chat_id, since))
+    else:
+        per_user = ("SELECT user_id, n FROM fc_total WHERE chat_id = ?", (chat_id,))
+    async with db.conn().execute(f"SELECT n FROM ({per_user[0]}) WHERE user_id = ?", (*per_user[1], user_id)) as cur:
+        row = await cur.fetchone()
+    mine = row[0] if row else 0
+    if not mine:
+        return 0, 0
+    async with db.conn().execute(f"SELECT COUNT(*) FROM ({per_user[0]}) WHERE n > ?", (*per_user[1], mine)) as cur:
+        higher = (await cur.fetchone())[0]
+    return mine, higher + 1
+
+
+async def user_chats(user_id: int, limit: int = 15) -> list[tuple[int, int]]:
+    """[(chat_id, сообщений за всё время)] по всем чатам с Бакси, по убыванию."""
+    async with db.conn().execute("SELECT chat_id, n FROM fc_total WHERE user_id = ? ORDER BY n DESC LIMIT ?",
+                                 (user_id, limit)) as cur:
+        return [(r[0], r[1]) for r in await cur.fetchall()]
