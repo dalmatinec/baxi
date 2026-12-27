@@ -93,13 +93,12 @@ async def cb_check_all(cb: CallbackQuery, bot: Bot) -> None:
             bad.append(f"{m['num']}. {esc(m['name'])}: нет {', '.join(miss)}")
         await asyncio.sleep(0.05)
     warn = await logic.can_check(bot)
-    text = (f"🔍 <b>Проверка подписок</b>\n\n✅ Выполняют условия: <b>{ok}</b> из {len(people)}\n"
+    head = (f"🔍 <b>Проверка подписок</b>\n\n✅ Выполняют условия: <b>{ok}</b> из {len(people)}\n"
             f"❌ Не подписаны сейчас: <b>{len(bad)}</b>"
-            + ("\n\n" + "\n".join(bad[:25]) + ("\n..." if len(bad) > 25 else "") if bad else "")
             + ("\n\n⚠️ " + "\n⚠️ ".join(warn) if warn else "")
-            + "\n\n<i>При выборе победителя неподписанные пропускаются сами.</i>")
+            + "\n<i>При выборе победителя неподписанные пропускаются сами.</i>\n")
     rows = [[(f"📩 Напомнить им ({len(bad)})", "cs:nag", "success")]] if bad and not warn else []
-    await show(cb, text, kb(rows + [[("🔄 Ещё раз", "cs:chk"), ("⬅️ Конкурс", "cs:menu")]]))
+    await show_long(cb, head, bad, kb(rows + [[("🔄 Ещё раз", "cs:chk"), ("⬅️ Конкурс", "cs:menu")]]))
 
 
 async def nag(bot: Bot, row, force: bool = False) -> tuple[int, int]:
@@ -256,21 +255,41 @@ async def _launch(cb: CallbackQuery, bot: Bot, state: FSMContext, d: dict) -> No
 
 # ---------- идёт конкурс ----------
 
+async def show_long(cb: CallbackQuery, head: str, lines: list[str], markup) -> None:
+    """Весь список одним куском, без листания. Не влезает в одно сообщение (4096): продолжение следующими,
+    кнопки под последним."""
+    parts, cur = [], head
+    for line in lines:
+        if len(cur) + len(line) + 1 > 3800:
+            parts.append(cur)
+            cur = ""
+        cur += ("\n" if cur else "") + line
+    parts.append(cur)
+    if len(parts) == 1:
+        return await show(cb, parts[0], markup)
+    await show(cb, parts[0], None)
+    for i, part in enumerate(parts[1:], 1):
+        await cb.message.answer(part, parse_mode="HTML", reply_markup=markup if i == len(parts) - 1 else None)
+
+
 @router.callback_query(F.data.startswith("cs:l:"))
 async def cb_list(cb: CallbackQuery) -> None:
     row = await store.current()
     if row is None:
         return await cb.answer("Конкурса нет", show_alert=True)
-    page = int(cb.data[5:])
-    n = await store.count(row["id"])
-    pages = max(1, (n + PAGE - 1) // PAGE)
-    page = max(0, min(page, pages - 1))
-    people = await store.members(row["id"], page * PAGE, PAGE)
+    people = await store.members(row["id"])
     lines = [f"{m['num']}. {esc(m['name'])}" + (f" @{esc(m['username'])}" if m["username"] else "") for m in people]
-    nav = ([("◀️", f"cs:l:{page - 1}")] if page > 0 else []) + ([("▶️", f"cs:l:{page + 1}")] if page < pages - 1 else [])
-    await cb.answer()
-    await show(cb, f"📋 <b>Участники</b> · {n}" + (f" · стр. {page + 1} из {pages}" if pages > 1 else "")
-               + "\n\n" + ("\n".join(lines) or "Пока никого"), kb([nav, [("⬅️ Конкурс", "cs:menu")]]))
+    await cb.answer("📋 Список ниже: перешли его в чат")
+    # отдельными сообщениями без кнопок, чтобы переслать в чат как есть; меню конкурса остаётся на месте
+    parts, cur = [], f"🎁 <b>Розыгрыш {esc(row['prize'])}</b>\n📋 Участники: {len(people)}\n"
+    for line in lines or ["Пока никого"]:
+        if len(cur) + len(line) + 1 > 3800:
+            parts.append(cur)
+            cur = ""
+        cur += ("\n" if cur else "") + line
+    parts.append(cur)
+    for part in parts:
+        await cb.message.answer(part, parse_mode="HTML")
 
 
 async def _pick(bot: Bot, row, people: list, exclude: set[int]) -> tuple:
