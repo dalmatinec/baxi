@@ -5,7 +5,7 @@ from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, Message
 
-from bot import db
+from bot import config, db
 from bot.handlers.admin.ads import BUTTONS_HINT
 from bot.handlers.admin.common import BACK_MENU, kb, onoff, show
 from bot.services import adorders
@@ -28,6 +28,7 @@ class Broadcast(StatesGroup):
     pick = State()
     post = State()
     buttons = State()
+    ready_text = State()   # готовая реклама: ждём свой текст, кнопки остаются
 
 
 # ---------- заказы ----------
@@ -185,8 +186,92 @@ async def cb_broadcast(cb: CallbackQuery, state: FSMContext) -> None:
     reach = await db.reach()
     await show(cb, f"📢 <b>Рассылка</b>\n\nВ личке: {reach['dm']} человек\nГрупп: {reach['chats']} "
                    f"({reach['members']} участников)\n\nКуда отправить?",
-               kb([[("👤 В личку", "bc:t:dm"), ("👥 По группам", "bc:t:groups")],
+               kb([[("🔥 Готовая реклама Бакси", "bc:rd", "success")],
+                   [("👤 В личку", "bc:t:dm"), ("👥 По группам", "bc:t:groups")],
                    [("💬 Выбрать чаты", "bc:t:pick"), ("🌐 Везде", "bc:t:both", "primary")], [BACK_MENU]]))
+
+
+# ---------- 🔥 готовая реклама Бакси: текст и кнопки канала, чата, сайта уже вставлены ----------
+
+READY_HTML = (
+    "🔥 <b>Бакси + Гард: два бота в одном</b>\n\n"
+    "Хватит держать в чате модератора, бота для приветствий и бота для игр. Бакси теперь делает всё сам.\n\n"
+    "🛡 <b>Полноценный модератор</b>\n"
+    "Мут, бан и преды одним словом, антиспам, стоп-слова, запрет пересылок, режим атаки от набега ботов, "
+    "выдача админки кнопками\n\n"
+    "💬 <b>Живой участник, а не скрипт</b>\n"
+    "Отвечает в характере вашего чата, помнит людей, сам заводит разговор, встречает новичков\n\n"
+    "🏆 <b>Актив каждый день</b>\n"
+    "Аукцион, детектив и последний день, спор дня, человек недели, призыв всех на игру\n\n"
+    "💰 <b>Чат зарабатывает</b>\n"
+    "До 10 спонсоров под приветствием, по очереди и без спама\n\n"
+    "⚙️ Всё включается кнопками: /settings\n"
+    "🎁 Первые 3 дня бесплатно, дальше 60$ в месяц"
+)
+
+
+async def ready_buttons(bot: Bot) -> list:
+    """Кнопки готовой рекламы: канал и чат Бакси, добавить в чат, сайт."""
+    from bot.services import community
+    me = await bot.me()
+    have = await community.links()
+    rows = [[b for b in (["📢 Канал Бакси", have["channel"], "primary"] if have["channel"] else None,
+                         ["💬 Чат Бакси", have["chat"], "primary"] if have["chat"] else None) if b]]
+    rows.append([["➕ Добавить Бакси в чат", f"https://t.me/{me.username}?startgroup=true"
+                  "&admin=delete_messages+pin_messages+invite_users", "success"]])
+    if config.SITE_URL:
+        rows.append([["🌐 Сайт и справка", f"{config.SITE_URL}/baxi", ""]])
+    return [r for r in rows if r]
+
+
+async def _ready_preview(bot: Bot, chat_id: int, state: FSMContext) -> None:
+    data = await state.get_data()
+    fake = {"media_kind": data["media_kind"], "file_id": data["file_id"], "text_html": data["html"],
+            "buttons": data.get("buttons", [])}
+    await send_ad(bot, fake, chat_id)
+    await bot.send_message(chat_id, f"☝️ Предпросмотр. Отправить {TARGETS[data['target']]}?\n\n"
+                                    "✏️ <b>Свой текст</b>: пришли новый текст или фото с подписью, эмодзи и "
+                                    "форматирование сохранятся, кнопки останутся эти.", parse_mode="HTML",
+                           reply_markup=kb([[("🚀 Отправить", "bc:go", "success"), ("✏️ Свой текст", "bc:rtx")],
+                                            [("Отмена", "bc:new")]]))
+
+
+@router.callback_query(F.data == "bc:rd")
+async def cb_ready(cb: CallbackQuery, state: FSMContext) -> None:
+    await state.clear()
+    await show(cb, "🔥 <b>Готовая реклама Бакси</b>\n\nТекст про Бакси + Гард и кнопки: канал, чат, добавить в чат "
+                   "и сайт. Перед отправкой покажу, как выглядит, и можно поменять текст.\n\nКуда отправить?",
+               kb([[("👥 По группам", "bc:rt:groups", "primary"), ("👤 В личку", "bc:rt:dm")],
+                   [("🌐 Везде", "bc:rt:both")], [("Отмена", "bc:new")]]))
+
+
+@router.callback_query(F.data.startswith("bc:rt:"))
+async def cb_ready_target(cb: CallbackQuery, bot: Bot, state: FSMContext) -> None:
+    from bot.services import emoji
+    await state.set_state(Broadcast.buttons)   # в этом состоянии работает 🚀 Отправить (bc:go)
+    await state.update_data(target=cb.data[6:], media_kind="", file_id="", html=emoji.decorate(READY_HTML),
+                            buttons=await ready_buttons(bot))
+    await cb.answer()
+    await _ready_preview(bot, cb.from_user.id, state)
+
+
+@router.callback_query(Broadcast.buttons, F.data == "bc:rtx")
+async def cb_ready_text(cb: CallbackQuery, state: FSMContext) -> None:
+    await state.set_state(Broadcast.ready_text)
+    await cb.answer()
+    await cb.message.answer("✏️ Пришли свой текст (или фото, видео, гифку с подписью). Кнопки останутся те же.",
+                            reply_markup=kb([[("Отмена", "bc:new")]]))
+
+
+@router.message(Broadcast.ready_text)
+async def on_ready_text(message: Message, bot: Bot, state: FSMContext) -> None:
+    post = extract_post(message)
+    if isinstance(post, str):
+        return await message.answer(post)
+    from bot.services import emoji
+    await state.update_data(media_kind=post[0], file_id=post[1], html=emoji.decorate(post[2]))
+    await state.set_state(Broadcast.buttons)
+    await _ready_preview(bot, message.chat.id, state)
 
 
 async def _pick_screen(cb: CallbackQuery, state: FSMContext) -> None:
