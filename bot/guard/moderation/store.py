@@ -79,7 +79,7 @@ DEFAULTS = {
     "attack_auto": False,     # 🛡 сам включать режим атаки при набеге
     "attack_until": 0,        # до какого времени режим атаки включён
     "attack_min": 30,
-    "notice_ttl": 30,         # через сколько сек исчезают уведомления автозащиты, 0: не исчезают
+    "notice_ttl": 0,          # через сколько сек исчезают уведомления автозащиты, 0: не исчезают (по умолчанию висят)
     "log_chat": 0,            # 📜 куда слать журнал, 0: никуда
     "trig_reply": True,       # 📝 обычный триггер присылать ответом на сообщение со словом
     "game_roul": False,       # 🎯 рулетка и спорт. список (по умолчанию выключено, включает админ)
@@ -90,6 +90,19 @@ DEFAULTS = {
 async def init() -> None:
     await db.conn().executescript(SCHEMA)
     await db.conn().execute("DELETE FROM mod_actions WHERE ts < ?", (time.time() - JOURNAL_DAYS * 86400,))
+    if await db.kv_get("mod_notice_keep") != "1":   # 27.12: уведомления «удалено, причина» больше не исчезают
+        async with db.conn().execute("SELECT chat_id, data FROM mod_settings") as cur:
+            rows = await cur.fetchall()
+        for chat_id, raw in rows:
+            try:
+                data = json.loads(raw or "{}")
+            except ValueError:
+                continue
+            if data.get("notice_ttl"):
+                data["notice_ttl"] = 0
+                await db.conn().execute("UPDATE mod_settings SET data = ? WHERE chat_id = ?",
+                                        (json.dumps(data, ensure_ascii=False), chat_id))
+        await db.kv_set("mod_notice_keep", "1")
     await db.conn().commit()
 
 
