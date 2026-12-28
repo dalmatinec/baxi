@@ -38,7 +38,7 @@ async def on_dossier(message: Message, bot: Bot) -> None:
     if me is None:
         return
     r = message.reply_to_message
-    if r is not None and message.message_thread_id and r.message_id == message.message_thread_id:
+    if r is not None and message.is_topic_message and r.message_id == message.message_thread_id:
         r = None   # в темах «ответ» на шапку темы: это не ответ человеку
     target = r.from_user if r is not None and r.from_user and not r.from_user.is_bot else me
     if target.id != me.id and not await perms.is_real_admin(bot, message):

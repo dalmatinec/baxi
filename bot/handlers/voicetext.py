@@ -61,7 +61,7 @@ async def on_translate(message: Message, bot: Bot, chat_row=None) -> None:
     from bot.services import plans, translate
     kind, lang, text = translate.parse(message.text or "")
     r = message.reply_to_message
-    if r is not None and message.message_thread_id and r.message_id == message.message_thread_id:
+    if r is not None and message.is_topic_message and r.message_id == message.message_thread_id:
         r = None   # в темах «ответ» на шапку темы не считается
     if not text and r is not None:
         text = (r.text or r.caption or "").strip()
