@@ -16,8 +16,20 @@ router = Router(name="dossier")
 _RE = re.compile(r"^\s*(?:досье|/who(?:@\w+)?|/dossier(?:@\w+)?)\s*[.!?]*\s*$", re.I)
 
 
+def _strip_name(text: str) -> str:
+    """«Бакси, досье» тоже досье: имя бота в начале убираем."""
+    from bot import config
+    names = [n.lower() for n in (config.SELF_NAMES or [config.DEFAULT_NAME or "бакси"]) if n] + ["бакси", "baksi"]
+    t = (text or "").strip()
+    low = t.lower()
+    for n in sorted(set(names), key=len, reverse=True):
+        if low.startswith(n):
+            return t[len(n):].lstrip(" ,:!")
+    return t
+
+
 def _filter(message: Message) -> bool:
-    return message.chat.type in ("group", "supergroup") and bool(_RE.match(message.text or ""))
+    return message.chat.type in ("group", "supergroup") and bool(_RE.match(_strip_name(message.text or "")))
 
 
 @router.message(F.text, _filter)
