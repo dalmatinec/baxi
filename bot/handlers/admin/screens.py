@@ -50,6 +50,9 @@ async def _save(key: str, **changes) -> dict:
 async def cb_list(cb: CallbackQuery, state: FSMContext) -> None:
     await state.clear()
     rows = [[(f"📄 {title}", f"se:o:{key}")] for key, title in screens.TITLES.items()]
+    from bot.services import bottom
+    if bottom.enabled():
+        rows.insert(1, [("⌨️ Нижнее меню", "bm:list")])
     await show(cb, "🎨 <b>Экраны и тексты</b>\n\nЭто то, что видят люди в личке с ботом. "
                    "Выбери экран, чтобы поменять текст, картинку или кнопки.", kb(rows + [[("⬅️ Оформление", "sec:look"), BACK_MENU]]))
 

@@ -43,10 +43,15 @@ async def main() -> None:
     bot.session.middleware(fit_requests)       # кнопки никогда не обрезаются: раскладка и ширина пузыря
     from bot.services.out import auto_retry
     bot.session.middleware(auto_retry)         # лимиты Telegram (429): подождать и отправить ещё раз
+    from bot.services import bottom
+    await bottom.load()
+    bot.session.middleware(bottom.track_requests)   # ⌨️ последний экран в личке; эмодзи на кнопках не прошли: без них
     dp = Dispatcher(storage=MemoryStorage())
     dp.message.outer_middleware(CommandResetsState())
     dp.message.outer_middleware(GroupTracker())
     dp.message.outer_middleware(SkipStale())   # после перезапуска отвечаем только на сообщения не старше 30 сек
+    from bot.handlers.bottom import ButtonGuard
+    dp.callback_query.outer_middleware(ButtonGuard())   # ⌨️ кнопки в личке: одно действие за раз, без долбёжки
     dp.include_router(handlers.setup())
 
     me = None

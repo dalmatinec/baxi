@@ -89,7 +89,9 @@ Telegram-бот **Бакси** (@baksi_robot) для групповых чато
 - 🛡 Модерация и инструменты (из baxi-guard): папка `bot/guard` (moderation, lobby, tops, triggers, debts, fc, caller.py,
   promote.py). Договорённости: `docs/GUARD_SPEC.md`. Подключение через try в handlers/__init__, db.connect, middlewares.
 - Админка: 7 разделов (`handlers/admin/common.py` menu_kb, SECTIONS people/ai/money/ads/look, cfg:menu это Система).
-- Личка: главное меню `bot/screens.py` (Мой профиль pf:home, 💸 Зарабатывай rf:menu:s), START_LAYOUT в `services/menu.py`.
+- Личка: главное меню `bot/screens.py` (Добавить в чат, Что умею, Сообщество, Реклама, Свой бот), START_LAYOUT в `services/menu.py`.
+  Нижнее меню (Профиль, Заработать, Мои чаты, Поддержка) и защита кнопок: `services/bottom.py`, `handlers/bottom.py`,
+  админка `handlers/admin/bottom.py`.
 
 ## Внешние сервисы (что проверено)
 - DeepSeek: основная нейросеть.

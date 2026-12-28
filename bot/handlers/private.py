@@ -9,7 +9,7 @@ from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 
 from bot import config, db
-from bot.services import menu
+from bot.services import bottom, menu
 from bot.textutil import esc, full_name
 
 log = logging.getLogger(__name__)
@@ -52,6 +52,7 @@ async def cmd_start(message: Message, bot: Bot, state: FSMContext, command: Comm
     if args.startswith("r") and args[1:].isdigit():   # 🎁 пришёл по реферальной ссылке: запоминаем, кто позвал
         from bot.services import referral
         await referral.bind(message.from_user.id, int(args[1:]))
+        await bottom.send_keyboard(bot, message.chat.id)
         return await menu.show(bot, message, "start")
     if args.startswith("rl") and args[2:].isdigit():   # 📜 кнопка Правила под приветствием
         from bot.textutil import typed_tags
@@ -89,6 +90,8 @@ async def cmd_start(message: Message, bot: Bot, state: FSMContext, command: Comm
             return await card(message, cid, message.from_user.id)
         return await show_list(bot, message)
     key = START_PAYLOADS.get((command.args or "").strip(), "start")
+    if key == "start":
+        await bottom.send_keyboard(bot, message.chat.id)   # ⌨️ нижнее меню: Профиль, Заработать, Мои чаты, Поддержка
     await menu.show(bot, message, key)
 
 

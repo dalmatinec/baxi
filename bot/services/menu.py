@@ -22,7 +22,7 @@ EXTRA_ROWS: dict[str, Callable[[User], Awaitable[list[list[InlineKeyboardButton]
 SHOW_IF: dict[str, Callable[[User], Awaitable[bool]]] = {}
 
 
-START_LAYOUT = 10  # 2,4: новые кнопки, 3: аватарка на приветствии, 9: 🌐 Сообщество вместо Сайта, 10: 💸 Зарабатывай вместо Игр. Сохранённое в базе меню обновляется один раз
+START_LAYOUT = 11  # 11: нижнее меню, в сообщении 5 кнопок. 2,4: новые кнопки, 3: аватарка на приветствии, 9: 🌐 Сообщество вместо Сайта, 10: 💸 Зарабатывай вместо Игр. Сохранённое в базе меню обновляется один раз
 
 
 async def upgrade_start() -> None:
@@ -38,7 +38,10 @@ async def upgrade_start() -> None:
     if row:
         base = screens.defaults()["start"]
         buttons = [dict(b) for b in base["buttons"]]
-        await db.save_screen("start", row["text_html"], row["photo"] or base["photo"], buttons)
+        text = row["text_html"]
+        if text.strip() == screens.OLD_START_TEXT.strip() and not config.LITE:   # текст не меняли: ставим новый короткий
+            text = base["text"]
+        await db.save_screen("start", text, row["photo"] or base["photo"], buttons)
     await db.kv_set("start_layout", str(START_LAYOUT))
 
 
@@ -78,9 +81,14 @@ EXTRA_ROWS["community"] = _community_rows
 SHOW_IF["screen:community"] = _community_visible
 
 
-def make_button(b: dict, bot_username: str) -> InlineKeyboardButton:
+def make_button(b: dict, bot_username: str, auto_icon: bool = False) -> InlineKeyboardButton:
     action = b.get("action", "")
     kwargs = {"text": b.get("text") or "…"}
+    if auto_icon and not b.get("emoji"):   # главное меню: премиум-версия эмодзи кнопки из набора, если есть
+        from bot.services.bottom import icon_for
+        icon, text = icon_for(kwargs["text"])
+        if icon:
+            kwargs.update(text=text, icon_custom_emoji_id=icon)
     if b.get("style") in ("primary", "success", "danger"):
         kwargs["style"] = b["style"]
     if b.get("emoji"):
@@ -137,7 +145,8 @@ async def render(bot: Bot, key: str, user: User | None) -> tuple[str, str, Inlin
             continue
         buttons.append(b)
     screen["buttons"] = buttons
-    button_rows = [[make_button(b, me.username or "") for b in row] for row in screens.rows(screen["buttons"])]
+    button_rows = [[make_button(b, me.username or "", auto_icon=key == "start") for b in row]
+                   for row in screens.rows(screen["buttons"])]
     extra = EXTRA_ROWS.get(key)
     if extra and user:
         added = await extra(user)
