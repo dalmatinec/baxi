@@ -74,6 +74,17 @@ async def delete(pid: int) -> None:
     await db.conn().commit()
 
 
+def invoice_text(p) -> str:
+    """Описание в счёте звёздами: подробнее, чтобы карточка была шире и кнопка оплаты не обрезалась."""
+    if p["kind"] == "coins" and p["coins"]:
+        from bot.economy import catalog
+        base = (f"{catalog.num(p['coins'])} монет на твой кошелёк, общий во всех чатах с ботом. "
+                "Начислю сразу после оплаты. Монеты игровые, их нельзя вывести или обменять.")
+    else:
+        base = (p["descr"] + ". " if p["descr"] else "") + "Выдам в ближайшее время после оплаты."
+    return base[:255]
+
+
 def price_text(p) -> str:
     parts = ([f"{p['stars']} ⭐"] if p["stars"] else []) + ([f"{p['usd']:g}$"] if p["usd"] else [])
     return " или ".join(parts) or "не продаётся"

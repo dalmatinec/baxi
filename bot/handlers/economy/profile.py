@@ -237,7 +237,7 @@ async def _button(cb: CallbackQuery, bot: Bot, state: FSMContext, user: User, ac
             return await cb.answer("Товар больше не продаётся", show_alert=True)
         await cb.answer()
         if action == "pst" and p["stars"]:
-            return await bot.send_invoice(user.id, title=p["title"][:32], description=(p["descr"] or p["title"])[:255],
+            return await bot.send_invoice(user.id, title=p["title"][:32], description=products.invoice_text(p),
                                           payload=f"p{p['id']}", currency="XTR",
                                           prices=[LabeledPrice(label=p["title"][:32], amount=p["stars"])])
         if action == "pcx" and p["usd"] and adorders.can_pay():
