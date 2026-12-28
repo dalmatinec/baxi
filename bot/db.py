@@ -905,6 +905,16 @@ async def notes_of(user_id: int) -> list[aiosqlite.Row]:
         return list(await cur.fetchall())
 
 
+async def notes_shared(user_id: int, chat_id: int) -> list[aiosqlite.Row]:
+    """🧠 Досье: заметки о человеке в этом чате и в других, где общая память не выключена. Сначала этот чат,
+    дальше чаты, где он больше писал."""
+    async with conn().execute(
+            "SELECT u.chat_id, u.name, u.notes FROM users u LEFT JOIN chats c ON c.chat_id = u.chat_id "
+            "WHERE u.user_id = ? AND u.notes != '' AND (u.chat_id = ? OR COALESCE(c.share_notes, 1) = 1) "
+            "ORDER BY (u.chat_id = ?) DESC, u.msg_count DESC", (user_id, chat_id, chat_id)) as cur:
+        return list(await cur.fetchall())
+
+
 async def notes_elsewhere(chat_id: int, ids: list[int]) -> dict[int, str]:
     """Заметки о людях из других чатов (где общая память не выключена). Если человек есть в нескольких,
     берём чат, где он больше всего писал: там бот знает его лучше."""
