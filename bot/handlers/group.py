@@ -111,7 +111,9 @@ async def on_message(message: Message, bot: Bot, chat_row=None, user_row=None, f
             return
 
     now = time.time()
-    if not addressed:
+    from bot.services import safety
+    urgent = safety.danger(text)   # 🚑 опасность для жизни: отвечаем всегда, серьёзно (правило в safety.RULE)
+    if not addressed and not urgent:
         hour = datetime.now(config.TZ).hour
         if presets.in_quiet(hour, chat_row["quiet_from"], chat_row["quiet_to"]):
             return  # тихие часы: сам не влезает, но на обращения отвечает
@@ -120,7 +122,7 @@ async def on_message(message: Message, bot: Bot, chat_row=None, user_row=None, f
     from bot.services import b2b
     if await b2b.has_friends() and await b2b.present(bot, chat_id):
         chance /= 2   # в чате ещё и бот-друг: каждый встревает вдвое реже, вместе как один бот
-    if not addressed and chat_row["quiet_until"] > now:
+    if not addressed and not urgent and chat_row["quiet_until"] > now:
         await reactions.maybe(bot, chat_row, message)   # «помолчи»: сам не пишет совсем, только иногда реакция,
         return                                          # на обращения по имени отвечает как обычно
     creator_hit = False
@@ -130,12 +132,14 @@ async def on_message(message: Message, bot: Bot, chat_row=None, user_row=None, f
         elif await _mentions_creator(message):
             chance, creator_hit = max(chance, 0.3), True
     act = brain.decide(addressed, now, chat_row["last_jump"], chat_row["cooldown"], chance, ai_share)
+    if urgent:
+        act = brain.Act.AI_REPLY
     if act is brain.Act.PHRASE and (creator_hit or user_row["user_id"] in config.CREATOR_IDS):
         act = brain.Act.AI_JUMP  # про создателя говорит сам, а не фразой из базы
     # 👁 фото: при включённом зрении сам смотрит только одиночные обычные фото по шансу чата, вслепую не отвечает
     see = bool(message.photo) or bool(addressed and rt and rt.photo)
     vision_on = see and await vision.enabled_for(chat_row)
-    if vision_on and message.photo and not addressed:
+    if vision_on and message.photo and not addressed and not urgent:
         act = brain.Act.AI_JUMP if await vision.auto_ok(chat_row, message) else brain.Act.NONE
     if act is brain.Act.NONE:
         await reactions.maybe(bot, chat_row, message)   # иногда просто реакция, без ответа
@@ -145,7 +149,7 @@ async def on_message(message: Message, bot: Bot, chat_row=None, user_row=None, f
         if phrase:
             await say(bot, chat_id, phrase, reply_to=message)
         return
-    if act is brain.Act.AI_REPLY and not spam_guard.allow(chat_id, user_row["user_id"], time.time()):
+    if act is brain.Act.AI_REPLY and not urgent and not spam_guard.allow(chat_id, user_row["user_id"], time.time()):
         return  # человек долбит бота обращениями: молча пропускаем, ИИ не тратим
 
     lock = talk.chat_lock(chat_id)
@@ -155,7 +159,7 @@ async def on_message(message: Message, bot: Bot, chat_row=None, user_row=None, f
         await db.update_chat(chat_id, last_jump=time.time())
 
     author = user_row["name"]
-    intent = brain.detect_intent(text) if act is brain.Act.AI_REPLY else None
+    intent = brain.detect_intent(text) if act is brain.Act.AI_REPLY and not urgent else None
     if config.LITE and intent == "quiz":
         intent = None   # облегчённая версия: без викторин
     if intent == "quiz" and not (chat_row["games"] and chat_row["quiz"]):

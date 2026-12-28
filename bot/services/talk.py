@@ -121,6 +121,8 @@ async def context(chat) -> tuple[str, str]:
                                                           slang.hint([r["text"] for r in rows if not r["is_bot"]][-8:]),
                                                           b2b.about_cached(chat["chat_id"])],
                                    shared, about)
+    from bot.services import safety
+    system += "\n\n" + safety.RULE   # 🚑 опасность для жизни: всегда, поверх характера
     return system, prompts.format_history(rows, chat["bot_name"], config.CREATOR_IDS)
 
 
