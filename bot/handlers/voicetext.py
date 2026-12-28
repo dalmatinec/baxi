@@ -5,6 +5,8 @@
   /textoff и /texton: админы чата выключают и включают эти предложения (то же в настройках чата → Фишки)
   /autotext: авторасшифровка, админы включают, и Бакси сам отвечает текстом на каждое голосовое, пока не выключат
              (той же командой, кнопкой «🔕 Выключить» под каждой расшифровкой или в Фишках)
+🌐 Переводчик (bot/services/translate.py): «переведи», «переведи на английский», «транслит» ответом на сообщение
+   или голосовое, только в чатах с тарифом.
 Один раз в чате Бакси рассказывает, что так умеет. Распознанное уже есть в памяти (voice.heard), второй раз
 за то же голосовое не платим."""
 
@@ -44,6 +46,42 @@ async def _chat_ok(message: Message, chat_row) -> bool:
 
 async def _text_of(bot: Bot, msg: Message) -> str:
     return voice.heard(msg.chat.id, msg.message_id) or await voice.hear_any(bot, msg)
+
+
+def _tr_filter(message: Message) -> bool:
+    from bot.services import translate
+    return message.chat.type in GROUPS and translate.parse(message.text or "") is not None
+
+
+@router.message(F.text, _tr_filter)
+async def on_translate(message: Message, bot: Bot, chat_row=None) -> None:
+    """🌐 переведи / транслит: ответом на текст или голосовое, или текст сразу после слова."""
+    from aiogram.dispatcher.event.bases import SkipHandler
+
+    from bot.services import plans, translate
+    kind, lang, text = translate.parse(message.text or "")
+    r = message.reply_to_message
+    if r is not None and message.message_thread_id and r.message_id == message.message_thread_id:
+        r = None   # в темах «ответ» на шапку темы не считается
+    if not text and r is not None:
+        text = (r.text or r.caption or "").strip()
+        if not text and voice.media_of(r) is not None:
+            text = (await _text_of(bot, r)).strip()
+    if not text:
+        raise SkipHandler   # «перевод» просто словом в разговоре: не наше
+    if not chat_row or plans.is_free(chat_row):
+        raise SkipHandler   # только с тарифом; в бесплатных молчим
+    if kind == "tl":
+        out = await translate.translit(text)
+        if out:
+            await say(bot, message.chat.id, translate.translit_card(text, out), reply_to=message)
+        return
+    res = await translate.translate(text, lang)
+    if not res or not res.get("text"):
+        return await say(bot, message.chat.id, "🌐 Не получилось перевести, попробуй ещё раз", reply_to=message)
+    if res.get("same") and not lang:
+        return await say(bot, message.chat.id, "🌐 Это и так по-русски 🙂", reply_to=message)
+    await say(bot, message.chat.id, translate.card(res), reply_to=message)
 
 
 def _has_sound(message: Message) -> bool:
