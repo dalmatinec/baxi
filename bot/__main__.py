@@ -80,8 +80,6 @@ async def main() -> None:
     scheduler = asyncio.create_task(ads.run_scheduler(bot))
     planner = asyncio.create_task(daily.run_scheduler(bot))
     orders = asyncio.create_task(adorders.run_scheduler(bot))
-    from bot.services import petition
-    petitions = asyncio.create_task(petition.run_scheduler(bot))
     from bot.services import itogi_card, itogi_web
     itogi_runner = await itogi_web.run(bot)   # 🎁 итоги года: вход для мини-аппа на 127.0.0.1
     year_card = asyncio.create_task(itogi_card.run_scheduler(bot))
@@ -104,7 +102,6 @@ async def main() -> None:
         scheduler.cancel()
         planner.cancel()
         orders.cancel()
-        petitions.cancel()
         year_card.cancel()
         for t in season_tasks:
             t.cancel()

@@ -49,7 +49,7 @@ async def _menu(target) -> None:
     if row is None:
         return await show(target, "🎁 <b>Конкурсы</b>\n\nПост с кнопкой Участвовать, условия проверяю в личке, "
                                   "список участников у тебя, вечером рандом.\n\nСейчас конкурсов нет.",
-                          kb([[("➕ Новый конкурс", "cs:new", "success")], [("⬅️ Реклама", "sec:ads")]]))
+                          kb([[("➕ Новый конкурс", "cs:new", "success")], [("⬅️ Автопосты", "ad:list")]]))
     n = await store.count(row["id"])
     last = await store.last_join(row["id"])
     ago = f"{int((time.time() - last) // 60)} мин назад" if last else "пока никого"
@@ -70,7 +70,7 @@ async def _menu(target) -> None:
             [("🔢 По номеру", "cs:num"), ("⏹ Закончить приём" if row["status"] == "open" else "▶️ Открыть приём",
                                           "cs:close" if row["status"] == "open" else "cs:open")],
             [("🔍 Проверить подписки", "cs:chk"), ("📢 Пост в канал ещё раз", "cs:repost")],
-            [("✖️ Отменить", "cs:cancel", "danger"), ("⬅️ Реклама", "sec:ads")]]
+            [("✖️ Отменить", "cs:cancel", "danger"), ("⬅️ Автопосты", "ad:list")]]
     await show(target, text, kb(rows))
 
 
@@ -388,7 +388,7 @@ async def cb_announce(cb: CallbackQuery, bot: Bot) -> None:
     await store.update(row["id"], status="done")
     await cb.answer()
     await show(cb, ("📢 Итоги опубликованы в канале\n" if posted else "⚠️ В канал не отправил, текст ниже\n")
-               + wrote + "\n\n" + text, kb([[("⬅️ Реклама", "sec:ads")]]))
+               + wrote + "\n\n" + text, kb([[("⬅️ Автопосты", "ad:list")]]))
 
 
 @router.callback_query(F.data.in_({"cs:close", "cs:open"}))

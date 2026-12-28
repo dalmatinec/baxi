@@ -1,4 +1,4 @@
-"""Админка → Люди: найти человека по @username или id, посмотреть, где он, сколько задонатил,
+"""Админка → Люди: найти человека по @username или id, посмотреть, где он,
 выдать VIP или щит, написать ему."""
 
 import time
@@ -24,11 +24,8 @@ class PeopleFind(StatesGroup):
 @router.callback_query(F.data == "ppl:menu")
 async def cb_menu(cb: CallbackQuery, state: FSMContext) -> None:
     await state.set_state(PeopleFind.query)
-    top = await db.donors_top(5)
-    lines = [f"• {esc(r['name'])}: {r['stars']} ⭐" for r in top] if top else []
     await show(cb, "👥 <b>Люди</b>\n\nПришли @username или id человека, покажу всё о нём: в каких чатах, "
-                   "сколько задонатил, VIP и щит."
-               + ("\n\n<b>Топ донатеров:</b>\n" + "\n".join(lines) if lines else ""),
+                   "VIP и щит.",
                kb([[("🧠 Стереть все заметки о людях", "ppl:nzall")], [BACK_MENU]]))
 
 

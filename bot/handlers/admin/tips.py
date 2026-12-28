@@ -47,7 +47,7 @@ async def _list(target) -> None:
     for i, t in enumerate(items):
         marks = ("🔘" if t.get("buttons") else "") + ("🖼" if t.get("media_kind") else "") + ("🎙" if t.get("voice") else "")
         rows.append([(f"{i + 1}. {short(_plain(t['html']), 30)} {marks}".strip(), f"tip:o:{i}")])
-    rows += [[("➕ Добавить", "tip:add", "success"), ("↩️ Как было", "tip:reset")], [("⬅️ Реклама", "sec:ads"), BACK_MENU]]
+    rows += [[("➕ Добавить", "tip:add", "success"), ("↩️ Как было", "tip:reset")], [("⬅️ Автопосты", "ad:list"), BACK_MENU]]
     await show(target, text, kb(rows))
 
 

@@ -1,7 +1,7 @@
 from aiogram import Router
 
 from bot.handlers import (adshop, admin, chatadmin, chatwizard, commands, economy, extras, fun, games, group,
-                          members, horo, itogi, owner_chat, petition, private, rand, stars, voicetext, weather)
+                          members, horo, itogi, owner_chat, private, rand, stars, voicetext, weather)
 
 
 from bot import seasonal  # noqa: E402  🎄 сезонные фишки (новый год): удалить папку, и их нет
@@ -54,7 +54,7 @@ def setup() -> Router:
     root = Router(name="root")
     full = not config.LITE   # облегчённая версия «для актива»: без денег, игр и гороскопа
     early, mod = _guard_routers()
-    routers = [*early, admin.router, members.router, *mod, owner_chat.router, petition.router, voicetext.router,
+    routers = [*early, admin.router, members.router, *mod, owner_chat.router, voicetext.router,
                economy.router if full else None, weather.router if full else None, horo.router if full else None,
                commands.router, extras.router, itogi.router if full else None, *_contest_routers(),
                *seasonal.routers(), rand.router if full else None,

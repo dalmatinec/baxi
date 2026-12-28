@@ -135,7 +135,6 @@ def pick_couple(user_ids: list[int], rnd: random.Random | None = None) -> tuple[
 
 
 _TRIGGERS = [
-    ("donors_top", re.compile(r"^\s*(топ донатеров|донатеры|/donors)(@\w+)?\s*$", re.I)),
     ("quiz_top", re.compile(r"^\s*топ\s+(викторины|знатоков)\s*$", re.I)),
     ("rep_top", re.compile(r"^\s*(топ репы|топ репутации|топ чата|/top)(@\w+)?\s*$", re.I)),
     ("rep_me", re.compile(r"^\s*(репа|моя репа|репутация|моя репутация|/rep(@\w+)?)\s*[?!.]*\s*$", re.I)),

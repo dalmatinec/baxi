@@ -82,9 +82,6 @@ Telegram-бот **Бакси** (@baksi_robot) для групповых чато
 - «Что тут было» (сводка) только для админов с реальными правами (`perms.is_real_admin`).
 - Боты-друзья (Бакси и Нелли общаются): `bot/services/b2b.py`, лимиты разговора, очередь на приветствия.
 - Режим обновления: владелец пишет боту `/maint` (или `/maint 30`, `/maint off`).
-- ✍️ Петиция (Реклама → Петиция): пост с кнопкой «Подписать» и общим счётчиком, ответы в группу ответов.
-  `bot/services/petition.py`, `bot/handlers/petition.py` (стоит раньше игр и болтовни), `bot/handlers/admin/petition.py`.
-  Модерацию из `dalmatinec/baxi-guard` в Бакси не переносить без отдельного решения владельца.
 - 🎁 Итоги года: мини-апп `site/itogi/index.html` (главный Mini App бота, ссылка `t.me/<бот>?startapp=c<номер чата>`),
   цифры отдаёт `bot/services/itogi_web.py` на 127.0.0.1:8095 (Caddy `/api/*`), подсчёт и портрет `bot/services/itogi.py`,
   картинка чата и рассылка 31.12 в 20:00 `bot/services/itogi_card.py`, команды `bot/handlers/itogi.py`.

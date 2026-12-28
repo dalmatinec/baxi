@@ -175,19 +175,16 @@ SECTIONS = {
     "ai": ("🤖 <b>ИИ</b>\n\nНейросеть, голос, поиск, зрение и рисование, расход по дням и на что ушли деньги.", [
         [("🧠 ИИ и голос", "aiv:menu", "primary"), ("💸 Расход", "spend")],
     ]),
-    "ads": ("📣 <b>Реклама</b>\n\n🧾 Заказы рекламы от людей · 🛍 форматы и цены\n📢 Рассылка по чатам или в личку · "
-            "🗓 свои автопосты по расписанию\n💡 Подсказки Бакси в чатах · 💳 приём оплаты USDT", [
+    "ads": ("📣 <b>Реклама</b>\n\n🧾 Заказы рекламы от людей и цены\n📢 Рассылка по чатам или в личку\n"
+            "🗓 Автопосты, а внутри конкурс, раздача, подсказки и новый год\n📢 Твои канал и чат в меню бота", [
         [("🧾 Заказы", "or:list", "primary"), ("🛍 Цены", "pr:list")],
         [("📢 Рассылка", "bc:new", "success"), ("🗓 Автопосты", "ad:list")],
-        [("💡 Подсказки", "tip:list"), ("💳 USDT", "pay:info")],
-        [("✍️ Петиция", "pet:menu"), ("🎉 Раздача", "th:menu")],
-        [("🎁 Конкурс", "cs:menu", "success"), ("📢 Канал и чат", "cm:menu")],
+        [("📢 Канал и чат", "cm:menu")],
     ]),
     "money": ("", [
         [("🧾 Заказы", "or:list"), ("📅 Аренды", "rent:list")],
-        [("⭐ Донаты", "dn:top"), ("👛 Кошельки", "pay:info")],
-        [("🛒 Товары за звёзды", "sh:menu"), ("🧾 Платежи и возвраты", "sh:pay")],
-        [] if config.LITE else [("💵 Деньги: выдать, тесты", "eca:menu", "success")],
+        [("👛 Кошельки", "pay:info"), ("🧾 Платежи", "sh:pay")],
+        [("🛒 Товары", "sh:menu")] + ([] if config.LITE else [("💵 Выдать, тесты", "eca:menu", "success")]),
     ]),
     "look": ("🎨 <b>Оформление</b>\n\nТо, что люди видят в личке, тексты бота в чатах, премиум-эмодзи и фразы.", [
         [("📄 Меню и экраны лички", "se:list", "primary"), ("✏️ Тексты бота в чатах", "cfg:tx")],
@@ -196,37 +193,39 @@ SECTIONS = {
 }
 
 
+def _prev_month_start() -> float:
+    from datetime import datetime, timedelta
+    first = datetime.fromtimestamp(month_start(), config.TZ)
+    return (first - timedelta(days=1)).replace(day=1).timestamp()
+
+
+def _plural(n: int, one: str, few: str, many: str) -> str:
+    n10, n100 = n % 10, n % 100
+    return one if n10 == 1 and n100 != 11 else few if 2 <= n10 <= 4 and not 12 <= n100 <= 14 else many
+
+
 async def money_text() -> str:
     from datetime import datetime
     m = await month_money()
     awaiting = await db.orders_by_status("awaiting")
     month = MONTHS[datetime.now(config.TZ).month - 1]
+    total = m["rent"] + m["ads"] + m["wl"]
+    prev = sum(o["price"] for o in await db.paid_orders(_prev_month_start())) - total
     lines = [f"💰 <b>Деньги · {month}</b>", "",
-             f"📅 Аренда: {m['rent_n']} · <b>{_money(m['rent'])}</b>",
-             f"📣 Реклама: {m['ads_n']} заказ. · <b>{_money(m['ads'])}</b>",
+             f"📅 Аренда: {m['rent_n']} {_plural(m['rent_n'], 'чат', 'чата', 'чатов')} · <b>{_money(m['rent'])}</b>",
+             f"📣 Реклама: {m['ads_n']} {_plural(m['ads_n'], 'заказ', 'заказа', 'заказов')} · <b>{_money(m['ads'])}</b>",
              f"💼 Свой бот: <b>{_money(m['wl'])}</b>",
-             f"⭐ Звёзды: <b>{m['stars']} ⭐</b>"]
-    if awaiting:
-        lines += ["", f"⏳ Ждут оплаты: {len(awaiting)} заказ. на {_money(sum(o['price'] for o in awaiting))}"]
+             f"⭐ Звёзды: <b>{m['stars']} ⭐</b>", "",
+             f"💵 Итого за месяц: <b>{_money(total)}</b> и <b>{m['stars']} ⭐</b>",
+             f"⏳ Ждут оплаты: <b>{len(awaiting)}</b> {_plural(len(awaiting), 'заказ', 'заказа', 'заказов')}"
+             + (f" на {_money(sum(o['price'] for o in awaiting))}" if awaiting else ""),
+             f"📊 Прошлый месяц: <b>{_money(max(prev, 0))}</b>"]
     return "\n".join(lines)
 
 
-async def petition_exists() -> bool:
-    from bot.services import petition
-    cfg = await petition.settings()
-    return bool(cfg["post"] or cfg["running"])
-
-
 async def section(key: str) -> tuple[str, list]:
-    """Текст и кнопки раздела. Пустая петиция в Рекламе не показывается (новую делают из Автопостов)."""
+    """Текст и кнопки раздела."""
     text, rows = SECTIONS.get(key, SECTIONS["ads"])
-    if key == "ads":
-        hide = set()
-        if not await petition_exists():
-            hide.add("pet:menu")
-        if await db.kv_get("thanks_hidden") == "1":
-            hide.add("th:menu")
-        rows = [r for r in ([b for b in row if b[1] not in hide] for row in rows) if r]
     return text, rows
 
 
@@ -243,7 +242,11 @@ async def cb_section(cb: CallbackQuery, state: FSMContext) -> None:
         text = await money_text()
     if key == "ai":
         came_from(cb.from_user.id, ("⬅️ ИИ", "sec:ai"), "spend")
-    await show(cb, text, kb(rows + [[BACK_MENU]]))
+    if rows and len(rows[-1]) == 1:   # одна кнопка в последнем ряду: «Главная» рядом с ней
+        rows = rows[:-1] + [rows[-1] + [BACK_MENU]]
+    else:
+        rows = rows + [[BACK_MENU]]
+    await show(cb, text, kb(rows))
 
 
 @router.callback_query(lambda c: c.data == "wt:menu")
@@ -317,12 +320,6 @@ async def cb_rent_remind(cb: CallbackQuery) -> None:
         await cb.answer("🔔 Напомнил", show_alert=True)
     except Exception:
         await cb.answer("Не дошло: человек не запускал бота в личке. Напиши ему напрямую.", show_alert=True)
-
-
-@router.callback_query(lambda c: c.data == "dn:top")
-async def cb_donors(cb: CallbackQuery) -> None:
-    from bot.handlers.stars import donors_text
-    await show(cb, await donors_text(), kb([[("⬅️ Деньги", "sec:money"), BACK_MENU]]))
 
 
 @router.callback_query(lambda c: c.data == "pay:info")

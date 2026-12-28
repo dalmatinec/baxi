@@ -12,18 +12,12 @@ from aiogram.types import Message
 
 from bot import db
 from bot.economy import catalog
-from bot.textutil import VIP_LOOK, esc
+from bot.textutil import VIP_LOOK
 
 log = logging.getLogger(__name__)
 
 # ключ, название, цена в звёздах, порядок (цены владелец меняет в админке)
 DEFAULT_ITEMS = [(key, f"💵 {catalog.num(coins)}", price, n) for n, (key, (coins, price, _)) in enumerate(catalog.COIN_PACKS.items())]
-DEFAULT_ITEMS += [
-    ("don20", "💛 Поддержать: 20", 20, 7),
-    ("don50", "💛 Поддержать: 50", 50, 8),
-    ("don100", "💛 Поддержать: 100", 100, 9),
-    ("don500", "💎 Поддержать: 500", 500, 10),
-]
 CHAT_ITEMS = tuple(catalog.COIN_PACKS)
 
 DESCRIPTIONS = {key: f"{catalog.money(pack[0])} на твой кошелёк, общий во всех чатах." for key, pack in catalog.COIN_PACKS.items()}
@@ -108,7 +102,7 @@ def parse_payload(p: str) -> dict:
 async def check(bot: Bot, raw_payload: str, buyer_id: int) -> str | None:
     """Проверка перед оплатой. Строка: почему нельзя купить. None: можно."""
     p = parse_payload(raw_payload)
-    if p["item"] not in catalog.COIN_PACKS and not p["item"].startswith("don"):
+    if p["item"] not in catalog.COIN_PACKS:
         return "Этот товар больше не продаётся"
     return None
 
@@ -117,8 +111,6 @@ async def apply(bot: Bot, raw_payload: str, buyer_id: int, buyer_name: str) -> s
     """Выполняет покупку. Возвращает, что ответить покупателю в личке."""
     p = parse_payload(raw_payload)
     item = p["item"]
-    if item.startswith("don"):
-        return f"💛 Спасибо за поддержку, {esc(buyer_name)}! Ты в топе донатеров."
     from bot.economy import hooks
     if item in catalog.COIN_PACKS:
         return await hooks.paid_coins(bot, buyer_id, buyer_name, catalog.COIN_PACKS[item][0])

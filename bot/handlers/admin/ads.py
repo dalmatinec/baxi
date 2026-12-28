@@ -75,7 +75,7 @@ async def cb_list(cb: CallbackQuery, state: FSMContext) -> None:
     items = await db.list_ads()
     rows = [[(("▶️ " if a["enabled"] else "⏸ ") + short(a["title"], 34), f"ad:o:{a['id']}")] for a in items]
     text = ("🗓 <b>Автопосты</b>\n\nПосты с кнопками, которые бот сам шлёт в чаты по расписанию."
-            if items else "📣 <b>Реклама</b>\n\nПостов пока нет.")
+            if items else "🗓 <b>Автопосты</b>\n\nПостов пока нет. Ниже конкурс, раздача, подсказки и новый год.")
     paused = json.loads(await db.kv_get("ads_paused_all") or "[]")
     if paused:
         pause_btn = [("▶️ Вернуть все", "ad:resume", "success")]
@@ -83,8 +83,19 @@ async def cb_list(cb: CallbackQuery, state: FSMContext) -> None:
         pause_btn = [("⏸ Все на паузу", "ad:pauseall")]
     else:
         pause_btn = []
-    await show(cb, text, kb(rows + [[("➕ Новый пост", "ad:new", "success")] + pause_btn,
-                                    [("⬅️ Реклама", "sec:ads"), BACK_MENU]]))
+    # под постами: конкурс, раздача, подсказки и новый год (раньше были отдельными кнопками в Рекламе)
+    extra = [("🎁 Конкурс", "cs:menu")]
+    if await db.kv_get("thanks_hidden") != "1":
+        extra.append(("🎉 Раздача", "th:menu"))
+    extra.append(("💡 Подсказки", "tip:list"))
+    try:
+        from bot import seasonal
+        extra += list(seasonal.settings_buttons())   # 🎄 Новый год
+    except ImportError:
+        pass
+    more = [extra[i:i + 2] for i in range(0, len(extra), 2)]
+    await show(cb, text, kb(rows + [[("➕ Новый пост", "ad:new", "success")] + pause_btn] + more
+                            + [[("⬅️ Реклама", "sec:ads"), BACK_MENU]]))
 
 
 @router.callback_query(F.data.in_({"ad:pauseall", "ad:resume"}))

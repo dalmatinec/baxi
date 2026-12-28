@@ -234,7 +234,7 @@ def test_roast_intent_and_donors():
     # прожарка за звёзды убрана: «по полной» теперь обычная бесплатная прожарка
     assert brain.detect_intent("спидермен прожарь по полной") == "roast"
     assert brain.detect_intent("спидермен прожарь его") == "roast"
-    assert games.match("топ донатеров")[0] == "donors_top"
+    assert games.match("топ донатеров") is None   # 28.12: донаты убраны
 
 
 # ---------- новое: тихие часы, триггеры, зазывала, эмодзи, команды ----------

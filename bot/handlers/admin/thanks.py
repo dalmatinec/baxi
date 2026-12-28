@@ -41,7 +41,7 @@ async def _menu(cb: CallbackQuery) -> None:
         [("✏️ Текст", "th:txt"), ("↩️ Стандартный", "th:txt0") if own else ("🗑 Удалить", "th:del")],
         *([[("🗑 Удалить", "th:del")]] if own else []),
         [("🎉 Разослать", "th:go", "success")],
-        [("⬅️ Реклама", "sec:ads"), BACK_MENU],
+        [("⬅️ Автопосты", "ad:list"), BACK_MENU],
     ]))
 
 
@@ -127,7 +127,7 @@ async def cb_yes(cb: CallbackQuery, bot: Bot) -> None:
         return await cb.answer("Сегодня раздача уже была", show_alert=True)
     await db.kv_set(key, "1")
     await cb.answer("Начал")
-    await show(cb, "🎉 Начисляю монеты и рассылаю, это займёт пару минут. Пришлю итог.", kb([[("⬅️ Реклама", "sec:ads")]]))
+    await show(cb, "🎉 Начисляю монеты и рассылаю, это займёт пару минут. Пришлю итог.", kb([[("⬅️ Автопосты", "ad:list")]]))
 
     async def go():
         sent, people = await thanks.run(bot, await _amount())

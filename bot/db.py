@@ -311,36 +311,6 @@ CREATE TABLE IF NOT EXISTS itogi_cards (        -- 🎁 титул и ИИ-по�
     PRIMARY KEY (chat_id, user_id)
 );
 
-CREATE TABLE IF NOT EXISTS petition_signs (     -- ✍️ подписи петиции: один человек один раз на петицию
-    petition_id INTEGER NOT NULL,
-    user_id     INTEGER NOT NULL,
-    chat_id     INTEGER NOT NULL,               -- в каком чате нажал
-    ts          REAL    NOT NULL,
-    PRIMARY KEY (petition_id, user_id)
-);
-CREATE INDEX IF NOT EXISTS petition_signs_chat ON petition_signs (petition_id, chat_id);
-
-CREATE TABLE IF NOT EXISTS petition_copies (    -- живая копия петиции в чате (одна на чат)
-    petition_id INTEGER NOT NULL,
-    chat_id     INTEGER NOT NULL,
-    message_id  INTEGER NOT NULL,
-    sent        REAL    NOT NULL,
-    shown       INTEGER NOT NULL DEFAULT 0,     -- какое число сейчас на кнопке этой копии
-    PRIMARY KEY (petition_id, chat_id)
-);
-CREATE INDEX IF NOT EXISTS petition_copies_msg ON petition_copies (chat_id, message_id);
-
-CREATE TABLE IF NOT EXISTS petition_replies (   -- ответы людей на пост петиции
-    id          INTEGER PRIMARY KEY AUTOINCREMENT,
-    petition_id INTEGER NOT NULL,
-    chat_id     INTEGER NOT NULL,
-    user_id     INTEGER NOT NULL,
-    text        TEXT    NOT NULL DEFAULT '',
-    plus        INTEGER NOT NULL DEFAULT 0,     -- 1: ответ «+», «за», «хочу»
-    ts          REAL    NOT NULL
-);
-CREATE INDEX IF NOT EXISTS petition_replies_pet ON petition_replies (petition_id);
-
 CREATE TABLE IF NOT EXISTS emoji_pack (
     emoji_id    TEXT    PRIMARY KEY,            -- id премиум-эмодзи
     alt         TEXT    NOT NULL                -- обычный эмодзи, вместо которого он показывается
@@ -548,10 +518,22 @@ async def connect() -> None:
     except ImportError:
         pass
     await _purge_old_games()
+    await _purge_petition()
     # другие боты (бот-друг) не участники: из топов, пары дня, репутации и игр. Юзернейм на «bot» бывает только у ботов
     await _db.execute("DELETE FROM users WHERE lower(username) LIKE '%bot'")
     await _db.commit()
     await _seed_phrases()
+
+
+async def _purge_petition() -> None:
+    """28.12: петиция удалена: её таблицы и настройки."""
+    if await kv_get("petition_purged") == "1":
+        return
+    for table in ("petition_signs", "petition_copies", "petition_replies"):
+        await _db.execute(f"DROP TABLE IF EXISTS {table}")
+    await _db.execute("DELETE FROM kv WHERE key LIKE 'petition%'")
+    await _db.commit()
+    await kv_set("petition_purged", "1")
 
 
 async def _purge_old_games() -> None:
@@ -1039,74 +1021,6 @@ async def create_ad(title: str, media_kind: str, file_id: str, text_html: str,
         (title, media_kind, file_id, text_html, json.dumps(buttons, ensure_ascii=False), interval, time.time()))
     await conn().commit()
     return cur.lastrowid
-
-
-# ---------- ✍️ петиция ----------
-
-async def petition_sign(petition_id: int, user_id: int, chat_id: int) -> bool:
-    """True, если подпись новая. Один человек один раз на всю петицию."""
-    cur = await conn().execute("INSERT OR IGNORE INTO petition_signs (petition_id, user_id, chat_id, ts) "
-                               "VALUES (?, ?, ?, ?)", (petition_id, user_id, chat_id, time.time()))
-    await conn().commit()
-    return cur.rowcount > 0
-
-
-async def petition_count(petition_id: int) -> int:
-    async with conn().execute("SELECT COUNT(*) FROM petition_signs WHERE petition_id = ?", (petition_id,)) as cur:
-        return (await cur.fetchone())[0]
-
-
-async def petition_top_chats(petition_id: int, limit: int = 3) -> list[tuple[int, int]]:
-    async with conn().execute("SELECT chat_id, COUNT(*) AS n FROM petition_signs WHERE petition_id = ? "
-                              "GROUP BY chat_id ORDER BY n DESC LIMIT ?", (petition_id, limit)) as cur:
-        return [(r[0], r[1]) for r in await cur.fetchall()]
-
-
-async def petition_copy(petition_id: int, chat_id: int) -> aiosqlite.Row | None:
-    async with conn().execute("SELECT * FROM petition_copies WHERE petition_id = ? AND chat_id = ?",
-                              (petition_id, chat_id)) as cur:
-        return await cur.fetchone()
-
-
-async def petition_copies(petition_id: int) -> list[aiosqlite.Row]:
-    async with conn().execute("SELECT * FROM petition_copies WHERE petition_id = ?", (petition_id,)) as cur:
-        return list(await cur.fetchall())
-
-
-async def petition_set_copy(petition_id: int, chat_id: int, message_id: int, shown: int) -> None:
-    await conn().execute("INSERT INTO petition_copies (petition_id, chat_id, message_id, sent, shown) "
-                         "VALUES (?, ?, ?, ?, ?) ON CONFLICT (petition_id, chat_id) DO UPDATE SET "
-                         "message_id = excluded.message_id, sent = excluded.sent, shown = excluded.shown",
-                         (petition_id, chat_id, message_id, time.time(), shown))
-    await conn().commit()
-
-
-async def petition_set_shown(petition_id: int, chat_id: int, shown: int) -> None:
-    await conn().execute("UPDATE petition_copies SET shown = ? WHERE petition_id = ? AND chat_id = ?",
-                         (shown, petition_id, chat_id))
-    await conn().commit()
-
-
-async def petition_is_copy(chat_id: int, message_id: int) -> int:
-    """id петиции, если это сообщение её копия, иначе 0."""
-    async with conn().execute("SELECT petition_id FROM petition_copies WHERE chat_id = ? AND message_id = ?",
-                              (chat_id, message_id)) as cur:
-        row = await cur.fetchone()
-    return row[0] if row else 0
-
-
-async def petition_add_reply(petition_id: int, chat_id: int, user_id: int, text: str, plus: bool) -> None:
-    await conn().execute("INSERT INTO petition_replies (petition_id, chat_id, user_id, text, plus, ts) "
-                         "VALUES (?, ?, ?, ?, ?, ?)", (petition_id, chat_id, user_id, text[:1000], int(plus), time.time()))
-    await conn().commit()
-
-
-async def petition_reply_stats(petition_id: int) -> tuple[int, int]:
-    """(ответов, из них плюсов)."""
-    async with conn().execute("SELECT COUNT(*), COALESCE(SUM(plus), 0) FROM petition_replies WHERE petition_id = ?",
-                              (petition_id,)) as cur:
-        row = await cur.fetchone()
-    return row[0], row[1]
 
 
 async def get_ad(ad_id: int) -> aiosqlite.Row | None:
@@ -1727,20 +1641,6 @@ async def get_star_payment(pid: int) -> aiosqlite.Row | None:
 async def mark_refunded(pid: int) -> None:
     await conn().execute("UPDATE star_payments SET refunded = 1 WHERE id = ?", (pid,))
     await conn().commit()
-
-
-async def donors_top(limit: int = 10, user_ids: list[int] | None = None) -> list[aiosqlite.Row]:
-    """Топ по всем звёздам, без возвратов. user_ids: только среди этих людей (участники чата)."""
-    where, params = "refunded = 0", []
-    if user_ids is not None:
-        if not user_ids:
-            return []
-        where += f" AND user_id IN ({','.join('?' * len(user_ids))})"
-        params = list(user_ids)
-    async with conn().execute(
-            f"SELECT user_id, MAX(name) AS name, SUM(stars) AS stars FROM star_payments WHERE {where} "
-            "GROUP BY user_id ORDER BY stars DESC LIMIT ?", (*params, limit)) as cur:
-        return list(await cur.fetchall())
 
 
 async def get_perks(user_id: int) -> aiosqlite.Row | None:

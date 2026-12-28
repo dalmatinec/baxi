@@ -28,12 +28,9 @@ def _kb(rows: list[list[tuple]]) -> InlineKeyboardMarkup:
 
 
 async def shop_rows(user: User) -> list[list[InlineKeyboardButton]]:
-    items = await stars.items_map()
     rows = []
     if await stars.has_look(user.id):
         rows.append([InlineKeyboardButton(text="✨ Мой ник и эмодзи", callback_data="st:vip", style="success")])
-    if any(k.startswith("don") for k in items):
-        rows.append([InlineKeyboardButton(text="💛 Поддержать бота", callback_data="st:don")])
     return rows
 
 
@@ -46,6 +43,7 @@ async def _shop_visible(user: User) -> bool:
 
 
 menu.SHOW_IF["screen:shop"] = _shop_visible   # прячет кнопку, даже если меню сохранено в базе
+menu.SHOW_IF["act:donors"] = _shop_visible    # 28.12: донаты убраны, старая кнопка в сохранённых меню не видна
 
 
 async def _invoice(bot: Bot, chat_id: int, key: str) -> None:
@@ -60,44 +58,6 @@ async def _invoice(bot: Bot, chat_id: int, key: str) -> None:
 async def cb_buy(cb: CallbackQuery, bot: Bot) -> None:
     await cb.answer()
     await _invoice(bot, cb.from_user.id, cb.data[5:])
-
-
-@router.callback_query(F.data == "st:don")
-async def cb_donate(cb: CallbackQuery) -> None:
-    items = await stars.items_map()
-    rows = [[(f"{i['title']} ⭐", f"st:b:{k}")] for k, i in items.items() if k.startswith("don")]
-    await cb.answer()
-    await cb.message.edit_text("💛 <b>Поддержать бота</b>\n\nВсе донатеры попадают в топ, а самые щедрые "
-                               "красуются там на первых местах.", parse_mode="HTML",
-                               reply_markup=_kb(rows + [[("👑 Топ донатеров", "act:donors")], [("⬅️ В меню", "sc:start")]]))
-
-
-async def donors_text(user_ids: list[int] | None = None, viewer: int | None = None) -> str:
-    rows = await db.donors_top(10, user_ids)
-    if not rows:
-        return ("👑 <b>Топ донатеров</b>\n\nПока пусто, первое место свободно 👀\n"
-                "Поддержать бота можно звёздами в личке бота.")
-    names = await stars.decorate(rows)
-    medals = ["🥇", "🥈", "🥉"]
-    total = await db.stars_total()
-    lines = ["👑 <b>Топ донатеров</b>", f"Всего собрано: <b>{total} ⭐</b>", ""]
-    for i, r in enumerate(rows):
-        place = medals[i] if i < 3 else f"{i + 1}."
-        lines.append(f"{place} {mention(r['user_id'], names[r['user_id']])}: <b>{r['stars']} ⭐</b>")
-    if viewer and viewer not in [r["user_id"] for r in rows]:
-        lines += ["", "Тебя в топе пока нет. Одно пожертвование, и ты здесь 💛"]
-    return "\n".join(lines)
-
-
-@router.callback_query(F.data == "act:donors")
-async def cb_donors(cb: CallbackQuery) -> None:
-    kb = _kb([[("💛 Поддержать", "st:don", "success")], [("⬅️ В меню", "sc:start")]])
-    await cb.answer()
-    text = await donors_text(viewer=cb.from_user.id)
-    try:
-        await cb.message.edit_text(text, parse_mode="HTML", reply_markup=kb)
-    except Exception:
-        await cb.message.answer(text, parse_mode="HTML", reply_markup=kb)
 
 
 @router.pre_checkout_query()

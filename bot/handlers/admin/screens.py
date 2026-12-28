@@ -16,7 +16,7 @@ router = Router(name="admin-screens")
 
 STYLES = ["", "primary", "success", "danger"]
 STYLE_NAMES = {"": "обычная", "primary": "🔵 синяя", "success": "🟢 зелёная", "danger": "🔴 красная"}
-ACTIONS = {"act:support": "🆘 Поддержка", "act:add_group": "➕ Добавить в чат", "act:donors": "👑 Топ донатеров",
+ACTIONS = {"act:support": "🆘 Поддержка", "act:add_group": "➕ Добавить в чат", 
            "act:rent": "💳 Оплатить аренду", "act:wl_pay": "💳 Оплатить свой бот", "act:mychats": "⚙️ Мои чаты"}
 
 

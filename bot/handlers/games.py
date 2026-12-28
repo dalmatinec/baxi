@@ -117,10 +117,6 @@ async def on_game(message: Message, bot: Bot, game: tuple[str, str], chat_row) -
     if name in ("rep_top", "quiz_top"):
         return await _send(message, await top_html(chat_id, name))
 
-    if name == "donors_top":
-        from bot.handlers.stars import donors_text
-        return await _send(message, await donors_text(await db.chat_user_ids(chat_id)))
-
     if name == "rep_me":
         rt = message.reply_to_message
         who = rt.from_user if rt and rt.from_user and not rt.from_user.is_bot else message.from_user
