@@ -78,6 +78,16 @@ async def game_filter(message: Message, chat_row=None) -> dict | bool:
     return {"game": found}
 
 
+async def _remember_couple(bot: Bot, chat, sent, html: str) -> None:
+    """💘 пара дня в память разговора: чтобы бот знал, что это он выбрал пару, и не выдумывал."""
+    import re
+
+    from bot.services import talk
+    if sent and chat:
+        plain = re.sub(r"<[^>]+>", "", html).replace("\n", " ")
+        await talk.remember_self(bot, chat, sent, "[я выбрал пару дня, случайно: " + plain + "]")
+
+
 async def _send(message: Message, html: str) -> None:
     await message.reply(humanize(html), parse_mode="HTML")
 
@@ -96,7 +106,8 @@ async def on_game(message: Message, bot: Bot, game: tuple[str, str], chat_row) -
         return await _send(message, predict_html(message.from_user))
 
     if name == "couple":
-        return await _send(message, await couple_html(bot, chat_id))
+        sent = await message.reply(humanize(html := await couple_html(bot, chat_id)), parse_mode="HTML")
+        return await _remember_couple(bot, chat_row, sent, html)
 
     if name == "ship":
         rt = message.reply_to_message
@@ -221,6 +232,9 @@ async def on_game_button(cb: CallbackQuery, bot: Bot) -> None:
     await cb.answer()
     if action == "couple":
         html = await couple_html(bot, chat_id)
+        sent = await say(bot, chat_id, html)
+        chat = await db.get_chat(chat_id)
+        return await _remember_couple(bot, chat, sent, html) if chat else None
     elif action in ("rep_top", "quiz_top"):
         html = await top_html(chat_id, action)
     elif action == "predict":

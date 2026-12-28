@@ -53,6 +53,12 @@ def poll_markup(poll_id: int, yes: int, no: int) -> InlineKeyboardMarkup:
     ]])
 
 
+def pair_memory(name_a: str, name_b: str) -> str:
+    """Что бот помнит о своём голосовании: чтобы на «что за голосование?» и «кто с кем?» отвечал по делу."""
+    return (f"[я запустил голосование Как вам пара: {name_a} и {name_b}. Чат жмёт кнопки Огонь или Не верю, "
+            "верит ли в эту пару. Это шуточная игра чата, через пару часов объявлю итог]")
+
+
 async def start_pair_poll(bot: Bot, chat) -> bool:
     chat_id = chat["chat_id"]
     since = midnight_ts()
@@ -74,7 +80,7 @@ async def start_pair_poll(bot: Bot, chat) -> bool:
                      f"💘 <b>Чат, как вам пара?</b>\n\n{mention(a, name_a)} + {mention(b, name_b)}\n\n{hook}",
                      markup=poll_markup(poll_id, 0, 0))
     await db.set_poll_message(poll_id, sent.message_id)
-    await talk.remember_self(bot, chat, sent, f"чат, как вам пара: {name_a} + {name_b}?")
+    await talk.remember_self(bot, chat, sent, pair_memory(name_a, name_b))
     return True
 
 
@@ -117,7 +123,11 @@ async def close_polls(bot: Bot) -> None:
         except Exception:
             pass
         try:
-            await say(bot, poll["chat_id"], f"🗳 <b>Голосование закрыто</b>\n💘 {yes} против 🙅 {no}\n\n{verdict}")
+            sent = await say(bot, poll["chat_id"], f"🗳 <b>Голосование закрыто</b>\n💘 {yes} против 🙅 {no}\n\n{verdict}")
+            chat = await db.get_chat(poll["chat_id"])
+            if chat and sent:
+                await talk.remember_self(bot, chat, sent, f"[итог голосования Как вам пара: {poll['name1']} и "
+                                                          f"{poll['name2']}, за {yes}, против {no}]")
         except Exception as exc:
             log.warning("Итог пары не отправился в %s: %s", poll["chat_id"], exc)
 
