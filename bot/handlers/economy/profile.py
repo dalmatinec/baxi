@@ -15,7 +15,7 @@ from bot import config, db
 from bot.economy import catalog, service, store
 from bot.handlers.economy.common import EARN_TEXT, kb, name_of, profile_text
 from bot.services import adorders, stars
-from bot.textutil import esc
+from bot.textutil import esc, short
 
 log = logging.getLogger(__name__)
 router = Router(name="economy_profile")
@@ -66,18 +66,25 @@ async def shop_screen(user: User) -> tuple[str, object]:
 
 
 async def topup_screen() -> tuple[str, object]:
-    items = await stars.items_map()
-    star_rows = [(f"{catalog.num(coins)} 💵 · {items[key]['stars']} ⭐", f"pf:st:{key}")
-                 for key, (coins, *_) in catalog.COIN_PACKS.items() if key in items]
-    rows = [star_rows[i:i + 2] for i in range(0, len(star_rows), 2)]
-    text = ("💳 <b>Пополнить 💵</b>\n\n"
-            "⭐ <b>Звёздами Telegram</b>: жми на сумму, 💵 придут сразу после оплаты.")
-    if adorders.can_pay():
-        rows.append([("💎 Криптой (USDT)", "pf:cr")])
-        prices = ", ".join(f"{catalog.num(c)} за {usd} USDT" for c, _, usd in catalog.COIN_PACKS.values())
-        text += f"\n💎 <b>Криптой</b>: USDT в сети TON или TRC20. {prices}."
-    text += ("\n\n⚠️ 💵 игровые: их нельзя вывести или обменять на деньги, возврата после начисления нет. "
-             "Оплачивая, ты соглашаешься с правилами.")
+    """🛒 Товары владельца: у каждого кнопки звёздами и/или кошельком."""
+    from bot.services import products
+    rows, lines = [], []
+    wallet = adorders.can_pay()
+    for p in await products.listing(enabled_only=True):
+        btns = []
+        if p["stars"]:
+            btns.append((f"{short(p['title'], 16)} · {p['stars']} ⭐", f"pf:pst:{p['id']}"))
+        if p["usd"] and wallet:
+            btns.append((f"{short(p['title'], 16)} · {p['usd']:g}$", f"pf:pcx:{p['id']}"))
+        if btns:
+            rows.append(btns)
+            if p["descr"]:   # описание только у тех, где оно есть: пакеты монет понятны по кнопке
+                lines.append(f"• <b>{esc(p['title'])}</b>: {esc(p['descr'])}")
+    text = "🛒 <b>Товары</b>\n\n" + ("\n".join(lines) if lines else "Выбирай ниже 👇" if rows
+                                     else "Пока ничего нет, загляни позже.")
+    if rows:
+        text += ("\n\n⭐ звёзды Telegram, $ USDT на кошелёк. 💵 игровые: их нельзя вывести или обменять, "
+                 "возврата после выдачи нет.")
     return text, kb(rows + [[("📜 Правила", "sc:terms"), BACK]])
 
 
@@ -223,6 +230,21 @@ async def _button(cb: CallbackQuery, bot: Bot, state: FSMContext, user: User, ac
         await bot.send_invoice(user.id, title=item["title"][:32], description=stars.item_text(parts[2])[:255],
                                payload=parts[2], currency="XTR",
                                prices=[LabeledPrice(label=item["title"][:32], amount=item["stars"])])
+    elif action in ("pst", "pcx"):   # 🛒 товар владельца: звёздами или кошельком
+        from bot.services import products
+        p = await products.get(int(parts[2])) if parts[2].isdigit() else None
+        if not p or not p["enabled"]:
+            return await cb.answer("Товар больше не продаётся", show_alert=True)
+        await cb.answer()
+        if action == "pst" and p["stars"]:
+            return await bot.send_invoice(user.id, title=p["title"][:32], description=(p["descr"] or p["title"])[:255],
+                                          payload=f"p{p['id']}", currency="XTR",
+                                          prices=[LabeledPrice(label=p["title"][:32], amount=p["stars"])])
+        if action == "pcx" and p["usd"] and adorders.can_pay():
+            name = name_of(user) + (f" @{user.username}" if user.username else "")
+            oid = await db.create_order(user.id, name, "item", p["title"], p["usd"], p["id"], "", "", "", [],
+                                        "awaiting")
+            return await adorders.start_payment(bot, oid)
     elif action == "cr":
         rows = [[(f"{catalog.num(coins)} 💵 · {usd} USDT", f"pf:cx:{key}")]
                 for key, (coins, _, usd) in catalog.COIN_PACKS.items()]

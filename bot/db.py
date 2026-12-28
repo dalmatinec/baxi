@@ -512,6 +512,8 @@ async def connect() -> None:
         pass
     from bot.services import sponsors   # 🤝 спонсоры в приветствии
     await sponsors.ensure()
+    from bot.services import products   # 🛒 товары владельца (звёзды и кошельки)
+    await products.init()
     try:   # 🎁 конкурсы: отдельная папка bot/contest
         from bot.contest import store as contest_store
         await contest_store.init()

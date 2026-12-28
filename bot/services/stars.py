@@ -102,6 +102,10 @@ def parse_payload(p: str) -> dict:
 async def check(bot: Bot, raw_payload: str, buyer_id: int) -> str | None:
     """Проверка перед оплатой. Строка: почему нельзя купить. None: можно."""
     p = parse_payload(raw_payload)
+    if p["item"].startswith("p") and p["item"][1:].isdigit():   # 🛒 товар владельца
+        from bot.services import products
+        prod = await products.get(int(p["item"][1:]))
+        return None if prod and prod["enabled"] and prod["stars"] else "Этот товар больше не продаётся"
     if p["item"] not in catalog.COIN_PACKS:
         return "Этот товар больше не продаётся"
     return None
@@ -111,6 +115,12 @@ async def apply(bot: Bot, raw_payload: str, buyer_id: int, buyer_name: str) -> s
     """Выполняет покупку. Возвращает, что ответить покупателю в личке."""
     p = parse_payload(raw_payload)
     item = p["item"]
+    if item.startswith("p") and item[1:].isdigit():
+        from bot.services import products
+        prod = await products.get(int(item[1:]))
+        if prod is None:
+            raise ValueError(f"товар {item} пропал")
+        return await products.deliver(bot, buyer_id, buyer_name, prod, "звёздами")
     from bot.economy import hooks
     if item in catalog.COIN_PACKS:
         return await hooks.paid_coins(bot, buyer_id, buyer_name, catalog.COIN_PACKS[item][0])

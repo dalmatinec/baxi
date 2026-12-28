@@ -33,7 +33,7 @@ SERVICE_PRODUCTS = [("rent", "📅 Аренда бота на 30 дней", 60, 
                     ("wlf", "🤖 Свой бот навсегда", 300, 0, 22)]
 RENT_PRICE = 60   # $ в месяц; цену потом можно менять в админке (Реклама → Форматы и цены)
 WL_PRICE, WLF_PRICE = 100, 300
-SERVICE_KINDS = {"rent", "wl", "wlf", "coins"}   # coins: монеты на кошелёк, days = сколько монет
+SERVICE_KINDS = {"rent", "wl", "wlf", "coins", "item"}   # coins: монеты, days = сколько; item: товар, days = id
 REF_SHARE = 0.30   # 🎁 пригласивший получает 30% от оплаты аренды и своего бота
 KIND_TEXT = {
     "rent": "бот в твоём чате на 30 дней, со своим характером и всеми фишками",
@@ -322,6 +322,17 @@ async def broadcast_dm(bot: Bot, order) -> tuple[int, int]:
 async def run_service(bot: Bot, order) -> None:
     """Оплачена аренда, свой бот или монеты."""
     oid = order["id"]
+    if order["kind"] == "item":   # 🛒 товар владельца, оплачен кошельком
+        from bot.services import products
+        prod = await products.get(int(order["days"]))
+        name = order["user_name"].split(" @")[0]
+        if prod is None:
+            await db.update_order(oid, status="done", result="товар удалён, выдать вручную")
+            await notify.owners(bot, f"⚠️ Оплачен заказ #{oid} ({esc(order['title'])}), а товара уже нет. Выдай вручную")
+            return await _tell(bot, order["user_id"], "✅ Оплата получена! Выдам вручную, если что: /support")
+        result = await products.deliver(bot, order["user_id"], name, prod, "кошельком")
+        await db.update_order(oid, status="done", result="выдано" if prod["kind"] == "coins" else "ждёт выдачи")
+        return await _tell(bot, order["user_id"], result)
     if order["kind"] == "coins":
         from bot.economy import hooks
         name = order["user_name"].split(" @")[0]
