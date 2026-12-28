@@ -1,6 +1,6 @@
 from aiogram import Router
 
-from bot.handlers import (adshop, admin, chatadmin, chatwizard, commands, economy, extras, fun, games, group,
+from bot.handlers import (adshop, admin, chatadmin, chatwizard, commands, dossier, economy, extras, fun, games, group,
                           members, horo, itogi, owner_chat, private, rand, stars, voicetext, weather)
 
 
@@ -57,7 +57,7 @@ def setup() -> Router:
     routers = [*early, admin.router, members.router, *mod, owner_chat.router, voicetext.router,
                economy.router if full else None, weather.router if full else None, horo.router if full else None,
                commands.router, extras.router, itogi.router if full else None, *_contest_routers(),
-               *seasonal.routers(), rand.router if full else None,
+               *seasonal.routers(), rand.router if full else None, dossier.router,
                fun.router, games.router if full else None, group.router, stars.router, adshop.router,
                chatadmin.router, chatwizard.router, private.router]
     for r in routers:
