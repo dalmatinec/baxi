@@ -28,6 +28,10 @@ class TextEdit(StatesGroup):
     value = State()
 
 
+class CapSet(StatesGroup):
+    value = State()
+
+
 class BackupSet(StatesGroup):
     channel = State()
     file = State()
@@ -465,32 +469,41 @@ async def _plans_screen(target) -> None:
 # ---------- потолки активности для всех чатов ----------
 
 CAP_CHANCE = [5, 10, 15, 20, 30, 40, 50]
-CAP_AI = [30, 50, 70, 100]
+CAP_AI = [30, 50, 70, 80, 90, 100]
+CAP_NAME = {"max_chance": "Потолок частоты", "max_ai_share": "Потолок доли ИИ"}
 
 
-async def _caps(cb: CallbackQuery) -> None:
+def _cap_row(key: str, values: list, current: int) -> list:
+    return [(("✓ " if current == v else "") + f"{v}%", f"cfg:cap:{key}:{v}") for v in values]
+
+
+async def _caps(cb) -> None:
     from bot.services import plans
     st = plans.SETTINGS
     uid = cb.from_user.id
+    own_ch = "" if st["max_chance"] in CAP_CHANCE else " (своё)"
+    own_ai = "" if st["max_ai_share"] in CAP_AI else " (своё)"
     await show(cb, "🎚 <b>Активность для всех чатов</b>\n\n"
-                   f"📈 <b>Потолок частоты: {st['max_chance']}%</b>\n"
+                   f"📈 <b>Потолок частоты: {st['max_chance']}%{own_ch}</b>\n"
                    "<i>Как часто бот сам встревает в разговор, из всех сообщений. Админы чатов выбирают у себя "
                    "1, 5, 10, 15, 20... но не выше потолка. На обращения по имени бот отвечает всегда.</i>\n\n"
-                   f"🤖 <b>Потолок доли ИИ: {st['max_ai_share']}%</b>\n"
+                   f"🤖 <b>Потолок доли ИИ: {st['max_ai_share']}%{own_ai}</b>\n"
                    "<i>Из реплик, которые бот пишет сам, какую часть пишет нейросеть, остальное фразами из базы. "
                    "Меньше доля: меньше расход, но бот чуть шаблоннее.</i>\n\n"
                    "Потолок действует на все чаты, даже если там раньше стояло больше. Ты в своих настройках "
                    "чатов видишь все шаги, но потолок всё равно режет.",
                kb([[("Потолок частоты:", "noop")],
-                   [(("✓ " if st["max_chance"] == v else "") + f"{v}%", f"cfg:cap:max_chance:{v}") for v in CAP_CHANCE[:4]],
-                   [(("✓ " if st["max_chance"] == v else "") + f"{v}%", f"cfg:cap:max_chance:{v}") for v in CAP_CHANCE[4:]],
+                   _cap_row("max_chance", CAP_CHANCE[:4], st["max_chance"]),
+                   _cap_row("max_chance", CAP_CHANCE[4:], st["max_chance"]) + [("✏️ Своё", "cfg:capx:max_chance")],
                    [("Потолок доли ИИ:", "noop")],
-                   [(("✓ " if st["max_ai_share"] == v else "") + f"{v}%", f"cfg:cap:max_ai_share:{v}") for v in CAP_AI],
+                   _cap_row("max_ai_share", CAP_AI[:3], st["max_ai_share"]),
+                   _cap_row("max_ai_share", CAP_AI[3:], st["max_ai_share"]) + [("✏️ Своё", "cfg:capx:max_ai_share")],
                    [back_for(uid, "cap", ("⬅️ Система", "cfg:menu")), BACK_MENU]]))
 
 
 @router.callback_query(F.data == "cfg:cap")
-async def cb_caps(cb: CallbackQuery) -> None:
+async def cb_caps(cb: CallbackQuery, state: FSMContext) -> None:
+    await state.clear()
     await _caps(cb)
 
 
@@ -501,6 +514,31 @@ async def cb_cap_set(cb: CallbackQuery) -> None:
     if key in ("max_chance", "max_ai_share"):
         await plans.set_value(key, int(value))
     await _caps(cb)
+
+
+@router.callback_query(F.data.startswith("cfg:capx:"))
+async def cb_cap_custom(cb: CallbackQuery, state: FSMContext) -> None:
+    """✏️ Своё число для потолка: любое от 1 до 100."""
+    key = cb.data.split(":")[2]
+    if key not in CAP_NAME:
+        return await cb.answer()
+    await state.set_state(CapSet.value)
+    await state.update_data(key=key)
+    await show(cb, f"✏️ <b>{CAP_NAME[key]}</b>\n\nПришли число от 1 до 100, например <code>90</code>.",
+               kb([[("⬅️ Назад", "cfg:cap")]]))
+
+
+@router.message(CapSet.value)
+async def on_cap_custom(message: Message, state: FSMContext) -> None:
+    from bot.services import plans
+    raw = (message.text or "").strip().rstrip("%").strip()
+    if not raw.isdigit() or not 1 <= int(raw) <= 100:
+        return await message.answer("Нужно число от 1 до 100, например 90")
+    key = (await state.get_data()).get("key")
+    await state.clear()
+    if key in CAP_NAME:
+        await plans.set_value(key, int(raw))
+    await _caps(message)
 
 
 @router.callback_query(F.data == "cfg:pl")
