@@ -10,6 +10,9 @@ git pull --ff-only
 cp deploy/linkhub.service /etc/systemd/system/linkhub.service
 cp deploy/linkhub@.service /etc/systemd/system/linkhub@.service
 systemctl daemon-reload
+# кэш Python от удалённых файлов и пустые папки (например, старые игры): чтобы ничего лишнего не подхватилось
+find /opt/linkhub/bot -name __pycache__ -type d -prune -exec rm -rf {} +
+find /opt/linkhub/bot -type d -empty -delete
 systemctl restart linkhub
 # копии клиентов работают на том же коде, перезапускаем и их
 for unit in $(systemctl list-units --type=service --state=running --no-legend 'linkhub@*' | awk '{print $1}'); do

@@ -59,7 +59,7 @@ JOURNAL_DAYS = 90
 
 # настройки чата по умолчанию. Админ чата меняет их в /settings → 👮 Модерация
 DEFAULTS = {
-    "enabled": True,          # 👮 главный выключатель (28.12: по умолчанию включён): команды модерации, +т, /call, игры с записью, топы, долги
+    "enabled": False,         # 👮 главный выключатель: по умолчанию выключен, включают в Управлении (⚡ Включить всё): команды модерации, +т, /call, игры с записью, топы, долги
     "warn_limit": 3,          # на каком предупреждении наказание
     "warn_action": "mute24h",  # mute1h | mute24h | kick | ban
     "warn_ttl": 30,           # через сколько дней предупреждение сгорает, 0: никогда
@@ -90,19 +90,7 @@ DEFAULTS = {
 async def init() -> None:
     await db.conn().executescript(SCHEMA)
     await db.conn().execute("DELETE FROM mod_actions WHERE ts < ?", (time.time() - JOURNAL_DAYS * 86400,))
-    if await db.kv_get("mod_cmds_on") != "1":   # 28.12: команды модерации включены во всех чатах
-        async with db.conn().execute("SELECT chat_id, data FROM mod_settings") as cur:
-            rows = await cur.fetchall()
-        for chat_id, raw in rows:
-            try:
-                data = json.loads(raw or "{}")
-            except ValueError:
-                continue
-            if not data.get("enabled", True):
-                data["enabled"] = True
-                await db.conn().execute("UPDATE mod_settings SET data = ? WHERE chat_id = ?",
-                                        (json.dumps(data, ensure_ascii=False), chat_id))
-        await db.kv_set("mod_cmds_on", "1")
+    await db.conn().execute("DELETE FROM kv WHERE key = 'mod_cmds_on'")   # следы старой миграции
     if await db.kv_get("mod_notice_keep") != "1":   # 27.12: уведомления «удалено, причина» больше не исчезают
         async with db.conn().execute("SELECT chat_id, data FROM mod_settings") as cur:
             rows = await cur.fetchall()

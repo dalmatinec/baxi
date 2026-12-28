@@ -72,25 +72,6 @@ async def bot_can(bot: Bot, chat_id: int, right: str) -> bool:
     return _has(await member(bot, chat_id, bot.id), right)
 
 
-_other_bots: dict[int, tuple[float, bool]] = {}
-
-
-async def other_mod_bot(bot: Bot, chat_id: int) -> bool:
-    """Есть ли в чате другой бот-админ с правом банить. Тогда «мне не хватает прав» не пишем: команду сделает он.
-    Список админов спрашиваем раз в 10 минут."""
-    hit = _other_bots.get(chat_id)
-    if hit and time.time() - hit[0] < 600:
-        return hit[1]
-    try:
-        admins = await bot.get_chat_administrators(chat_id)
-        found = any(a.user.is_bot and a.user.id != bot.id and (a.status == "creator" or getattr(a, RESTRICT, False))
-                    for a in admins)
-    except Exception:
-        found = hit[1] if hit else False
-    _other_bots[chat_id] = (time.time(), found)
-    return found
-
-
 async def is_chat_admin(bot: Bot, chat_id: int, user_id: int) -> bool:
     m = await member(bot, chat_id, user_id)
     return m is not None and m.status in ("administrator", "creator")
