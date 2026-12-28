@@ -473,31 +473,24 @@ CAP_AI = [30, 50, 70, 80, 90, 100]
 CAP_NAME = {"max_chance": "Потолок частоты", "max_ai_share": "Потолок доли ИИ"}
 
 
-def _cap_row(key: str, values: list, current: int) -> list:
-    return [(("✓ " if current == v else "") + f"{v}%", f"cfg:cap:{key}:{v}") for v in values]
+def _next_cap(values: list, current: int) -> int:
+    """Следующий шаг по кругу; своё число между шагами: к ближайшему большему."""
+    bigger = [v for v in values if v > current]
+    return bigger[0] if bigger else values[0]
 
 
 async def _caps(cb) -> None:
     from bot.services import plans
     st = plans.SETTINGS
     uid = cb.from_user.id
-    own_ch = "" if st["max_chance"] in CAP_CHANCE else " (своё)"
-    own_ai = "" if st["max_ai_share"] in CAP_AI else " (своё)"
     await show(cb, "🎚 <b>Активность для всех чатов</b>\n\n"
-                   f"📈 <b>Потолок частоты: {st['max_chance']}%{own_ch}</b>\n"
-                   "<i>Как часто бот сам встревает в разговор, из всех сообщений. Админы чатов выбирают у себя "
-                   "1, 5, 10, 15, 20... но не выше потолка. На обращения по имени бот отвечает всегда.</i>\n\n"
-                   f"🤖 <b>Потолок доли ИИ: {st['max_ai_share']}%{own_ai}</b>\n"
-                   "<i>Из реплик, которые бот пишет сам, какую часть пишет нейросеть, остальное фразами из базы. "
-                   "Меньше доля: меньше расход, но бот чуть шаблоннее.</i>\n\n"
-                   "Потолок действует на все чаты, даже если там раньше стояло больше. Ты в своих настройках "
-                   "чатов видишь все шаги, но потолок всё равно режет.",
-               kb([[("Потолок частоты:", "noop")],
-                   _cap_row("max_chance", CAP_CHANCE[:4], st["max_chance"]),
-                   _cap_row("max_chance", CAP_CHANCE[4:], st["max_chance"]) + [("✏️ Своё", "cfg:capx:max_chance")],
-                   [("Потолок доли ИИ:", "noop")],
-                   _cap_row("max_ai_share", CAP_AI[:3], st["max_ai_share"]),
-                   _cap_row("max_ai_share", CAP_AI[3:], st["max_ai_share"]) + [("✏️ Своё", "cfg:capx:max_ai_share")],
+                   f"📈 <b>Частота: {st['max_chance']}%</b>\n<i>как часто бот сам вступает в разговор</i>\n"
+                   f"🤖 <b>Доля ИИ: {st['max_ai_share']}%</b>\n<i>сколько своих реплик пишет нейросеть, "
+                   "остальное фразы</i>\n\n<i>Это потолок для всех чатов. На обращение по имени бот отвечает всегда.</i>",
+               kb([[(f"📈 Частота: {st['max_chance']}%", "cfg:capn:max_chance", "primary"),
+                    ("✏️ Своё число", "cfg:capx:max_chance")],
+                   [(f"🤖 Доля ИИ: {st['max_ai_share']}%", "cfg:capn:max_ai_share", "primary"),
+                    ("✏️ Своё число", "cfg:capx:max_ai_share")],
                    [back_for(uid, "cap", ("⬅️ Система", "cfg:menu")), BACK_MENU]]))
 
 
@@ -507,12 +500,14 @@ async def cb_caps(cb: CallbackQuery, state: FSMContext) -> None:
     await _caps(cb)
 
 
-@router.callback_query(F.data.startswith("cfg:cap:"))
-async def cb_cap_set(cb: CallbackQuery) -> None:
+@router.callback_query(F.data.startswith("cfg:capn:"))
+async def cb_cap_next(cb: CallbackQuery) -> None:
+    """Нажатие по кругу: 5 → 10 → ... → 50 → 5 (частота), 30 → 50 → ... → 100 → 30 (доля ИИ)."""
     from bot.services import plans
-    _, _, key, value = cb.data.split(":")
-    if key in ("max_chance", "max_ai_share"):
-        await plans.set_value(key, int(value))
+    key = cb.data.split(":")[2]
+    steps = {"max_chance": CAP_CHANCE, "max_ai_share": CAP_AI}.get(key)
+    if steps:
+        await plans.set_value(key, _next_cap(steps, int(plans.SETTINGS[key])))
     await _caps(cb)
 
 
