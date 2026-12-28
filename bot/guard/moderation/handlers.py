@@ -117,6 +117,8 @@ async def on_command(message: Message, bot: Bot, mod: logic.Parsed, chat_row=Non
             raise SkipHandler   # не админ написал «бан» просто так: это болтовня
         return await actions.error(bot, message, "mod_err_right", право=NAMES[right])
     if not await rights.bot_can(bot, message.chat.id, right):
+        if await rights.other_mod_bot(bot, message.chat.id):
+            return   # в чате есть другой бот-модератор с правами: команду сделает он, Бакси не мешает
         return await actions.error(bot, message, "mod_err_bot_right", право=NAMES[right])
     if action in ("del", "pin", "unpin"):
         return await _message_action(message, bot, action, args)

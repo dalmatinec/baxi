@@ -247,12 +247,13 @@ async def cb_change(cb: CallbackQuery, bot: Bot) -> None:
     await _back_to(cb, bot, cid, key)
 
 
-ALL_ON = ("enabled", "spam_on", "flood_on", "attack_auto", "svc_join", "svc_left", "game_roul", "game_shoot")
+ALL_ON = ("spam_on", "flood_on", "attack_auto", "svc_join", "svc_left")             # 👮 Модерация: автозащита
+KIT_ON = ("enabled", "game_roul", "game_shoot")   # 🛡 Управление: команды, +т, зов, долги, топы, игры с записью
 
 
 @router.callback_query(F.data.startswith("mm:all:"))
 async def cb_all_on(cb: CallbackQuery, bot: Bot) -> None:
-    """⚡ Одной кнопкой: команды, антиспам, антифлуд, защита от набегов, чистка входов и выходов, игры с записью.
+    """⚡ Одной кнопкой автозащита: антиспам, антифлуд, режим атаки при набеге, чистка входов и выходов.
     Пересылки и стоп-слова не трогаем: им нужны свои настройки (кому можно, какие слова)."""
     cid = int(cb.data.split(":")[2])
     if not await _guard(cb, bot, cid):
@@ -263,9 +264,27 @@ async def cb_all_on(cb: CallbackQuery, bot: Bot) -> None:
                                show_alert=True)
     for key in ALL_ON:
         await store.set_setting(cid, key, True)
-    await cb.answer("✅ Включено: команды, антиспам, антифлуд, защита от набегов, чистка входов, игры с записью",
+    await cb.answer("✅ Включено: антиспам, антифлуд, режим атаки при набеге, чистка входов и выходов",
                     show_alert=True)
     await main(cb, bot, cid)
+
+
+@router.callback_query(F.data.startswith("mm:kit:"))
+async def cb_kit_on(cb: CallbackQuery, bot: Bot) -> None:
+    """⚡ Управление одной кнопкой: команды модерации, триггеры +т, призыв, долги, топы, игры с записью."""
+    cid = int(cb.data.split(":")[2])
+    if not await _guard(cb, bot, cid):
+        return
+    from bot.services import plans
+    if plans.is_free(await db.get_chat(cid)):
+        return await cb.answer("🔒 Управление доступно по подписке. Оплатить: карточка чата, кнопка 💳 Подключить",
+                               show_alert=True)
+    for key in KIT_ON:
+        await store.set_setting(cid, key, True)
+    await cb.answer("✅ Включено: команды модерации, триггеры, призыв, долги, топы, рулетка и перестрелка",
+                    show_alert=True)
+    from bot.handlers.chatadmin import section as chat_section
+    await chat_section(cb, cid, "kit")
 
 
 def logic_next(values: list, current):

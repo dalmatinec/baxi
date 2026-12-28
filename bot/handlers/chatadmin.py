@@ -418,7 +418,8 @@ async def section(target, chat_id: int, sec: str) -> None:
 
         def _btn(label: str, data: str, feature: str) -> tuple:   # 💳 по подписке: в бесплатном чате 🔒 и окно оплаты
             return (f"🔒 {label[2:]}", f"mc:pw:{cid}:{feature}:kit") if free else (label, data)
-        rows = [([_btn("👮 Модерация", f"mm:o:{cid}", "moderation")] if _guard_on() else [])
+        rows = [[_btn("⚡ Включить всё", f"mm:kit:{cid}", "moderation")] if _guard_on() else [],
+                ([_btn("👮 Модерация", f"mm:o:{cid}", "moderation")] if _guard_on() else [])
                 + [_btn("👋 Приветствие", f"mc:s:{cid}:hello", "greet")],
                 [_btn("📝 Триггеры", f"mc:s:{cid}:trig", "triggers"), _btn("📣 Призыв", f"mc:s:{cid}:call", "call")],
                 ([_btn("🎮 Игры с записью", f"mm:g:{cid}", "signup")] if _guard_on() else [])
