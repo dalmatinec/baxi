@@ -75,15 +75,21 @@ async def delete(pid: int) -> None:
 
 
 def invoice_text(p) -> str:
-    """Описание в счёте звёздами: коротко по строкам, что покупает, цена, что монеты игровые."""
+    """Описание внутри самого счёта Telegram (там только простой текст в одну строку)."""
     if p["kind"] == "coins" and p["coins"]:
         from bot.economy import catalog
-        what = f"{catalog.num(p['coins'])} монет на кошелёк"
+        return f"{catalog.num(p['coins'])} монет на кошелёк. Монеты игровые: без вывода и обмена"
+    return ((p["descr"] or p["title"]) + ". Выдам после оплаты")[:255]
+
+
+def card_text(p, price: str) -> str:
+    """Карточка товара перед оплатой: жирным и по строкам."""
+    if p["kind"] == "coins" and p["coins"]:
+        from bot.economy import catalog
+        what, note = f"{catalog.num(p['coins'])} монет", "Монеты игровые: без вывода и обмена"
     else:
-        what = p["descr"] or p["title"]
-    lines = [f"Покупка: {what}", f"Цена: {p['stars']} ⭐"]
-    lines.append("Монеты игровые: без вывода и обмена" if p["kind"] == "coins" else "Выдам после оплаты")
-    return "\n".join(lines)[:255]
+        what, note = esc(p["descr"] or p["title"]), "Выдам после оплаты"
+    return f"🛒 <b>{esc(p['title'])}</b>\n\n<b>Покупка:</b> {what}\n<b>Цена:</b> {price}\n\n<i>{note}</i>"
 
 
 def price_text(p) -> str:

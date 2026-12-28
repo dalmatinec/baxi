@@ -235,11 +235,13 @@ async def _button(cb: CallbackQuery, bot: Bot, state: FSMContext, user: User, ac
         p = await products.get(int(parts[2])) if parts[2].isdigit() else None
         if not p or not p["enabled"]:
             return await cb.answer("Товар больше не продаётся", show_alert=True)
+        if action == "pst" and p["stars"]:   # карточка с жирным и переносами, кнопка сразу открывает оплату звёздами
+            link = await bot.create_invoice_link(title=p["title"][:32], description=products.invoice_text(p),
+                                                 payload=f"p{p['id']}", currency="XTR",
+                                                 prices=[LabeledPrice(label=p["title"][:32], amount=p["stars"])])
+            return await show(cb, products.card_text(p, f"{p['stars']} ⭐"),
+                              kb([[(f"⭐ Оплатить {p['stars']}", link, "success")], [("⬅️ Назад", "pf:top")]]))
         await cb.answer()
-        if action == "pst" and p["stars"]:
-            return await bot.send_invoice(user.id, title=p["title"][:32], description=products.invoice_text(p),
-                                          payload=f"p{p['id']}", currency="XTR",
-                                          prices=[LabeledPrice(label=p["title"][:32], amount=p["stars"])])
         if action == "pcx" and p["usd"] and adorders.can_pay():
             name = name_of(user) + (f" @{user.username}" if user.username else "")
             oid = await db.create_order(user.id, name, "item", p["title"], p["usd"], p["id"], "", "", "", [],
