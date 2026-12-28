@@ -48,6 +48,13 @@ async def load(key: str) -> dict:
         await db.save_screen("help", screens.defaults()["help"]["text"], row["photo"], json.loads(row["buttons"]))
         await db.kv_set("help_v2", "1")
         row = await db.get_screen(key)
+    if key == "help" and row and await db.kv_get("help_tr") != "1":   # 28.12: строка про переводчик, один раз
+        await db.kv_set("help_tr", "1")
+        anchor = "<b>Бакси, загугли ...</b>\n"
+        if "переведи" not in row["text_html"] and anchor in row["text_html"]:
+            text = row["text_html"].replace(anchor, anchor + "• ответь на сообщение: <b>переведи</b> или <b>транслит</b>\n", 1)
+            await db.save_screen("help", text, row["photo"], json.loads(row["buttons"]))
+            row = await db.get_screen(key)
     if row:
         from bot.textutil import typed_tags
         return {"text": typed_tags(row["text_html"]), "photo": row["photo"], "buttons": json.loads(row["buttons"])}

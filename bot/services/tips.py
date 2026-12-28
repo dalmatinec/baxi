@@ -20,6 +20,9 @@ log = logging.getLogger(__name__)
 
 REF_TIP = {"html": "💸 Зарабатывай с Бакси: <b>30%</b> с каждой оплаты по твоей ссылке. Ссылка в личке у бота",
            "buttons": [[["💸 Получить ссылку", "https://t.me/{bot}?start=ref", "success"]]], "main": True}
+TR_TIP = {"html": "🌐 Не понял сообщение? Ответь на него словом <b>переведи</b>, и я переведу на русский. "
+                  "Можно и <b>переведи на английский</b>, а <b>транслит</b> исправит казахский без казахских букв",
+          "buttons": [], "paid": True}
 # 2026-12: старые подсказки убраны, теперь про игры и новые фишки (см. load: один раз заменяет список)
 DEFAULT = [
     {"html": "⚔️ Хотите поспорить? Напиши <b>спор дня</b>, и я устрою голосование. Через час объявлю, кто победил",
@@ -29,6 +32,7 @@ DEFAULT = [
      "buttons": [[["💌 Валентинка", "https://t.me/{bot}?start=val", "success"]]]},
     {"html": "🔮 Гороскоп на сегодня: общее, любовь, деньги и работа. Просто напиши <b>гороскоп</b>", "buttons": []},
     REF_TIP,
+    TR_TIP,
 ]
 TIPS_VERSION = "v4"
 QUIET_GAP = 3 * 60       # не влезаем посреди разговора: последняя реплика человека была минимум 3 минуты назад
@@ -51,6 +55,13 @@ async def load() -> list[dict]:
     if raw and "<b>игры</b> или /games" in raw:   # 27.12.2026: слово «игры» и /games больше не про большие игры
         raw = raw.replace("напиши <b>игры</b> или /games", "напиши /games")
         await db.kv_set("tips", raw)
+    if raw and "<b>переведи</b>" not in raw and await db.kv_get("tip_translate") != "1":   # 28.12: 🌐 переводчик
+        try:
+            raw = json.dumps(json.loads(raw) + [dict(TR_TIP)], ensure_ascii=False)
+            await db.kv_set("tips", raw)
+            await db.kv_set("tip_translate", "1")
+        except ValueError:
+            pass
     if raw and "start=ref" not in raw and await db.kv_get("tip_ref") != "1":   # 💸 рефералка: добавить один раз
         try:
             items = json.loads(raw) + [dict(REF_TIP)]
@@ -133,7 +144,7 @@ async def tick(bot: Bot) -> None:
         key = f"tips_last_{chat['chat_id']}"
         if now - float(await db.kv_get(key, "0") or 0) < hours * 3600:
             continue
-        pool = [t for t in items if (not t.get("voice") or voice.enabled(chat))
+        pool = [t for t in items if (not t.get("voice") or voice.enabled(chat)) and (not t.get("paid") or not chat["free"])
                 and (not t.get("games") or (chat["games"] and not chat["free"])) and (not t.get("spor") or (chat["spor"] and not chat["free"]))
                 and (not t.get("news") or chat["news"]) and (not t.get("search") or search_on)
                 and (not (t.get("draw") or t.get("vision")) or ai.gate is None or ai.gate(chat))
