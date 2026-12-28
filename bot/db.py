@@ -521,10 +521,26 @@ async def connect() -> None:
         pass
     await _purge_old_games()
     await _purge_petition()
+    await _notes_no_at()
     # другие боты (бот-друг) не участники: из топов, пары дня, репутации и игр. Юзернейм на «bot» бывает только у ботов
     await _db.execute("DELETE FROM users WHERE lower(username) LIKE '%bot'")
     await _db.commit()
     await _seed_phrases()
+
+
+async def _notes_no_at() -> None:
+    """29.12: из заметок о людях убираем @юзернеймы (часто это спонсорские метки в имени на пару часов)."""
+    if await kv_get("notes_no_at") == "1":
+        return
+    import re
+    async with _db.execute("SELECT chat_id, user_id, notes FROM users WHERE notes LIKE '%@%'") as cur:
+        rows = list(await cur.fetchall())
+    for r in rows:
+        text = re.sub(r"(?:,?\s*(?:ник|юзернейм|username)\s*)?@\w+", "", r["notes"], flags=re.I)
+        text = re.sub(r"\s+([,.;])", r"\1", re.sub(r"\s{2,}", " ", text)).strip(" ,;")
+        await _db.execute("UPDATE users SET notes = ? WHERE chat_id = ? AND user_id = ?", (text, r["chat_id"], r["user_id"]))
+    await _db.commit()
+    await kv_set("notes_no_at", "1")
 
 
 async def _purge_petition() -> None:
