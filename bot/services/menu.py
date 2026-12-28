@@ -44,6 +44,10 @@ async def upgrade_start() -> None:
 
 async def load(key: str) -> dict:
     row = await db.get_screen(key)
+    if key == "help" and row and await db.kv_get("help_v2") != "1":   # 28.12: новый короткий «Что я умею»
+        await db.save_screen("help", screens.defaults()["help"]["text"], row["photo"], json.loads(row["buttons"]))
+        await db.kv_set("help_v2", "1")
+        row = await db.get_screen(key)
     if row:
         from bot.textutil import typed_tags
         return {"text": typed_tags(row["text_html"]), "photo": row["photo"], "buttons": json.loads(row["buttons"])}

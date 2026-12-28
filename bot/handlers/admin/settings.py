@@ -59,8 +59,43 @@ async def cb_menu(cb: CallbackQuery, state: FSMContext) -> None:
                kb([[("💾 Бэкап", "cfg:bk", "primary"), ("🩺 Сервер", "cfg:hl")],
                    [("🎁 Пробный", "cfg:pl"), ("🎚 Активность", "cfg:cap")],
                    [("📊 Итоги: " + ("выкл" if res_off else "вкл"), "cfg:res"), ("🔄 Меню команд", "cfg:cmds")],
-                   [(f"📈 Лимит чатов: {cap}", "cfg:cap_chats")],
+                   [(f"📈 Лимит чатов: {cap}", "cfg:cap_chats"), ("📖 Шпаргалка", "cfg:help")],
                    [BACK_MENU]]))
+
+
+CHEAT = (
+    "📖 <b>Шпаргалка</b>\n\n"
+    "🔘 <b>Кнопки в рассылке, рекламе, приветствии</b>\n"
+    "Каждая строка: <code>Название - ссылка - цвет</code>\n"
+    "Две кнопки в ряд: через <code>|</code>\n"
+    "Цвет: зелёная, синяя, красная (можно не писать)\n"
+    "<code>📢 Канал - https://t.me/baksi_news - синяя | 💬 Чат - https://t.me/baksi_chat</code>\n\n"
+    "🔗 <b>Ссылки на разделы бота</b> (вставляй в кнопки, <code>{bot}</code> бот заменит сам)\n"
+    "🎁 Текущий конкурс: <code>https://t.me/{bot}?start=contest</code>\n"
+    "💸 Рефералка: <code>https://t.me/{bot}?start=ref</code>\n"
+    "👤 Профиль: <code>https://t.me/{bot}?start=profile</code>\n"
+    "🛒 Магазин: <code>https://t.me/{bot}?start=shop</code>\n"
+    "⚙️ Мои чаты: <code>https://t.me/{bot}?start=mychats</code>\n"
+    "📣 Заказать рекламу: <code>https://t.me/{bot}?start=order</code>\n"
+    "💌 Валентинка: <code>https://t.me/{bot}?start=val</code>\n"
+    "🆘 Поддержка: <code>https://t.me/{bot}?start=support</code>\n"
+    "➕ Добавить в чат: <code>https://t.me/{bot}?startgroup=true</code>\n\n"
+    "🛠 <b>Твои команды</b>\n"
+    "<code>/admin</code> эта панель\n"
+    "<code>/maint</code> режим обновления (<code>/maint 30</code>, <code>/maint off</code>)\n"
+    "<code>/sub</code> в чате: подписка этого чата, +дни\n"
+    "<code>/chat</code> в чате: тариф, права бота, пинг\n"
+    "<code>/id</code> в личке: твой ID\n"
+    "💾 Восстановить базу: перешли боту файл бэкапа\n\n"
+    "🔄 <b>Обновить бота на сервере</b>\n"
+    "<code>cd /opt/linkhub &amp;&amp; git pull &amp;&amp; bash deploy/update.sh</code>"
+)
+
+
+@router.callback_query(F.data == "cfg:help")
+async def cb_cheat(cb: CallbackQuery) -> None:
+    """📖 Шпаргалка владельца: формат кнопок, ссылки на разделы бота, команды."""
+    await show(cb, CHEAT, kb([[("⬅️ Система", "cfg:menu"), BACK_MENU]]))
 
 
 @router.callback_query(F.data == "cfg:cap_chats")

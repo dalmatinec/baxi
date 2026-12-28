@@ -157,6 +157,23 @@ async def cb_check(cb: CallbackQuery, bot: Bot) -> None:
         await cb.answer("✅ Оплата найдена!")
 
 
+@router.callback_query(F.data.startswith("ord:x:"))
+async def cb_cancel(cb: CallbackQuery) -> None:
+    """✖️ Отменить счёт: неоплаченный заказ закрываем, сообщение со счётом убираем, назад в меню."""
+    oid = int(cb.data.split(":")[2])
+    order = await db.get_order(oid)
+    if not order or order["user_id"] != cb.from_user.id:
+        return await cb.answer()
+    if order["status"] == "awaiting":
+        await db.update_order(oid, status="expired")
+    await cb.answer("Счёт отменён")
+    try:
+        await cb.message.edit_text(f"✖️ Счёт #{oid} отменён", reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text="⬅️ В меню", callback_data="sc:start")]]))
+    except Exception:
+        pass
+
+
 # ---------- оплата аренды и своего бота криптой ----------
 
 async def _my_chats(bot: Bot, user_id: int) -> list:

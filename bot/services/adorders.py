@@ -13,7 +13,7 @@ import time
 import httpx
 from aiogram import Bot
 from aiogram.exceptions import TelegramForbiddenError, TelegramRetryAfter
-from aiogram.types import CopyTextButton, InlineKeyboardButton, InlineKeyboardMarkup
+from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from bot import config, db, notify
 from bot.services.ads import send_ad
@@ -80,36 +80,26 @@ def can_pay() -> bool:
 
 
 def pay_text(order) -> str:
-    head = (f"🧾 <b>Счёт #{order['id']}: {esc(order['title'])}</b>\n" if order["kind"] in SERVICE_KINDS
-            else f"✅ <b>Заказ #{order['id']} одобрен!</b>\n")
-    lines = [head,
-             f"Оплати <b>ровно {usdt(order['amount'])} USDT</b> в одной из сетей:\n"]
+    """Счёт: сумма и адреса моноширным (нажал, и скопировалось), коротко."""
+    head = (f"🧾 <b>Счёт #{order['id']}: {esc(order['title'])}</b>" if order["kind"] in SERVICE_KINDS
+            else f"✅ <b>Заказ #{order['id']} одобрен</b>")
+    lines = [head, "", f"💵 Сумма: <code>{usdt(order['amount'])}</code> USDT, ровно до последней цифры", ""]
     if config.PAY_TON_ADDRESS:
-        lines.append(f"💎 <b>Сеть TON</b> (комиссия копейки):\n<code>{config.PAY_TON_ADDRESS}</code>\n"
-                     f"комментарий, если кошелёк позволяет: <code>AD{order['id']}</code>\n")
+        lines += ["💎 TON:", f"<code>{config.PAY_TON_ADDRESS}</code>", f"Комментарий: <code>AD{order['id']}</code>", ""]
     if config.PAY_TRON_ADDRESS:
-        lines.append(f"🔺 <b>Сеть TRON (TRC20)</b>:\n<code>{config.PAY_TRON_ADDRESS}</code>\n")
-    lines.append("⚠️ Отправляй USDT только в той сети, чей адрес выбрал, иначе деньги потеряются. "
-                 "Сумма должна совпасть до последней цифры: по ней я узнаю твой платёж "
-                 f"(с биржи учитывай её комиссию). Проверяю сам каждые полминуты, на оплату {PAY_HOURS} ч.\n\n"
-                 "📜 Оплачивая, ты соглашаешься с правилами: возврата после выдачи нет (кнопка Правила ниже).")
+        lines += ["🔺 TRC20:", f"<code>{config.PAY_TRON_ADDRESS}</code>", ""]
+    lines.append(f"⚠️ USDT только в сети выбранного адреса. Проверяю сам, на оплату {PAY_HOURS} ч. "
+                 "Возврата после выдачи нет.")
     return "\n".join(lines)
 
 
 def pay_kb(order) -> InlineKeyboardMarkup:
-    copy = []
-    if config.PAY_TON_ADDRESS:
-        copy.append(InlineKeyboardButton(text="📋 Адрес TON", copy_text=CopyTextButton(text=config.PAY_TON_ADDRESS)))
-    if config.PAY_TRON_ADDRESS:
-        copy.append(InlineKeyboardButton(text="📋 Адрес TRC20",
-                                         copy_text=CopyTextButton(text=config.PAY_TRON_ADDRESS)))
     return InlineKeyboardMarkup(inline_keyboard=[
-        copy,
-        [InlineKeyboardButton(text="📋 Сумма", copy_text=CopyTextButton(text=usdt(order["amount"])))],
         [InlineKeyboardButton(text="🔄 Я оплатил, проверить", callback_data=f"ord:chk:{order['id']}",
                               style="success")],
         [InlineKeyboardButton(text="📜 Правила", callback_data="sc:terms"),
          InlineKeyboardButton(text="🆘 Поддержка", callback_data="act:support:оплата")],
+        [InlineKeyboardButton(text="✖️ Отменить счёт", callback_data=f"ord:x:{order['id']}")],
     ])
 
 

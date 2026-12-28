@@ -60,6 +60,16 @@ async def cmd_start(message: Message, bot: Bot, state: FSMContext, command: Comm
                 return await message.answer(f"📜 <b>Правила чата {esc(c['title'] or '')}</b>\n\n"
                                             + typed_tags(c["rules_text"]), parse_mode="HTML")
         return await message.answer("📜 Правила этого чата пока не заданы.")
+    if args == "contest":   # 🎁 постоянная ссылка: всегда текущий конкурс
+        try:
+            from bot.contest import dm as contest_dm
+            from bot.contest import store as contest_store
+            row = await contest_store.current()
+            if row is None:
+                return await message.answer("🎁 Сейчас конкурса нет. Следи за каналом, скоро будет новый!")
+            return await contest_dm.open_contest(message, bot, row["id"])
+        except ImportError:
+            pass
     if args.startswith("cn") and args[2:].isdigit():   # 🎁 кнопка Участвовать из поста конкурса
         try:
             from bot.contest import dm as contest_dm
