@@ -25,8 +25,10 @@ def game_name(user: User) -> str:
 
 
 def clean_name(name: str) -> str:
+    """Имя без @ника, #тегов и эмодзи-украшений, до двух слов: «🌿 Lady Bella 🔫 @x #tag» → «Lady Bella»."""
     words = [w for w in (name or "").split() if not w.startswith(("@", "#"))]
-    return " ".join(words[:2])[:20].strip() or "игрок"
+    real = [w for w in words if any(ch.isalnum() for ch in w)]
+    return " ".join((real or words)[:2])[:20].strip() or "игрок"
 
 
 def kb(rows: list[list[tuple]]) -> InlineKeyboardMarkup:
@@ -171,17 +173,29 @@ async def marriages_text(chat_id: int | None) -> str:
     title = "💍 <b>Топ-10 пар чата</b>" if chat_id else "🌍 <b>Топ-10 пар всех чатов</b>"
     if not rows:
         return f"{title}\n\nПока никто не женат. Сделай предложение: /marry ответом на сообщение"
-    lines = [title, ""]
-    for i, r in enumerate(rows):
+    lines = [title]
+    for i, r in enumerate(rows):   # пара жирным, ниже детали, между парами пустая строка
         place = MEDALS[i] if i < 3 else f"{i + 1}."
-        where = f" · {esc((r['title'] or 'чат')[:20])}" if not chat_id else ""
         info = [f"⏳ {life.days_since(r['since'])} дн."]
         if r["kids"]:
             info.append(f"👶 {r['kids']}")
         info.append("с " + datetime.fromtimestamp(r["since"], config.TZ).strftime("%d.%m.%y"))
-        lines.append(f"{place} {mention(r['a'], clean_name(r['a_name']))} 💞 {mention(r['b'], clean_name(r['b_name']))}"
-                     f"{where}\n      {' · '.join(info)}")
-    return "\n".join(lines) + "\n\n<i>/marry ответом: сделать предложение · семья: своя карточка</i>"
+        if not chat_id:
+            info.append("💬 " + esc(short_title(r["title"])))
+        lines.append(f"\n{place} <b>{mention(r['a'], clean_name(r['a_name']))} 💞 "
+                     f"{mention(r['b'], clean_name(r['b_name']))}</b>\n{' · '.join(info)}")
+    return "\n".join(lines) + "\n\n<i>💍 /marry ответом: предложение</i>"
+
+
+def short_title(title: str) -> str:
+    """Название чата коротко: без эмодзи по краям и не длиннее 16 символов."""
+    t = " ".join((title or "чат").split())
+    while t and not (t[0].isalnum()):
+        t = t[1:].lstrip()
+    while t and not (t[-1].isalnum() or t[-1] in ".)"):
+        t = t[:-1].rstrip()
+    t = t or "чат"
+    return t if len(t) <= 16 else t[:15].rstrip() + "…"
 
 
 def marriages_kb(chat_id: int | None):

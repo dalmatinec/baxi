@@ -92,8 +92,7 @@ async def home_screen(owner: int, name: str, in_chat: bool, chat_id: int = 0) ->
     _ORIGIN.pop(owner, None)   # из семьи «Назад» в домах и питомцах ведёт обратно в семью
     text = await family_text(owner, name, chat_id)
     if in_chat:   # команды семьи: подсказка здесь, а не в общем меню команд
-        text += ("\n\n<i>/marry ответом: свадьба · /baby ребёнок · /house дома · /pets питомцы · "
-                 "браки: топ пар · /divorce развод</i>")
+        text += "\n\n<i>💍 /marry ответом · 👶 /baby\n🏠 /house · 🐾 /pets · 💔 /divorce</i>"
     shop = ("🛒 Магазин", _cb(owner, "shop")) if in_chat else ("🛒 Магазин", "pf:shop")
     rows = [[("🏠 Дома", _cb(owner, "houses")), ("🐾 Питомцы", _cb(owner, "pets"))],
             [("👶 Дети", _cb(owner, "kids")), shop],
@@ -146,8 +145,7 @@ async def pets_screen(owner: int, in_chat: bool = False) -> tuple[str, list]:
     if not house:
         lines += ["", "🏠 Сначала нужен дом"]
     else:
-        lines += ["", f"Места: {len(animals)} из {house['pets']}"]
-        lines += [f"     {esc(life.animal_line(a))}" for a in animals]
+        lines += ["", f"<b>Твои:</b> {len(animals)} из {house['pets']}", *pets_lines(animals)]
     rows = [buttons[i:i + 2] for i in range(0, len(buttons), 2)]
     if not house:
         rows.append([("🏠 Дома", _cb(owner, "houses"))])
@@ -165,8 +163,8 @@ async def kids_screen(owner: int, name: str, chat_id: int, in_chat: bool) -> tup
         lines.append("Детям нужен дом. Купи его в 🏠 Дома")
         rows.append([("🏠 Дома", _cb(owner, "houses"))])
     else:
-        lines.append(f"Места: {len(fam.kids)} из {fam.kids_max}")
-        lines += [f"     {esc(life.kid_line(k))}" for k in fam.kids]
+        lines.append(f"<b>Места:</b> {len(fam.kids)} из {fam.kids_max}")
+        lines += [esc(life.kid_line(k)) for k in fam.kids]
         birth = await store.birth_pair(owner, fam.spouse["user_id"])
         if birth:
             left = max(0, birth["due"] - time.time())
@@ -182,34 +180,42 @@ async def kids_screen(owner: int, name: str, chat_id: int, in_chat: bool) -> tup
     return "\n".join(lines), rows
 
 
+def pets_lines(animals) -> list[str]:
+    """Питомцы по видам, а не каждый отдельной строкой: «🦜 Попугай ×2», «🐕 Собака ×2: Килька»."""
+    groups: dict[str, list] = {}
+    for a in animals:
+        groups.setdefault(a["species"], []).append(a["name"] or "")
+    out = []
+    for species, names in groups.items():
+        info = catalog.LIFE_PETS.get(species, {"emoji": "🐾", "name": "Питомец"})
+        line = f"{info['emoji']} {info['name']}" + (f" ×{len(names)}" if len(names) > 1 else "")
+        named = [esc(n) for n in names if n]
+        out.append(line + (": " + ", ".join(named) if named else ""))
+    return out
+
+
 async def family_text(user_id: int, name: str = "", chat_id: int = 0) -> str:
-    """Карточка семьи (шаблон life_family): каждый пункт своей строкой, дети и питомцы списком."""
+    """Карточка семьи (шаблон life_family): подписи жирные, каждый пункт своей строкой, питомцы по видам."""
     from bot.handlers.economy.common import clean_name
     w = await store.wallet(user_id, name)
     who = esc(clean_name(w["name"] or name))
     fam = await life.family(user_id, chat_id, name)
     if fam.spouse:
-        marriage = (f"💍 Брак: {mention(fam.spouse['user_id'], clean_name(fam.spouse['name']))}\n"
-                    f"⏳ Вместе: {life.days_since(fam.since)} дн.")
+        marriage = (f"💍 <b>Брак:</b> {mention(fam.spouse['user_id'], clean_name(fam.spouse['name']))}\n"
+                    f"⏳ <b>Вместе:</b> {life.days_since(fam.since)} дн.")
     else:
-        marriage = "💍 Не в браке"
+        marriage = "💍 <b>Брак:</b> не в браке"
     if fam.house:
         h = fam.house
-        house = f"🏠 Дом: {h['emoji']} {h['name']}" + (f" (+{h['bonus']}% к доходу)" if h["bonus"] else "")
+        house = f"🏠 <b>Дом:</b> {h['emoji']} {h['name']}" + (f", +{h['bonus']}% к доходу" if h["bonus"] else "")
     else:
-        house = "🏠 Дома пока нет"
-    if fam.kids or fam.house:
-        kids = f"👶 Дети: {len(fam.kids)} из {fam.kids_max}" if fam.house else f"👶 Дети: {len(fam.kids)}"
-        kids += "".join(f"\n     {esc(life.kid_line(k))}" for k in fam.kids)
-    else:
-        kids = "👶 Детей пока нет"
+        house = "🏠 <b>Дом:</b> пока нет"
+    kids = f"👶 <b>Дети:</b> {len(fam.kids)}" + (f" из {fam.kids_max}" if fam.house else "")
+    kids += "".join(f"\n{esc(life.kid_line(k))}" for k in fam.kids)
     if fam.spouse and await store.birth_pair(user_id, fam.spouse["user_id"]):
-        kids += "\n     🤰 Ждём пополнение"
-    if fam.animals:
-        animals = f"🐾 Питомцы: {len(fam.animals)}" + (f" из {fam.pets_max}" if fam.house else "")
-        animals += "".join(f"\n     {esc(life.animal_line(a))}" for a in fam.animals)
-    else:
-        animals = "🐾 Питомцев пока нет"
+        kids += "\n🤰 Ждём пополнение"
+    animals = f"🐾 <b>Питомцы:</b> {len(fam.animals)}" + (f" из {fam.pets_max}" if fam.house else "")
+    animals += "".join(f"\n{line}" for line in pets_lines(fam.animals))
     return await texts.render("life_family", кто=who, брак=marriage, дом=house, дети=kids, животные=animals)
 
 
