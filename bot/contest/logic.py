@@ -33,6 +33,40 @@ def ends_from(choice: str, now: datetime | None = None) -> float:
     return end.timestamp()
 
 
+def parse_when(text: str, now: datetime | None = None) -> float | None:
+    """Своё время итогов: 24 или 24ч (через 24 часа), 3д (через 3 дня), 21:30 (сегодня или завтра),
+    завтра 12:00, 31.12 20:00. Только в будущем и не дальше 60 дней."""
+    now = now or datetime.now(config.TZ)
+    t = " ".join((text or "").lower().replace("в ", "").split())
+    end = None
+    m = re.fullmatch(r"(\d{1,4})\s*(ч|h|час|часа|часов)?", t)
+    if m:
+        end = now + timedelta(hours=int(m.group(1)))
+    m = m or re.fullmatch(r"(\d{1,2})\s*(д|d|дн|дня|дней|день)", t)
+    if end is None and m:
+        end = now + timedelta(days=int(m.group(1)))
+    m2 = re.fullmatch(r"(завтра\s+)?(\d{1,2})[:.](\d{2})", t)
+    if end is None and m2:
+        hh, mm = int(m2.group(2)), int(m2.group(3))
+        if hh > 23 or mm > 59:
+            return None
+        end = now.replace(hour=hh, minute=mm, second=0, microsecond=0)
+        if m2.group(1) or end <= now:
+            end += timedelta(days=1)
+    m3 = re.fullmatch(r"(\d{1,2})\.(\d{1,2})(?:\.\d{2,4})?\s+(\d{1,2})[:.](\d{2})", t)
+    if end is None and m3:
+        try:
+            end = now.replace(month=int(m3.group(2)), day=int(m3.group(1)), hour=int(m3.group(3)),
+                              minute=int(m3.group(4)), second=0, microsecond=0)
+        except ValueError:
+            return None
+        if end <= now:
+            end = end.replace(year=end.year + 1)
+    if end is None or end <= now or end - now > timedelta(days=60):
+        return None
+    return end.timestamp()
+
+
 def when_text(ts: float) -> str:
     end = datetime.fromtimestamp(ts, config.TZ)
     today = datetime.now(config.TZ).date()

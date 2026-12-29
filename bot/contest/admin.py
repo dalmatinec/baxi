@@ -22,12 +22,27 @@ DEFAULT = {"prize": "20 USDT", "t": 3, "conds": ["channel", "chat", "bot", "site
 REPEATS = (0, 90, 120, 180)   # 🔁 повтор поста по чатам, минут (0: выкл)
 
 
+def _ends(d: dict) -> float:
+    """Время итогов черновика: своё (custom) или из списка по кругу."""
+    return d.get("custom") or logic.ends_from(logic.TIMES[d["t"]])
+
+
+def _ends_label(d: dict) -> str:
+    return logic.when_text(d["custom"]) if d.get("custom") else logic.TIMES[d["t"]]
+
+
+WHEN_HELP = ("🕘 Пришли время итогов:\n<code>24</code> через 24 часа · <code>3д</code> через 3 дня\n"
+             "<code>21:30</code> сегодня (или завтра, если уже прошло)\n<code>завтра 12:00</code> · "
+             "<code>31.12 20:00</code>")
+
+
 def _rep(m: int) -> str:
     return "выкл" if not m else f"{m // 60} ч" if m % 60 == 0 else f"{m / 60:g} ч"
 
 
 class ContestEdit(StatesGroup):
     prize = State()
+    when = State()        # своё время итогов: новый конкурс (draft) или идущий (cid)
     number = State()
 
 
@@ -70,6 +85,7 @@ async def _menu(target) -> None:
             [("🔢 По номеру", "cs:num"), ("⏹ Закончить приём" if row["status"] == "open" else "▶️ Открыть приём",
                                           "cs:close" if row["status"] == "open" else "cs:open")],
             [("🔍 Проверить подписки", "cs:chk"), ("📢 Пост в канал ещё раз", "cs:repost")],
+            [("🕘 Сменить время итогов", "cs:when")] if row["status"] == "open" else [],
             [("✖️ Отменить", "cs:cancel", "danger"), ("⬅️ Автопосты", "ad:list")]]
     await show(target, text, kb(rows))
 
@@ -150,11 +166,12 @@ async def _draft_screen(target, state: FSMContext) -> None:
     d = await _draft(state)
     conds = ", ".join((logic.COND_TEXT[c][:1].lower() + logic.COND_TEXT[c][1:]) for c in store.CONDS if c in d["conds"])
     text = ("🎁 <b>Новый конкурс</b>\n\n"
-            f"1. Приз: <b>{esc(d['prize'])}</b>\n2. Итоги: <b>{logic.TIMES[d['t']]}</b>\n3. Условия: {conds}\n\n"
+            f"1. Приз: <b>{esc(d['prize'])}</b>\n2. Итоги: <b>{_ends_label(d)}</b>\n3. Условия: {conds}\n\n"
             f"Пост: {'в канал' if d['to_channel'] else ''}{' и ' if d['to_channel'] and d['to_chats'] else ''}"
             f"{'по чатам с рекламой' if d['to_chats'] else ''}{'никуда (только ссылка)' if not (d['to_channel'] or d['to_chats']) else ''}")
     mark = lambda c: ("✅ " if c in d["conds"] else "❌ ") + {"channel": "Канал", "chat": "Чат", "site": "Сайт"}[c]  # noqa: E731
-    rows = [[("✏️ Приз", "cs:d:prize"), (f"🕘 {logic.TIMES[d['t']]}", "cs:d:t")],
+    rows = [[("✏️ Приз", "cs:d:prize"), (f"🕘 {_ends_label(d)}", "cs:d:t")],
+            [("✏️ Своё время итогов", "cs:d:when")],
             [(mark("channel"), "cs:d:c:channel"), (mark("chat"), "cs:d:c:chat")],
             [(mark("site"), "cs:d:c:site"), ("👁 Пост", "cs:d:view")],
             [(("✅" if d["to_channel"] else "❌") + " В канал", "cs:d:ch"),
@@ -179,8 +196,15 @@ async def cb_draft(cb: CallbackQuery, bot: Bot, state: FSMContext) -> None:
     if what == "prize":
         await state.set_state(ContestEdit.prize)
         return await show(cb, "✏️ Пришли приз одной строкой, например: 20 USDT", kb([[("Отмена", "cs:back")]]))
+    if what == "when":
+        await state.set_state(ContestEdit.when)
+        await state.update_data(when_for=0)
+        return await show(cb, WHEN_HELP, kb([[("Отмена", "cs:back")]]))
     if what == "t":
-        d["t"] = (d["t"] + 1) % len(logic.TIMES)
+        if d.get("custom"):   # было своё время: снова по кругу с первого
+            d.pop("custom", None)
+        else:
+            d["t"] = (d["t"] + 1) % len(logic.TIMES)
     elif what.startswith("c:"):
         c = what[2:]
         d["conds"] = [x for x in d["conds"] if x != c] if c in d["conds"] else d["conds"] + [c]
@@ -189,7 +213,7 @@ async def cb_draft(cb: CallbackQuery, bot: Bot, state: FSMContext) -> None:
     elif what == "cc":
         d["to_chats"] = 0 if d["to_chats"] else 1
     elif what == "view":
-        fake = {"id": 0, "prize": d["prize"], "ends_at": logic.ends_from(logic.TIMES[d["t"]]),
+        fake = {"id": 0, "prize": d["prize"], "ends_at": _ends(d),
                 "conds": __import__("json").dumps(d["conds"])}
         me = await bot.me()
         await cb.answer()
@@ -219,10 +243,39 @@ async def on_prize(message: Message, state: FSMContext) -> None:
     await _draft_screen(message, state)
 
 
+@router.callback_query(F.data == "cs:when")
+async def cb_when_running(cb: CallbackQuery, state: FSMContext) -> None:
+    """🕘 Сменить время итогов у идущего конкурса."""
+    row = await store.current()
+    if not row:
+        return await cb.answer("Конкурса нет", show_alert=True)
+    await state.set_state(ContestEdit.when)
+    await state.update_data(when_for=row["id"])
+    await show(cb, WHEN_HELP, kb([[("Отмена", "cs:menu")]]))
+
+
+@router.message(ContestEdit.when, F.text)
+async def on_when(message: Message, state: FSMContext) -> None:
+    ts = logic.parse_when(message.text)
+    if ts is None:
+        return await message.answer("Не понял время. Например: 24, 3д, 21:30, завтра 12:00 или 31.12 20:00. "
+                                    "Не в прошлом и не дальше 60 дней")
+    data = await state.get_data()
+    await state.set_state(None)
+    if data.get("when_for"):   # идущий конкурс
+        await store.update(data["when_for"], ends_at=ts)
+        await message.answer(f"🕘 Итоги теперь {logic.when_text(ts)}")
+        return await _menu(message)
+    d = await _draft(state)
+    d["custom"] = ts
+    await state.update_data(draft=d)
+    await _draft_screen(message, state)
+
+
 async def _launch(cb: CallbackQuery, bot: Bot, state: FSMContext, d: dict) -> None:
     if await store.current():
         return await cb.answer("Уже идёт конкурс", show_alert=True)
-    cid = await store.create(d["prize"], logic.ends_from(logic.TIMES[d["t"]]), d["conds"])
+    cid = await store.create(d["prize"], _ends(d), d["conds"])
     row = await store.get(cid)
     await state.clear()
     await cb.answer("🚀 Запущен")
