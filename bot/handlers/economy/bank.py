@@ -2,6 +2,7 @@
 
 Команды словами и слэшем (суммы: 500к, 1кк, 1,5млн, всё):
   банк, /bank                     карточка банка с кнопками
+  сейф, /safe                     сразу хранение (положить и снять)
   в банк 500к, /save 500к         в хранение (не грабят)
   из банка 500к, /take 500к       из хранения
   вклад надёжный 1кк, /deposit    открыть вклад: быстрый, надёжный, золотой
@@ -34,6 +35,7 @@ _TAIL = r"(?:@\w+)?\s*[!?.]*\s*$"
 _AMT = r"(?P<amt>всё|все|\d[\d ]{0,15}(?:[.,]\d+)?\s*(?:кк|к|k|млн)?)"
 COMMANDS = [
     ("home", re.compile(r"^\s*(?:банк|мой банк|/bank)" + _TAIL, re.I)),
+    ("safe", re.compile(r"^\s*(?:сейф|мой сейф|хранение|/safe)" + _TAIL, re.I)),
     ("put", re.compile(r"^\s*(?:в банк|/save(?:@\w+)?)\s+" + _AMT + r"\s*$", re.I)),
     ("take", re.compile(r"^\s*(?:из банка|/take(?:@\w+)?)\s+" + _AMT + r"\s*$", re.I)),
     ("dep", re.compile(r"^\s*(?:вклад|/deposit(?:@\w+)?)\s+(?P<kind>быстрый|надёжный|надежный|золотой)\s+" + _AMT
@@ -90,7 +92,7 @@ async def home_screen(uid: int, name: str, in_chat: bool) -> tuple[str, list]:
     deps = await bank.deposits(uid)
     ln = await bank.loan(uid)
     lines = [f"🏦 <b>Банк</b> · {clean_name(name)}", "",
-             f"👛 <b>На руках:</b> {_m(w['coins'])}", f"🔒 <b>В хранении:</b> {_m(await bank.stored(uid))}", ""]
+             f"👛 <b>На руках:</b> {_m(w['coins'])}", f"🔒 <b>В сейфе:</b> {_m(await bank.stored(uid))}", ""]
     ready = 0
     if deps:
         lines.append("📈 <b>Вклады</b>")
@@ -119,7 +121,7 @@ async def home_screen(uid: int, name: str, in_chat: bool) -> tuple[str, list]:
     if in_chat:
         lines.append("<i>Быстро: в банк 500к · из банка 500к</i>")
     rows = [[(f"💸 Забрать {catalog.short_money(ready)}", _cb(uid, "collect"), "success")]] if ready else []
-    rows += [[("🔒 Хранение", _cb(uid, "store")), ("📈 Вклады", _cb(uid, "deps"))],
+    rows += [[("🔒 Сейф", _cb(uid, "store")), ("📈 Вклады", _cb(uid, "deps"))],
              [("💳 Кредит", _cb(uid, "loan")), ("🏆 Топ банка", _cb(uid, "top"))],
              [("✖️ Закрыть", _cb(uid, "x"))] if in_chat else [("⬅️ Профиль", "pf:home")]]
     return "\n".join(lines), rows
@@ -127,8 +129,8 @@ async def home_screen(uid: int, name: str, in_chat: bool) -> tuple[str, list]:
 
 async def store_screen(uid: int) -> tuple[str, list]:
     w = await store.wallet(uid)
-    text = ("🔒 <b>Хранение</b>\n\nДеньги лежат в банке, /rob их не достанет.\nПроцентов нет, снять можно в любой момент.\n\n"
-            f"👛 <b>На руках:</b> {_m(w['coins'])}\n🔒 <b>В хранении:</b> {_m(await bank.stored(uid))}\n\n"
+    text = ("🔒 <b>Сейф</b>\n\nДеньги лежат в банке, /rob их не достанет.\nПроцентов нет, снять можно в любой момент.\n\n"
+            f"👛 <b>На руках:</b> {_m(w['coins'])}\n🔒 <b>В сейфе:</b> {_m(await bank.stored(uid))}\n\n"
             "<i>Быстро: в банк 500к · из банка 500к · в банк всё</i>")
     return text, [[("➕ Положить", _cb(uid, "ask", "put"), "success"), ("➖ Снять", _cb(uid, "ask", "take"))],
                   [("⬅️ Назад", _cb(uid, "home"))]]
@@ -291,6 +293,9 @@ async def on_bank(message: Message, bot: Bot, bankcmd: tuple[str, dict]) -> None
         if action == "home":
             text, rows = await home_screen(user.id, name_of(user), in_chat)
             return await say(bot, chat_id, text, reply_to=message, markup=kb(rows))
+        if action == "safe":   # 🔒 сейф: сразу экран хранения
+            text, rows = await store_screen(user.id)
+            return await say(bot, chat_id, text, reply_to=message, markup=kb(rows))
         amount = _amount(g.get("amt")) if action != "collect" else None
         if amount == "":
             return await say(bot, chat_id, "Напиши сумму числом: 500к, 1кк или всё", reply_to=message)
@@ -424,7 +429,7 @@ async def on_button(cb: CallbackQuery, bot: Bot) -> None:
 async def _ask(cb: CallbackQuery, bot: Bot, uid: int, action: str, kind: str, in_chat: bool) -> None:
     """Попросить сумму: в чате ответом на сообщение бота, в личке просто текстом."""
     await cb.answer()
-    what = {"put": "🔒 Сколько положить в хранение?", "take": "➖ Сколько снять из хранения?",
+    what = {"put": "🔒 Сколько положить в сейф?", "take": "➖ Сколько снять из сейфа?",
             "loan": "💳 Сколько взять в кредит?", "repay": "➖ Сколько вернуть?"}.get(action)
     if action == "dep":
         emoji, title = bank.KINDS[kind]

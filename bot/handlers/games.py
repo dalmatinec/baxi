@@ -157,7 +157,7 @@ async def on_game(message: Message, bot: Bot, game: tuple[str, str], chat_row) -
 
 def menu_kb() -> InlineKeyboardMarkup:
     """Разделы /baksi по 2 в ряд, «Поговорить со мной» на всю ширину."""
-    keys = [k for k in games.SECTIONS if k != "talk"]
+    keys = [k for k in games.SECTIONS if k not in ("talk", "bank")]   # банк открывается из Заработка
     rows = [[InlineKeyboardButton(text=games.SECTIONS[k][0], callback_data=f"bx:{k}") for k in keys[i:i + 2]]
             for i in range(0, len(keys), 2)]
     rows.append([InlineKeyboardButton(text=games.SECTIONS["talk"][0], callback_data="bx:talk")])
@@ -168,7 +168,7 @@ SECTION_BUTTONS = {
     "games": [("🎯 Викторина", "gm:quiz"), ("💘 Пара дня", "gm:couple")],
     "life": [("👨‍👩‍👧 Моя семья", "eco:fam"), ("💍 Топ пар", "eco:marr")],
     "bank": [("🏆 Топ банка", "eco:bank")],
-    "money": [("👤 Кошелёк", "eco:w"), ("🎁 Бонус", "eco:b")],
+    "money": [("👤 Кошелёк", "eco:w"), ("🎁 Бонус", "eco:b"), ("🏦 Банк", "bx:bank")],
     "tops": [("🏆 Топы", "gm:tops")],
     "fun": [("🔮 Предсказание", "gm:predict")],
     "info": [("🌤 Погода", "gm:weather"), ("💱 Курсы", "gm:rates")],
@@ -186,7 +186,8 @@ async def on_menu_button(cb: CallbackQuery) -> None:
         extra = SECTION_BUTTONS.get(key, [])
         rows = [[InlineKeyboardButton(text=t, callback_data=d) for t, d in extra[i:i + 2]]
                 for i in range(0, len(extra), 2)]
-        rows.append([InlineKeyboardButton(text="⬅️ Разделы", callback_data="bx:home")])
+        back = ("⬅️ Заработок", "bx:money") if key == "bank" else ("⬅️ Разделы", "bx:home")
+        rows.append([InlineKeyboardButton(text=back[0], callback_data=back[1])])
         text = games.SECTIONS[key][1] or (games._bets_text() if key == "bets" else "")
         markup = InlineKeyboardMarkup(inline_keyboard=rows)
     try:
