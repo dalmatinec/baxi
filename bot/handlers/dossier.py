@@ -1,5 +1,5 @@
 """🧠 Досье: «досье» или /who ответом на сообщение показывает, что бот запомнил о человеке (заметка из памяти).
-О себе может любой (ответом на своё или просто «досье»), о других только админы чата: чтобы не собирали сведения.
+29.12: только владелец бота (OWNER_IDS). Остальным, даже админам, бот ничего не отвечает.
 Заметки собираются из всех чатов, где человек пишет (по Telegram ID), кроме чатов с выключенной общей памятью;
 если в этом чате общая память выключена, только здешняя. Названия других чатов не показываем.
 Нейросеть сводит заметки в короткие разделы (О себе, Дело, Интересы, Манера, Новое) и отбрасывает шлак: @юзернеймы,
@@ -11,7 +11,6 @@ from aiogram import Bot, F, Router
 from aiogram.types import Message
 
 from bot import ai, db
-from bot.services import perms
 from bot.services.out import say
 from bot.textutil import esc, plural
 
@@ -42,15 +41,13 @@ def _filter(message: Message) -> bool:
 @router.message(F.text, _filter)
 async def on_dossier(message: Message, bot: Bot) -> None:
     me = message.from_user
-    if me is None:
-        return
+    from bot import config
+    if me is None or me.id not in config.OWNER_IDS:
+        return   # досье только для владельца бота: остальным молчим
     r = message.reply_to_message
     if r is not None and message.is_topic_message and r.message_id == message.message_thread_id:
         r = None   # в темах «ответ» на шапку темы: это не ответ человеку
     target = r.from_user if r is not None and r.from_user and not r.from_user.is_bot else me
-    if target.id != me.id and not await perms.is_real_admin(bot, message):
-        return await say(bot, message.chat.id, "🔒 Досье на других смотрят только админы. О себе: напиши досье",
-                         reply_to=message)
     row = await db.get_user(message.chat.id, target.id)
     chat = await db.get_chat(message.chat.id)
     rows = await db.notes_shared(target.id, message.chat.id)
