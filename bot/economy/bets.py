@@ -43,7 +43,8 @@ def parse_amount(text: str) -> int | None:
 async def check_and_take(user_id: int, name: str, amount: int, limits: bool = True) -> str:
     """'' если ставка принята и списана, иначе причина для служебного ответа.
     limits=False (слоты): без паузы и лимита в минуту, только сумма и деньги."""
-    if amount < BET_MIN or amount > BET_MAX:
+    from bot import config
+    if amount < BET_MIN or (amount > BET_MAX and user_id not in config.OWNER_IDS):   # владельцу без верхнего предела
         return f"Ставка от {catalog.num(BET_MIN)} до {catalog.money(BET_MAX)}"
     now = time.time()
     w = await store.wallet(user_id, name)

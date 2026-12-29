@@ -90,7 +90,8 @@ async def gift(from_id: int, from_name: str, to_id: int, to_name: str, amount: i
     if amount < catalog.GIFT_MIN:
         return f"минимум {catalog.money(catalog.GIFT_MIN)}"
     await store.wallet(from_id, from_name)
-    if not await store.spend(from_id, amount):
+    from bot import config
+    if not await store.spend(from_id, amount) and from_id not in config.OWNER_IDS:   # владелец дарит без предела
         return "не хватает монет"
     await store.add_coins(to_id, amount, to_name)
     return ""
@@ -160,7 +161,9 @@ async def start_duel(chat_id: int, a: int, a_name: str, b: int, b_name: str, bet
     """Вызов на кости. Возвращает игру или текст, почему нельзя."""
     global _next_id
     await refund_expired()
-    if not catalog.DICE_MIN <= bet <= catalog.DICE_MAX:
+    from bot import config
+    top = None if a in config.OWNER_IDS else catalog.DICE_MAX   # владелец бота ставит сколько хочет
+    if bet < catalog.DICE_MIN or (top and bet > top):
         return f"ставка от {catalog.num(catalog.DICE_MIN)} до {catalog.money(catalog.DICE_MAX)}"
     if a == b:
         return "с собой играть нельзя 🙃"

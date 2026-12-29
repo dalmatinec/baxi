@@ -23,6 +23,7 @@ log = logging.getLogger(__name__)
 router = Router(name="economy_chat")
 
 _TAIL = r"(@\w+)?\s*[!?.]*\s*$"
+_AMOUNT = r"\d[\d ]{0,15}(?:[.,]\d+)?\s*(?:кк|к|k|млн)?"   # 1000, 1 000 000, 5к, 2кк, 1,5млн
 COMMANDS = [
     ("wallet", re.compile(r"^\s*(профиль|мой профиль|кошел[её]к|баланс|ранг|мой ранг|мой уровень|/wallet|/me|/rank|/profile)"
                           + _TAIL, re.I)),
@@ -32,9 +33,9 @@ COMMANDS = [
     ("ranks", re.compile(r"^\s*(топ рангов|топ уровней|ранги|/ranks|/levels)" + _TAIL, re.I)),
     ("global", re.compile(r"^\s*(общий топ|топ везде|/global)" + _TAIL, re.I)),
     ("marr", re.compile(r"^\s*(браки|топ браков|/marriages)" + _TAIL, re.I)),
-    ("dice", re.compile(r"^\s*(кости|/dice)(@\w+)?\s+(\d{1,7})\s*$", re.I)),
+    ("dice", re.compile(r"^\s*(кости|/dice)(@\w+)?\s+(" + _AMOUNT + r")\s*$", re.I)),
     ("dicehelp", re.compile(r"^\s*(/dice|/give)" + _TAIL, re.I)),
-    ("gift", re.compile(r"^\s*(передать|перевести|подарить|/give)(@\w+)?\s+(\d{1,9})\s*$", re.I)),
+    ("gift", re.compile(r"^\s*(передать|перевести|подарить|/give)(@\w+)?\s+(" + _AMOUNT + r")\s*$", re.I)),
 ]
 DICE_HELP = ("🎲 <b>Дуэль костей</b>\n\n"
              "1. Ответь на сообщение соперника: <b>/dice 1000</b> (1000 это ставка в 💵)\n"
@@ -99,7 +100,11 @@ async def on_eco(message: Message, bot: Bot, eco: tuple[str, str], chat_row) -> 
         elif name == "dicehelp":
             await say(bot, chat_id, DICE_HELP, reply_to=message)
         elif name in ("dice", "gift"):
-            await _with_target(bot, message, name, int(arg))
+            from bot.economy.bets import parse_amount
+            amount = parse_amount(arg)
+            if not amount or amount <= 0:
+                return
+            await _with_target(bot, message, name, amount)
     except Exception:
         log.exception("Экономика: команда %s в чате %s не выполнилась", name, chat_id)
 

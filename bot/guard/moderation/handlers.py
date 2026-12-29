@@ -73,6 +73,11 @@ async def on_command(message: Message, bot: Bot, mod: logic.Parsed, chat_row=Non
                 return
             raise SkipHandler
         return await _admin_feature(message, bot, action, args)
+    if action == "id" and mod.slash and not (await store.settings(message.chat.id)).get("enabled"):
+        uid = message.from_user.id if message.from_user else 0   # 🆔 /id работает и без модерации
+        if rights.is_owner(uid) or USER_GAP.allow((message.chat.id, uid, action)):
+            return await _id(message, bot)
+        return
     if not (await store.settings(message.chat.id)).get("enabled"):
         raise SkipHandler   # 👮 в этом чате команды выключены (по умолчанию): дальше старые /call, рандом и болтовня
     args = logic.split_args(mod.rest, action)
@@ -367,12 +372,14 @@ async def _warns(message: Message, bot: Bot, args: logic.Args) -> None:
 
 async def _id(message: Message, bot: Bot) -> None:
     rt = real_reply(message)
-    if rt is not None and rt.from_user:
+    if rt is not None and rt.from_user:   # ответом: ID того, кому ответили
         u = rt.from_user
-        html = await texts.render("mod_id_other", кто=mention(u.id, u.full_name), id=u.id)
+        html = await texts.render("mod_id_other", кто=mention(u.id, u.full_name), id=u.id, чат=message.chat.id)
     else:
-        uid = message.from_user.id if message.from_user and not message.sender_chat else message.chat.id
-        html = await texts.render("mod_id_self", id=uid, чат=message.chat.id)
+        me = message.from_user
+        uid = me.id if me and not message.sender_chat else message.chat.id
+        who = mention(me.id, me.full_name) if me and not message.sender_chat else "Канал"
+        html = await texts.render("mod_id_self", кто=who, id=uid, чат=message.chat.id)
     await say(bot, message.chat.id, html, reply_to=message)
 
 
