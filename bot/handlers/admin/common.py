@@ -216,11 +216,13 @@ async def money_text() -> str:
              f"📅 Аренда: {m['rent_n']} {_plural(m['rent_n'], 'чат', 'чата', 'чатов')} · <b>{_money(m['rent'])}</b>",
              f"📣 Реклама: {m['ads_n']} {_plural(m['ads_n'], 'заказ', 'заказа', 'заказов')} · <b>{_money(m['ads'])}</b>",
              f"💼 Свой бот: <b>{_money(m['wl'])}</b>",
-             f"⭐ Звёзды: <b>{m['stars']} ⭐</b>", "",
+             f"⭐ Звёзды: <b>{m['stars']} ⭐</b> (оплаты в боте за месяц)", "",
              f"💵 Итого за месяц: <b>{_money(total)}</b> и <b>{m['stars']} ⭐</b>",
              f"⏳ Ждут оплаты: <b>{len(awaiting)}</b> {_plural(len(awaiting), 'заказ', 'заказа', 'заказов')}"
              + (f" на {_money(sum(o['price'] for o in awaiting))}" if awaiting else ""),
-             f"📊 Прошлый месяц: <b>{_money(max(prev, 0))}</b>"]
+             f"📊 Прошлый месяц: <b>{_money(max(prev, 0))}</b>", "",
+             "<i>⭐ Сами звёзды лежат в Telegram: профиль бота → ✏️ Изменить → Баланс. Вывести можно через "
+             "21 день после оплаты</i>"]
     return "\n".join(lines)
 
 

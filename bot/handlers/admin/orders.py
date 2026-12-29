@@ -17,6 +17,9 @@ router = Router(name="admin-orders")
 STATUS = {"moderation": "🕵️ на проверке", "awaiting": "⏳ ждёт оплату", "paid": "💸 оплачен",
           "running": "▶️ идёт", "done": "✅ выполнен", "rejected": "❌ отклонён", "expired": "⌛ не оплачен"}
 DAYS = [1, 2, 3, 5, 7, 14]
+KIND_ICON = {"item": "🛒", "coins": "💵", "rent": "📅", "wl": "💼", "wlf": "💼"}
+KIND_NAME = {"item": "🛒 товар из магазина", "coins": "💵 монеты", "rent": "📅 аренда чата", "wl": "💼 свой бот",
+             "wlf": "💼 свой бот"}
 
 
 class PriceEdit(StatesGroup):
@@ -38,10 +41,10 @@ async def cb_orders(cb: CallbackQuery, state: FSMContext) -> None:
     await state.clear()
     items = await db.orders_by_status(*STATUS, limit=20)
     items = [o for o in items if o["price"]]  # свои рассылки не показываем
-    rows = [[(f"#{o['id']} {STATUS.get(o['status'], o['status'])} · {short(o['title'], 22)}", f"or:o:{o['id']}")]
-            for o in items]
-    await show(cb, "🧾 <b>Заказы рекламы</b> (последние 20)" if items else "🧾 Заказов пока нет.",
-               kb(rows + [[BACK_MENU]]))
+    rows = [[(f"#{o['id']} {KIND_ICON.get(o['kind'], '📣')} {STATUS.get(o['status'], o['status'])} · "
+              f"{short(o['title'], 18)}", f"or:o:{o['id']}")] for o in items]
+    await show(cb, "🧾 <b>Заказы</b> (последние 20)\n📣 реклама · 🛒 товар · 💵 монеты · 📅 аренда · 💼 свой бот"
+               if items else "🧾 Заказов пока нет.", kb(rows + [[BACK_MENU]]))
 
 
 async def _order_card(target, oid: int) -> None:
@@ -49,12 +52,14 @@ async def _order_card(target, oid: int) -> None:
     if not o:
         return await show(target, "Заказ не найден", kb([[("⬅️ Заказы", "or:list")]]))
     text = (f"🧾 <b>Заказ #{oid}</b> · {STATUS.get(o['status'], o['status'])}\n\n"
-            f"Формат: {esc(o['title'])}\nЦена: {o['price']:g} USDT\n"
+            f"Что: {KIND_NAME.get(o['kind'], '📣 реклама')}\n"
+            f"{'Товар' if o['kind'] in adorders.SERVICE_KINDS else 'Формат'}: {esc(o['title'])}\nЦена: {o['price']:g} USDT\n"
             + (f"К оплате: <code>{adorders.usdt(o['amount'])}</code> USDT\n" if o["amount"] else "")
             + f"Заказчик: {esc(o['user_name'])} (<code>{o['user_id']}</code>)\n"
             + (f"Результат: {esc(o['result'])}\n" if o["result"] else "")
             + (f"Транзакция: <code>{esc(short(o['tx'], 40))}</code>\n" if o["tx"] else ""))
-    rows = [[("👁 Пост", f"or:v:{oid}")]]
+    has_post = o["kind"] not in adorders.SERVICE_KINDS and (o["text_html"] or o["file_id"])
+    rows = [[("👁 Пост", f"or:v:{oid}")]] if has_post else []   # у товаров, монет и аренды поста нет
     if o["status"] == "moderation":
         rows.append([("✅ Одобрить", f"ord:ok:{oid}", "success"), ("❌ Отклонить", f"ord:no:{oid}", "danger")])
     if o["status"] in ("moderation", "awaiting", "expired"):
@@ -71,9 +76,10 @@ async def cb_order(cb: CallbackQuery) -> None:
 @router.callback_query(F.data.startswith("or:v:"))
 async def cb_order_post(cb: CallbackQuery, bot: Bot) -> None:
     order = await db.get_order(int(cb.data.split(":")[2]))
+    if not order or not (order["text_html"] or order["file_id"]):
+        return await cb.answer("У этого заказа нет поста: это товар, монеты или аренда", show_alert=True)
     await cb.answer()
-    if order:
-        await send_ad(bot, order, cb.from_user.id)
+    await send_ad(bot, order, cb.from_user.id)
 
 
 @router.callback_query(F.data.regexp(r"^ord:(ok|no|paid):\d+$"))
