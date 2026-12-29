@@ -234,6 +234,10 @@ async def on_button(cb: CallbackQuery, bot: Bot) -> None:
         elif action == "dice":
             await cb.answer()
             await say(bot, chat_id, DICE_HELP)
+        elif action == "bank":
+            await cb.answer()
+            from bot.handlers.economy import bank as bank_h
+            await say(bot, chat_id, await bank_h.top_text(chat_id), markup=kb(bank_h.top_kb(user.id, chat_id)))
         elif action in ("da", "dd"):
             parts = cb.data.split(":")
             duel_id = int(parts[2]) if len(parts) > 2 and parts[2].isdigit() else None

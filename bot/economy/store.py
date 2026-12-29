@@ -125,6 +125,8 @@ async def init() -> None:
         if "chat_id" not in {r[1] for r in await cur.fetchall()}:
             await conn().execute("ALTER TABLE eco_kids ADD COLUMN chat_id INTEGER NOT NULL DEFAULT 0")
     await conn().commit()
+    from bot.economy import bank
+    await bank.init()   # 🏦 банк: хранение, вклады, кредиты
     await relevel()
 
 

@@ -2,6 +2,7 @@
 
   life.py     Жизнь в чате и в личке: свадьба, дети, дома, животные, развод, магазин /shop
   rob.py      ограбление: /rob или «ограбить» ответом
+  bank.py     🏦 банк: хранение, вклады, кредит (банк, в банк 500к, вклад надёжный 1кк, кредит 500к)
   chat.py     команды в чатах: кошелёк, бонус, топы, кости, переводы
   profile.py  личка бота: профиль у каждого свой, магазин, пополнение звёздами и криптой, как заработать
   common.py   общее: тексты профиля и топов, кнопки
@@ -9,7 +10,7 @@
 
 from aiogram import Router
 
-from bot.handlers.economy import bets, chat, life, profile, rob, work
+from bot.handlers.economy import bank, bets, chat, life, profile, rob, work
 
 router = Router(name="economy")
-router.include_routers(life.router, work.router, bets.router, rob.router, chat.router, profile.router)
+router.include_routers(life.router, work.router, bets.router, rob.router, bank.router, chat.router, profile.router)

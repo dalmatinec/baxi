@@ -60,6 +60,8 @@ async def shift(user_id: int, name: str = "") -> dict | str:
     await store.update_wallet(user_id, last_work=time.time(), job_shifts=w["job_shifts"] + 1)
     if pay:
         await store.add_coins(user_id, pay)
+        from bot.economy import bank
+        await bank.garnish(user_id, pay)   # 💳 просроченный кредит: половина в долг
     return {"job": job, "line": random.choice(job["lines"]), "pay": pay, "event": event, "senior": senior}
 
 

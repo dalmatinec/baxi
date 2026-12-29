@@ -44,6 +44,21 @@ def bar(part: float, total: float, width: int = 10) -> str:
     return "▰" * full + "▱" * (width - full)
 
 
+async def _bank_line(user_id: int) -> str:
+    """🏦 Банк в профиле: сколько в банке и кредит, если есть."""
+    import time as _t
+
+    from bot.economy import bank
+    parts = []
+    total = await bank.total(user_id)
+    if total:
+        parts.append(f"🏦 В банке: {catalog.money(total)}")
+    ln = await bank.loan(user_id)
+    if ln:
+        parts.append(("⛔ Кредит просрочен: " if _t.time() > ln["due"] else "💳 Кредит: ") + catalog.money(ln["debt"]))
+    return "\n".join(parts)
+
+
 def _family_short(fam, single: str = "Не в браке") -> list[str]:
     """Семья в этом чате: брак, дом, дети, животные. single: что писать, если брака в этом чате нет."""
     from bot.economy import life
@@ -84,7 +99,8 @@ async def profile_values(user: User, chat_id: int = 0) -> dict:
             "прогресс": f"{bar(w['xp'] - lo, hi - lo, 8)} {w['xp'] - lo}/{hi - lo}",
             "бонус": (f"можно забрать 🎁 (+{catalog.money(service.next_bonus(w['streak'] if w['bonus_day'] else 0, lvl))})"
                       if service.bonus_ready(w) else f"забран ✅, серия {w['streak']} дн."),
-            "семья": "\n".join(_family_short(fam)),   # брак один на все чаты: в чате и в личке одно и то же
+            "семья": "\n".join(_family_short(fam)),
+            "банк": await _bank_line(user.id),   # брак один на все чаты: в чате и в личке одно и то же
             "плюшки": catalog.perks_text(catalog.perks_for(lvl)),
             "ранги": "\n".join(await chat_ranks_lines(user.id)),
             "ник_навсегда": "✨ Свой ник: навсегда ✅" if perks and perks["look_forever"] else ""}
@@ -207,7 +223,7 @@ def marriages_kb(chat_id: int | None):
 TOPS_KB_ROWS = [[("🏅 Ранги чата", "eco:ranks"), ("🌍 Общий топ", "eco:global")],
                 [("💍 Пары", "eco:marr"), ("💵 Богачи", "eco:rich")],   # Пары: внутри «Этот чат» и «Все чаты»
                 [("💜 Репутация", "gm:rep_top"), ("🧠 Викторина", "gm:quiz_top")],
-                [("🎲 Кости", "eco:dice")]]
+                [("🏦 Банк", "eco:bank"), ("🎲 Кости", "eco:dice")]]
 
 
 EARN_TEXT = (

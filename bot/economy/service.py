@@ -52,6 +52,8 @@ async def _global_award(user_id: int, name: str, now: float) -> tuple[int, int] 
     level = catalog.level_for(xp)
     await store.update_wallet(user_id, xp=xp, coins=w["coins"] + got, earned=w["earned"] + got, level=level,
                               last_award=now, peak=max(w["peak"], level))
+    from bot.economy import bank
+    await bank.garnish(user_id, got)   # 💳 просроченный кредит: половина заработка в долг
     return (w["level"], level) if level > max(w["level"], w["peak"]) else None
 
 
@@ -74,6 +76,8 @@ async def claim_bonus(user_id: int, name: str) -> tuple[int, int] | None:
     amount = round(amount * await life.income_mult(user_id))
     await store.update_wallet(user_id, coins=w["coins"] + amount, earned=w["earned"] + amount, bonus_day=today(),
                               streak=streak)
+    from bot.economy import bank
+    await bank.garnish(user_id, amount)
     return amount, streak
 
 
@@ -87,6 +91,9 @@ def next_bonus(streak: int, level: int = 1) -> int:
 async def gift(from_id: int, from_name: str, to_id: int, to_name: str, amount: int) -> str:
     if from_id == to_id:
         return "себе переводить нельзя 🙃"
+    from bot.economy import bank
+    if await bank.overdue(from_id):
+        return bank.BLOCKED
     if amount < catalog.GIFT_MIN:
         return f"минимум {catalog.money(catalog.GIFT_MIN)}"
     await store.wallet(from_id, from_name)
@@ -167,6 +174,9 @@ async def start_duel(chat_id: int, a: int, a_name: str, b: int, b_name: str, bet
         return f"ставка от {catalog.num(catalog.DICE_MIN)} до {catalog.money(catalog.DICE_MAX)}"
     if a == b:
         return "с собой играть нельзя 🙃"
+    from bot.economy import bank
+    if await bank.overdue(a) or await bank.overdue(b):
+        return bank.BLOCKED
     if duel_of(chat_id, a):
         return "ты уже в игре, доиграй сначала 🎲"
     if duel_of(chat_id, b):

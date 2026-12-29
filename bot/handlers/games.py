@@ -167,6 +167,7 @@ def menu_kb() -> InlineKeyboardMarkup:
 SECTION_BUTTONS = {
     "games": [("🎯 Викторина", "gm:quiz"), ("💘 Пара дня", "gm:couple")],
     "life": [("👨‍👩‍👧 Моя семья", "eco:fam"), ("💍 Топ пар", "eco:marr")],
+    "bank": [("🏆 Топ банка", "eco:bank")],
     "money": [("👤 Кошелёк", "eco:w"), ("🎁 Бонус", "eco:b")],
     "tops": [("🏆 Топы", "gm:tops")],
     "fun": [("🔮 Предсказание", "gm:predict")],

@@ -53,6 +53,9 @@ async def check(chat_id: int, thief_id: int, victim_id: int, victim_is_bot: bool
         return "🛡 Создателя не грабят. Даже не думай"
     now = time.time()
     w = await store.wallet(thief_id)
+    from bot.economy import bank
+    if await bank.overdue(thief_id):
+        return bank.BLOCKED
     wait = w["last_rob"] + c["cooldown_h"] * 3600 - now
     if wait > 0:
         return f"⏳ Следующее ограбление через {_left(wait)}"
@@ -63,7 +66,8 @@ async def check(chat_id: int, thief_id: int, victim_id: int, victim_is_bot: bool
         return f"💸 Нужно хотя бы {catalog.money(c['min_self'])} на руках, вдруг попадёшься и придётся платить штраф"
     v = await store.wallet(victim_id)
     if v["coins"] < c["min_victim"]:
-        return f"🙅 У него меньше {catalog.money(c['min_victim'])}, грабить нечего"
+        hidden = " Остальное у него в банке 🔒" if await bank.total(victim_id) else ""
+        return f"🙅 У него меньше {catalog.money(c['min_victim'])} на руках, грабить нечего.{hidden}"
     row = await db.get_user(chat_id, victim_id)
     if not row or now - (row["last_seen"] or 0) > c["active_h"] * 3600:
         return "😴 Он давно не писал в чате. Спящих не грабим"

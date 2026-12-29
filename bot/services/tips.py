@@ -33,6 +33,8 @@ FAMILY_TIPS = [
              "тот забирает банк", "buttons": [], "eco": True},
     {"html": "💍 Кто дольше всех вместе? Напиши <b>браки</b>: топ-10 пар этого чата и всех чатов", "buttons": [],
      "eco": True},
+    {"html": "🏦 Боишься, что ограбят? Напиши <b>в банк 500к</b>: деньги в банке не достать. А вклад "
+             "<b>надёжный</b> даёт +15% за сутки. Всё о банке: <b>банк</b>", "buttons": [], "eco": True},
 ]
 # 2026-12: старые подсказки убраны, теперь про игры и новые фишки (см. load: один раз заменяет список)
 DEFAULT = [
@@ -67,6 +69,14 @@ async def load() -> list[dict]:
     if raw and "<b>игры</b> или /games" in raw:   # 27.12.2026: слово «игры» и /games больше не про большие игры
         raw = raw.replace("напиши <b>игры</b> или /games", "напиши /games")
         await db.kv_set("tips", raw)
+    if raw and await db.kv_get("tip_family") == "1" and await db.kv_get("tip_bank") != "1":   # 29.12: банк
+        try:
+            have = json.loads(raw)
+            raw = json.dumps(have + [dict(FAMILY_TIPS[-1])], ensure_ascii=False)
+            await db.kv_set("tips", raw)
+        except ValueError:
+            pass
+        await db.kv_set("tip_bank", "1")
     if raw and await db.kv_get("tip_family") != "1":   # 29.12: подсказки про семью, дома, кости и топ пар
         try:
             have = json.loads(raw)
@@ -74,6 +84,7 @@ async def load() -> list[dict]:
                              ensure_ascii=False)
             await db.kv_set("tips", raw)
             await db.kv_set("tip_family", "1")
+            await db.kv_set("tip_bank", "1")   # банк уже среди этих подсказок
         except ValueError:
             pass
     if raw and "<b>переведи</b>" not in raw and await db.kv_get("tip_translate") != "1":   # 28.12: 🌐 переводчик

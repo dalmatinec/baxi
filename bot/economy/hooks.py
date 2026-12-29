@@ -112,6 +112,15 @@ async def tick(bot: Bot) -> None:
             await say(bot, chat_id, f"⏳ Бросок не дождался, вернул {catalog.money(amount)} {mention(user_id, 'игроку')}")
         except Exception:
             pass
+    try:   # 🏦 банк: вклад созрел, кредит скоро или просрочен: в личку
+        from bot.economy import bank
+        for user_id, text in await bank.due_notices():
+            try:
+                await bot.send_message(user_id, text, parse_mode="HTML")
+            except Exception:
+                pass
+    except Exception:
+        pass
     try:   # 👶 кто родился: сообщение в чат с кнопкой Дать имя
         from bot.handlers.economy.life import deliver_births
         await deliver_births(bot)

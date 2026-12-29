@@ -39,8 +39,9 @@ async def profile_screen(user: User) -> tuple[str, object]:
     rows = [[("🎁 Забрать бонус", "pf:bonus", "success")] if service.bonus_ready(w) else [],
             [("💸 Пригласить +30%", "rf:menu:p", "primary")] if ref else [],
             [("🛒 Магазин", "pf:shop"), ("🎨 Оформление", "pf:look")],
-            [("👨‍👩‍👧 Семья", "pf:life"), ("💡 Заработок", "pf:earn")],
-            [("⬅️ Меню", "sc:start")] + ([("🧪 Тесты", "eca:menu")] if user.id in config.OWNER_IDS else [])]
+            [("👨‍👩‍👧 Семья", "pf:life"), ("🏦 Банк", f"bk:{user.id}:home")],
+            [("💡 Заработок", "pf:earn"), ("⬅️ Меню", "sc:start")],
+            [("🧪 Тесты", "eca:menu")] if user.id in config.OWNER_IDS else []]
     if user.id in config.OWNER_IDS:   # из тестов «назад» вернёт в профиль, а не в деньги админки
         from bot.handlers.admin.common import came_from
         came_from(user.id, BACK, "eca")

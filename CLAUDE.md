@@ -66,6 +66,8 @@ Telegram-бот **Бакси** (@baksi_robot) для групповых чато
 - `bot/services/texts.py` шаблоны карточек, которые владелец меняет в админке (Тексты).
 - `bot/services/tips.py` подсказки «Бакси умеет ...» в чатах (админка: Реклама → 💡 Подсказки).
 - Экономика и игры: `bot/economy/`, `bot/handlers/economy/`, `bot/games.py`, `bot/handlers/games.py`.
+  Банк: `bot/economy/bank.py` (логика), `handlers/economy/bank.py` (экраны), `handlers/admin/bank.py` (цифры).
+  Ставки «в воздухе» при перезапуске: `bot/economy/escrow.py`.
 - Флаги версии: `config.LITE` (Нелли), `config.FEMALE`, `config.HELP_CMD` (`baksi`/`nelly`).
 
 ## Фишки последних обновлений
