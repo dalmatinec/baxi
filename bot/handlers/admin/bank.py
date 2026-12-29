@@ -12,8 +12,8 @@ from bot.handlers.admin.common import BACK_MENU, kb, show
 
 router = Router(name="admin-bank")
 
-FIELDS = {"fast_pct": "⚡ Быстрый, %", "fast_h": "⚡ Быстрый, часов", "safe_pct": "🏛 Надёжный, %",
-          "safe_h": "🏛 Надёжный, часов", "gold_pct": "💎 Золотой, %", "gold_h": "💎 Золотой, часов",
+FIELDS = {"fast_pct": "⚡ Мини, %", "fast_h": "⚡ Мини, часов", "safe_pct": "🏛 Сутки, %",
+          "safe_h": "🏛 Сутки, часов", "gold_pct": "💎 Макси, %", "gold_h": "💎 Макси, часов",
           "dep_per_level": "📊 Лимит вкладов за уровень", "dep_min": "💵 Мин. вклад",
           "loan_pct": "💳 Кредит, % сверху", "loan_days": "💳 Кредит, дней",
           "loan_per_level": "💳 Кредит за уровень", "loan_max": "💳 Кредит, максимум"}
@@ -42,9 +42,9 @@ async def _stats() -> str:
 async def _menu(target) -> None:
     c = bank.CFG
     text = ("🏦 <b>Банк: настройки</b>\n\n"
-            f"⚡ <b>Быстрый:</b> +{c['fast_pct']}% каждые {c['fast_h']} ч\n"
-            f"🏛 <b>Надёжный:</b> +{c['safe_pct']}% за {c['safe_h']} ч\n"
-            f"💎 <b>Золотой:</b> +{c['gold_pct']}% за {c['gold_h']} ч\n"
+            f"⚡ <b>Мини:</b> +{c['fast_pct']}% каждые {c['fast_h']} ч\n"
+            f"🏛 <b>Сутки:</b> +{c['safe_pct']}% за {c['safe_h']} ч\n"
+            f"💎 <b>Макси:</b> +{c['gold_pct']}% за {c['gold_h']} ч\n"
             f"📊 <b>Лимит вкладов:</b> уровень × {catalog.money(c['dep_per_level'])}\n"
             f"💵 <b>Мин. вклад:</b> {catalog.money(c['dep_min'])}\n"
             f"💳 <b>Кредит:</b> уровень × {catalog.money(c['loan_per_level'])}, не больше "

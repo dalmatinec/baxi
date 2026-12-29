@@ -1,14 +1,16 @@
 """🏦 Банк в чате и в личке (логика: bot/economy/bank.py).
 
-Команды словами и слэшем (суммы: 500к, 1кк, 1,5млн, всё):
-  банк, /bank                     карточка банка с кнопками
-  сейф, /safe                     сразу хранение (положить и снять)
-  в банк 500к, /save 500к         в хранение (не грабят)
-  из банка 500к, /take 500к       из хранения
-  вклад надёжный 1кк, /deposit    открыть вклад: быстрый, надёжный, золотой
-  забрать вклад, /collect         проценты и созревшие вклады
-  кредит 500к, /loan 500к         взять кредит (с подтверждением)
-  вернуть кредит, /repay [сумма]  вернуть всё или часть
+Короткие команды (суммы: 500к, 1кк, 1,5млн, всё):
+  банк, /bank          карточка банка с кнопками
+  сейф, /safe          сейф: положить и снять кнопками
+  сейф 500к, /save     положить в сейф (не грабят)
+  снять 500к, /take    снять из сейфа
+  мини 100к            вклад ⚡ Мини: +3% каждые 6 ч
+  сутки 1кк            вклад 🏛 Сутки: +15% за 24 ч
+  макси 2кк            вклад 💎 Макси: +45% за 3 дня
+  забрать, /collect    проценты и созревшие вклады
+  кредит, /loan        меню кредита: взять и погасить кнопками
+Старые длинные (в банк 500к, вклад надёжный 1кк, кредит 500к, вернуть кредит, погасить) тоже работают.
 Кнопки bk:<хозяин>:<действие>[:<что>]: в чате жмёт только хозяин. Сумму после кнопки пишут ответом на сообщение бота
 (в личке просто текстом), «отмена» отменяет."""
 
@@ -36,16 +38,17 @@ _AMT = r"(?P<amt>всё|все|\d[\d ]{0,15}(?:[.,]\d+)?\s*(?:кк|к|k|млн)?
 COMMANDS = [
     ("home", re.compile(r"^\s*(?:банк|мой банк|/bank)" + _TAIL, re.I)),
     ("safe", re.compile(r"^\s*(?:сейф|мой сейф|хранение|/safe)" + _TAIL, re.I)),
-    ("put", re.compile(r"^\s*(?:в банк|/save(?:@\w+)?)\s+" + _AMT + r"\s*$", re.I)),
-    ("take", re.compile(r"^\s*(?:из банка|/take(?:@\w+)?)\s+" + _AMT + r"\s*$", re.I)),
-    ("dep", re.compile(r"^\s*(?:вклад|/deposit(?:@\w+)?)\s+(?P<kind>быстрый|надёжный|надежный|золотой)\s+" + _AMT
+    ("put", re.compile(r"^\s*(?:сейф|в сейф|в банк|/save(?:@\w+)?)\s+" + _AMT + r"\s*$", re.I)),
+    ("take", re.compile(r"^\s*(?:снять|из сейфа|из банка|/take(?:@\w+)?)\s+" + _AMT + r"\s*$", re.I)),
+    ("dep", re.compile(r"^\s*(?:вклад\s+)?(?P<kind>мини|сутки|макси|быстрый|надёжный|надежный|золотой)\s+" + _AMT
                        + r"\s*$", re.I)),
-    ("collect", re.compile(r"^\s*(?:забрать вклад|забрать вклады|/collect)" + _TAIL, re.I)),
+    ("collect", re.compile(r"^\s*(?:забрать|забрать вклад|забрать вклады|/collect)" + _TAIL, re.I)),
+    ("loanmenu", re.compile(r"^\s*(?:кредит|мой кредит|/loan)" + _TAIL, re.I)),
     ("loan", re.compile(r"^\s*(?:кредит|/loan(?:@\w+)?)\s+" + _AMT + r"\s*$", re.I)),
-    ("repay", re.compile(r"^\s*(?:вернуть кредит|/repay(?:@\w+)?)(?:\s+" + _AMT + r")?\s*$", re.I)),
+    ("repay", re.compile(r"^\s*(?:погасить|вернуть кредит|/repay(?:@\w+)?)(?:\s+" + _AMT + r")?\s*$", re.I)),
 ]
 NOT_YOURS = "Это не твой банк, открой свой: банк"
-ASK = "✏️ Напиши сумму {how}: 500к, 1кк или всё\nОтмена: отмена"
+ASK = "✏️ Сумма {how}: 500к, 1кк или всё\nОтмена: отмена"
 PENDING: dict[tuple[int, int], tuple[int, str, str, float]] = {}   # (чат, сообщение) → (кто, что, вклад, до когда)
 
 
@@ -119,7 +122,7 @@ async def home_screen(uid: int, name: str, in_chat: bool) -> tuple[str, list]:
         lines.append(f"💳 <b>Кредит:</b> вернуть {_m(ln['debt'])} · ⏳ {_left(ln['due'] - time.time())}")
     lines += ["", "<i>🔒 Деньги в банке не ограбят</i>"]
     if in_chat:
-        lines.append("<i>Быстро: в банк 500к · из банка 500к</i>")
+        lines.append("<i>сейф 500к · снять 500к · сутки 1кк · забрать</i>")
     rows = [[(f"💸 Забрать {catalog.short_money(ready)}", _cb(uid, "collect"), "success")]] if ready else []
     rows += [[("🔒 Сейф", _cb(uid, "store")), ("📈 Вклады", _cb(uid, "deps"))],
              [("💳 Кредит", _cb(uid, "loan")), ("🏆 Топ банка", _cb(uid, "top"))],
@@ -127,11 +130,15 @@ async def home_screen(uid: int, name: str, in_chat: bool) -> tuple[str, list]:
     return "\n".join(lines), rows
 
 
+async def _who(uid: int) -> str:
+    return clean_name((await store.wallet(uid))["name"])
+
+
 async def store_screen(uid: int) -> tuple[str, list]:
     w = await store.wallet(uid)
-    text = ("🔒 <b>Сейф</b>\n\nДеньги лежат в банке, /rob их не достанет.\nПроцентов нет, снять можно в любой момент.\n\n"
+    text = (f"🔒 <b>Сейф</b> · {await _who(uid)}\n\nДеньги лежат в банке, /rob их не достанет.\nПроцентов нет, снять можно в любой момент.\n\n"
             f"👛 <b>На руках:</b> {_m(w['coins'])}\n🔒 <b>В сейфе:</b> {_m(await bank.stored(uid))}\n\n"
-            "<i>Быстро: в банк 500к · из банка 500к · в банк всё</i>")
+            "<i>сейф 500к · снять 500к · сейф всё</i>")
     return text, [[("➕ Положить", _cb(uid, "ask", "put"), "success"), ("➖ Снять", _cb(uid, "ask", "take"))],
                   [("⬅️ Назад", _cb(uid, "home"))]]
 
@@ -141,15 +148,14 @@ async def deps_screen(uid: int) -> tuple[str, list]:
     limit = await bank.dep_limit(uid)
     used = sum(r["amount"] for r in deps.values())
     c = bank.CFG
-    text = ("📈 <b>Вклады</b>\n\n"
-            f"⚡ <b>Быстрый</b> · +{c['fast_pct']}% каждые {c['fast_h']} ч\n"
-            f"<i>заходи и забирай проценты, за сутки до +{c['fast_pct'] * 24 // max(1, c['fast_h'])}%, "
-            "снять можно когда угодно</i>\n\n"
-            f"🏛 <b>Надёжный</b> · +{c['safe_pct']}% за {c['safe_h']} ч\n<i>деньги заморожены до срока</i>\n\n"
-            f"💎 <b>Золотой</b> · +{c['gold_pct']}% за {c['gold_h'] // 24} дня\n<i>выгоднее всех, но ждать дольше</i>\n\n"
-            "Снял раньше срока: проценты сгорают, вклад возвращается\n"
-            f"📊 <b>Лимит вкладов:</b> {'без предела' if limit is None else _m(limit)}"
-            + (f" · занято {_m(used)}" if used else ""))
+    text = (f"📈 <b>Вклады</b> · {await _who(uid)}\n\n"
+            f"⚡ <b>Мини</b> · +{c['fast_pct']}% каждые {c['fast_h']} ч\n<i>забирай сам, снять когда угодно</i>\n\n"
+            f"🏛 <b>Сутки</b> · +{c['safe_pct']}% за {c['safe_h']} ч\n<i>заморожен до срока</i>\n\n"
+            f"💎 <b>Макси</b> · +{c['gold_pct']}% за {c['gold_h'] // 24} дня\n<i>заморожен до срока</i>\n\n"
+            "Раньше срока: без процентов\n"
+            f"📊 <b>Лимит:</b> {'без предела' if limit is None else _m(limit)}"
+            + (f", занято {catalog.short_money(used)}" if used else "")
+            + "\n\n<i>мини 100к · сутки 1кк · макси 2кк · забрать</i>")
     def label(kind: str) -> str:
         emoji, title = bank.KINDS[kind]
         return f"{emoji} {title}" + (" ✅" if kind in deps else "")
@@ -163,13 +169,12 @@ async def dep_card(uid: int, kind: str) -> tuple[str, list]:
     emoji, title = bank.KINDS[kind]
     st = bank.dep_state(row)
     when = "✅ можно забрать" if st["ready"] else f"⏳ через {_left(st['left'])}"
-    text = (f"{emoji} <b>Вклад {title}</b>\n\n💵 <b>Вклад:</b> {_m(row['amount'])}\n"
+    text = (f"{emoji} <b>{title}</b>\n\n💵 <b>Вклад:</b> {_m(row['amount'])}\n"
             f"📈 <b>Доход:</b> +{_m(st['profit'])}\n{when}")
     if st["ready"]:
         rows = [[("💸 Забрать", _cb(uid, "collect"), "success"), ("🔓 Закрыть", _cb(uid, "close", kind))]]
     else:
-        text += ("\n\n<i>Закрыть сейчас: вклад вернётся, проценты сгорят</i>" if st["locked"] or kind != "fast"
-                 else "")
+        text += "\n\n<i>Закрыть сейчас: без процентов</i>" if st["locked"] or kind != "fast" else ""
         rows = [[("🔓 Закрыть", _cb(uid, "close", kind))]]
     return text, rows + [[("⬅️ Вклады", _cb(uid, "deps"))]]
 
@@ -179,7 +184,7 @@ async def loan_screen(uid: int) -> tuple[str, list]:
     c = bank.CFG
     if not ln:
         limit = await bank.loan_limit(uid)
-        text = ("💳 <b>Кредит</b>\n\n"
+        text = (f"💳 <b>Кредит</b> · {await _who(uid)}\n\n"
                 f"💵 <b>Можно взять:</b> {'сколько нужно' if limit is None else 'до ' + _m(limit)}\n"
                 f"📅 <b>Срок:</b> {c['loan_days']} дня\n💸 <b>Вернуть:</b> +{c['loan_pct']}% сверху\n\n"
                 "⚠️ <b>Не вернул вовремя:</b>\nполовина заработка уходит в долг, ставки, кости, переводы и /rob "
@@ -187,7 +192,7 @@ async def loan_screen(uid: int) -> tuple[str, list]:
         return text, [[("💳 Взять", _cb(uid, "ask", "loan"), "primary")], [("⬅️ Назад", _cb(uid, "home"))]]
     w = await store.wallet(uid)
     late = time.time() > ln["due"]
-    text = ("💳 <b>Кредит</b>" + (" ⛔ <b>просрочен</b>" if late else "") + "\n\n"
+    text = (f"💳 <b>Кредит</b> · {await _who(uid)}" + (" ⛔ <b>просрочен</b>" if late else "") + "\n\n"
             f"💵 <b>Взял:</b> {_m(ln['taken'])}\n💸 <b>Вернуть:</b> {_m(ln['debt'])}\n"
             + (f"⏳ <b>Осталось:</b> {_left(ln['due'] - time.time())}\n" if not late else
                "⚠️ Половина заработка уходит в долг\n")
@@ -200,7 +205,7 @@ async def top_text(chat_id: int | None) -> str:
     rows = await bank.top(chat_id)
     title = "🏆 <b>Топ банка чата</b>" if chat_id else "🌍 <b>Топ банка всех чатов</b>"
     if not rows:
-        return f"{title}\n\nПока в банке пусто. Положи: в банк 500к"
+        return f"{title}\n\nПока в банке пусто. Положи: сейф 500к"
     medals = ["🥇", "🥈", "🥉"]
     lines = [title, ""]
     for i, r in enumerate(rows):
@@ -223,15 +228,13 @@ async def do(uid: int, action: str, amount, kind: str = "", chat_id: int = 0) ->
         if isinstance(res, str):
             return res, None
         w = await store.wallet(uid)
-        return (f"🔒 Положил в банк <b>{_m(res)}</b>\n👛 На руках: {_m(w['coins'])} · 🔒 В банке: "
-                f"{_m(await bank.stored(uid))}"), None
+        return (f"🔒 <b>+{_m(res)}</b> в сейф\n👛 {_m(w['coins'])} · 🔒 {_m(await bank.stored(uid))}"), None
     if action == "take":
         res = await bank.take(uid, amount)
         if isinstance(res, str):
             return res, None
         w = await store.wallet(uid)
-        return (f"👛 Снял из банка <b>{_m(res)}</b>\n👛 На руках: {_m(w['coins'])} · 🔒 В банке: "
-                f"{_m(await bank.stored(uid))}"), None
+        return (f"👛 <b>+{_m(res)}</b> из сейфа\n👛 {_m(w['coins'])} · 🔒 {_m(await bank.stored(uid))}"), None
     if action == "dep":
         if amount is None:
             amount = (await store.wallet(uid))["coins"]
@@ -241,13 +244,12 @@ async def do(uid: int, action: str, amount, kind: str = "", chat_id: int = 0) ->
         emoji, title = bank.KINDS[kind]
         hours = bank.kind_hours(kind)
         when = f"каждые {hours} ч" if kind == "fast" else (f"через {hours} ч" if hours < 48 else f"через {hours // 24} дня")
-        return (f"{emoji} <b>Вклад {title} открыт:</b> {_m(amount)}\n📈 Доход +{_m(amount * bank.kind_pct(kind) // 100)} "
-                f"{when}"), None
+        return (f"{emoji} <b>{title}:</b> {_m(amount)} → +{_m(amount * bank.kind_pct(kind) // 100)} {when}"), None
     if action == "loan":
         if amount is None:
             limit = await bank.loan_limit(uid)
             if limit is None:
-                return "Напиши сумму кредита числом: кредит 500к", None
+                return "Напиши сумму кредита: 500к или 1кк", None
             amount = limit
         limit = await bank.loan_limit(uid)
         if limit is not None and amount > limit:
@@ -263,13 +265,13 @@ async def do(uid: int, action: str, amount, kind: str = "", chat_id: int = 0) ->
         if isinstance(res, str):
             return res, None
         paid, left = res
-        return (f"✅ Вернул <b>{_m(paid)}</b>\n" + ("💳 Кредит закрыт 🎉" if not left else f"💸 Осталось: {_m(left)}")), None
+        return (f"✅ Погасил <b>{_m(paid)}</b>\n" + ("💳 Кредит закрыт 🎉" if not left else f"💸 Осталось: {_m(left)}")), None
     if action == "collect":
         back, profit = await bank.collect(uid)
         if not back and not profit:
             return "⏳ Пока нечего забирать", None
         parts = ([f"💵 вклады {_m(back)}"] if back else []) + ([f"📈 проценты +{_m(profit)}"] if profit else [])
-        return "💸 <b>Забрал:</b> " + " · ".join(parts), None
+        return "💸 <b>Забрал</b> " + " · ".join(parts), None
     return "", None
 
 
@@ -281,6 +283,10 @@ async def bank_filter(message: Message, chat_row=None) -> dict | bool:
     if message.chat.type in GROUPS and not hooks.enabled(chat_row):
         return False
     found = match(message.text)
+    if found and found[0] in ("put", "take", "dep", "loan", "repay") and found[1].get("amt"):
+        n = _amount(found[1]["amt"])
+        if n == "" or (n is not None and n < 1000):   # «сутки 2», «снять 5»: обычный разговор, не банк
+            return False
     return {"bankcmd": found} if found else False
 
 
@@ -293,9 +299,14 @@ async def on_bank(message: Message, bot: Bot, bankcmd: tuple[str, dict]) -> None
         if action == "home":
             text, rows = await home_screen(user.id, name_of(user), in_chat)
             return await say(bot, chat_id, text, reply_to=message, markup=kb(rows))
-        if action == "safe":   # 🔒 сейф: сразу экран хранения
+        if action == "safe":   # 🔒 сейф: сразу экран сейфа
             text, rows = await store_screen(user.id)
             return await say(bot, chat_id, text, reply_to=message, markup=kb(rows))
+        if action == "loanmenu":   # 💳 кредит: меню, взять и погасить кнопками
+            text, rows = await loan_screen(user.id)
+            return await say(bot, chat_id, text, reply_to=message, markup=kb(rows))
+        if action == "collect" and not await bank.deposits(user.id):
+            return   # «забрать» без вкладов: обычное слово в разговоре, молчим
         amount = _amount(g.get("amt")) if action != "collect" else None
         if amount == "":
             return await say(bot, chat_id, "Напиши сумму числом: 500к, 1кк или всё", reply_to=message)
@@ -433,7 +444,7 @@ async def _ask(cb: CallbackQuery, bot: Bot, uid: int, action: str, kind: str, in
             "loan": "💳 Сколько взять в кредит?", "repay": "➖ Сколько вернуть?"}.get(action)
     if action == "dep":
         emoji, title = bank.KINDS[kind]
-        what = f"{emoji} Сколько положить на вклад {title}?"
+        what = f"{emoji} Сколько положить на {title}?"
     how = "ответом на это сообщение" if in_chat else "сообщением"
     sent = await say(bot, cb.message.chat.id, f"{what}\n{ASK.format(how=how)}",
                      reply_to=cb.message if in_chat else None)

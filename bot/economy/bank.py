@@ -2,8 +2,8 @@
 настройки (проценты, сроки, лимиты): /admin → Деньги → 🏦 Банк (kv bank_cfg).
 
   Хранение    деньги лежат в банке, /rob их не достаёт. Процентов нет, снять можно когда угодно.
-  Вклады      ⚡ Быстрый: +3% каждые 6 ч, забирать самому (пропустил: не копится), снять можно когда угодно.
-              🏛 Надёжный: +15% за 24 ч, деньги заморожены. 💎 Золотой: +45% за 3 дня, заморожены.
+  Вклады      ⚡ Мини: +3% каждые 6 ч, забирать самому (пропустил: не копится), снять можно когда угодно.
+              🏛 Сутки: +15% за 24 ч, деньги заморожены. 💎 Макси: +45% за 3 дня, заморожены.
               Снял раньше срока: вклад возвращается без процентов. По одному вкладу каждого вида.
               Лимит всех вкладов: уровень × 500 тыс. (у владельца бота без предела).
   Кредит      до уровень × 100 тыс. (не больше 1 млн), на 3 дня, вернуть +20%. Просрочил: половина заработка
@@ -46,8 +46,9 @@ DEFAULTS = {"fast_pct": 3, "fast_h": 6, "safe_pct": 15, "safe_h": 24, "gold_pct"
             "dep_min": 10000, "dep_per_level": 500000, "loan_per_level": 100000, "loan_max": 1000000,
             "loan_pct": 20, "loan_days": 3}
 CFG: dict = dict(DEFAULTS)
-KINDS = {"fast": ("⚡", "Быстрый"), "safe": ("🏛", "Надёжный"), "gold": ("💎", "Золотой")}
-KIND_WORDS = {"быстрый": "fast", "быстрая": "fast", "надёжный": "safe", "надежный": "safe", "золотой": "gold"}
+KINDS = {"fast": ("⚡", "Мини"), "safe": ("🏛", "Сутки"), "gold": ("💎", "Макси")}
+KIND_WORDS = {"мини": "fast", "сутки": "safe", "макси": "gold",   # старые длинные названия тоже понимаем
+              "быстрый": "fast", "надёжный": "safe", "надежный": "safe", "золотой": "gold"}
 
 
 async def init() -> None:
@@ -282,7 +283,7 @@ async def overdue(user_id: int) -> bool:
     return bool(ln and time.time() > ln["due"])
 
 
-BLOCKED = "⛔ Кредит просрочен: ставки, кости, переводы и ограбления закрыты, пока не вернёшь. Банк: /bank"
+BLOCKED = "⛔ Кредит просрочен: ставки, кости, переводы и /rob закрыты. Погасить: кредит"
 
 
 async def garnish(user_id: int, got: int) -> int:
@@ -334,21 +335,21 @@ async def due_notices() -> list[tuple[int, str]]:
     for r in rows:
         if dep_state(r, now)["ready"]:
             emoji, title = KINDS[r["kind"]]
-            out.append((r["user_id"], f"{emoji} <b>Вклад {title} созрел</b>\n💵 {catalog.money(r['amount'])} "
-                                      f"и +{catalog.money(dep_state(r, now)['profit'])} ждут тебя\n\nЗабрать: /bank"))
+            out.append((r["user_id"], f"{emoji} <b>{title} созрел</b>\n💵 {catalog.money(r['amount'])} "
+                                      f"+{catalog.money(dep_state(r, now)['profit'])}\n\nЗабрать: забрать или /bank"))
             await conn().execute("UPDATE eco_deposits SET notified = 1 WHERE user_id = ? AND kind = ?",
                                  (r["user_id"], r["kind"]))
     async with conn().execute("SELECT * FROM eco_loans WHERE reminded < 2") as cur:
         loans = list(await cur.fetchall())
     for ln in loans:
         if ln["reminded"] == 0 and 0 < ln["due"] - now <= 12 * 3600:
-            out.append((ln["user_id"], f"💳 <b>Кредит:</b> осталось меньше 12 часов\n💸 Вернуть: "
-                                       f"{catalog.money(ln['debt'])}\n\nВернуть: /bank"))
+            out.append((ln["user_id"], f"💳 <b>Кредит:</b> меньше 12 ч\n💸 Вернуть: "
+                                       f"{catalog.money(ln['debt'])}\n\nПогасить: кредит"))
             await conn().execute("UPDATE eco_loans SET reminded = 1 WHERE user_id = ?", (ln["user_id"],))
         elif now > ln["due"]:
             out.append((ln["user_id"], f"⛔ <b>Кредит просрочен</b>\n💸 Долг: {catalog.money(ln['debt'])}\n\n"
-                                       "Половина заработка уходит в долг, ставки, кости, переводы и ограбления "
-                                       "закрыты, пока не вернёшь. Вернуть: /bank"))
+                                       "Половина заработка уходит в долг, ставки, кости, переводы и /rob закрыты\n"
+                                       "Погасить: кредит"))
             await conn().execute("UPDATE eco_loans SET reminded = 2 WHERE user_id = ?", (ln["user_id"],))
     await conn().commit()
     return out
