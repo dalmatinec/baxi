@@ -144,24 +144,31 @@ BABY_HOURS = 9               # ребёнок рождается через 9 ч
 BABY_SPEEDUP_MIN = 20000     # ускорить рождение: 2 смены своей работы, но не меньше этого
 NAME_TTL = 1800              # имя ребёнку или животному можно написать в течение 30 минут
 
-# ключ → название, эмодзи, цена, сколько детей, сколько животных, какие животные (уровень), +% к доходу
+# ключ → название, эмодзи, цена, сколько детей, сколько животных, какие животные (уровень), +% к доходу.
+# 29.12: 5 домов в продаже. Комната (old) больше не продаётся, но у кого куплена, остаётся.
 HOUSES = {
-    "room":    {"name": "Комната", "emoji": "🏚", "price": 50000, "kids": 1, "pets": 1, "tier": 1, "bonus": 0},
+    "room":    {"name": "Комната", "emoji": "🏚", "price": 50000, "kids": 1, "pets": 1, "tier": 1, "bonus": 0,
+                "old": True},
     "flat":    {"name": "Квартира", "emoji": "🏢", "price": 500000, "kids": 2, "pets": 2, "tier": 2, "bonus": 0},
-    "cottage": {"name": "Дом за городом", "emoji": "🏡", "price": 1000000, "kids": 4, "pets": 3, "tier": 3, "bonus": 0},
-    "mansion": {"name": "Особняк", "emoji": "🏰", "price": 5000000, "kids": 5, "pets": 5, "tier": 3, "bonus": 10},
+    "town":    {"name": "Таунхаус", "emoji": "🏘", "price": 1000000, "kids": 3, "pets": 3, "tier": 2, "bonus": 0},
+    "cottage": {"name": "Дом", "emoji": "🏡", "price": 2000000, "kids": 4, "pets": 4, "tier": 3, "bonus": 3},
+    "villa":   {"name": "Вилла", "emoji": "🏝", "price": 3000000, "kids": 5, "pets": 5, "tier": 3, "bonus": 5},
+    "mansion": {"name": "Особняк", "emoji": "🏰", "price": 5000000, "kids": 6, "pets": 6, "tier": 3, "bonus": 10},
 }
-HOUSE_ORDER = list(HOUSES)
+HOUSE_ORDER = list(HOUSES)                                            # от худшего к лучшему (для сравнения)
+HOUSE_SALE = [k for k in HOUSE_ORDER if not HOUSES[k].get("old")]     # что продаётся в магазине
 
 # tier: с какого дома можно (1 комната, 2 квартира, 3 дом за городом и особняк)
+# 29.12: в продаже рыбки, попугай, кошка, собака. Хомяк и черепаха (old) больше не продаются, купленные остаются.
 LIFE_PETS = {
-    "hamster": {"name": "Хомяк", "emoji": "🐹", "price": 20000, "tier": 1},
+    "fish":    {"name": "Рыбки", "emoji": "🐠", "price": 20000, "tier": 1},
     "parrot":  {"name": "Попугай", "emoji": "🦜", "price": 30000, "tier": 1},
-    "turtle":  {"name": "Черепаха", "emoji": "🐢", "price": 40000, "tier": 2},
     "cat":     {"name": "Кошка", "emoji": "🐈", "price": 80000, "tier": 2},
     "dog":     {"name": "Собака", "emoji": "🐕", "price": 100000, "tier": 2},
+    "hamster": {"name": "Хомяк", "emoji": "🐹", "price": 20000, "tier": 1, "old": True},
+    "turtle":  {"name": "Черепаха", "emoji": "🐢", "price": 40000, "tier": 2, "old": True},
 }
-LIFE_PET_ORDER = list(LIFE_PETS)
+LIFE_PET_ORDER = [k for k in LIFE_PETS if not LIFE_PETS[k].get("old")]   # что продаётся в магазине
 
 # возраст ребёнка по дням с рождения: (с какого дня, кто)
 KID_AGES = [(0, "малыш"), (3, "школьник"), (10, "подросток"), (20, "взрослый")]
@@ -173,6 +180,16 @@ def kid_age(days: float) -> str:
         if days >= d:
             name = label
     return name
+
+
+def short_money(n: int) -> str:
+    """Короткая цена для кнопок и списков: 500 тыс., 1 млн, 1,5 млн."""
+    if n >= 1_000_000:
+        v = n / 1_000_000
+        return (f"{v:.1f}".rstrip("0").rstrip(".").replace(".", ",")) + " млн"
+    if n >= 1000:
+        return f"{n // 1000} тыс."
+    return str(n)
 
 
 def sell_price(price: int) -> int:

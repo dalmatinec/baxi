@@ -37,9 +37,9 @@ async def profile_screen(user: User) -> tuple[str, object]:
     # профиль отдельно от общего меню (/start): только своё, мало кнопок, зелёная одна
     ref = config.IS_MAIN and not config.LITE
     rows = [[("🎁 Забрать бонус", "pf:bonus", "success")] if service.bonus_ready(w) else [],
-            [("💸 Пригласить и заработать 30%", "rf:menu:p", "primary")] if ref else [],
+            [("💸 Пригласить +30%", "rf:menu:p", "primary")] if ref else [],
             [("🛒 Магазин", "pf:shop"), ("🎨 Оформление", "pf:look")],
-            [("💍 Браки", "pf:life"), ("💡 Как заработать", "pf:earn")],
+            [("👨‍👩‍👧 Семья", "pf:life"), ("💡 Заработок", "pf:earn")],
             [("⬅️ Меню", "sc:start")] + ([("🧪 Тесты", "eca:menu")] if user.id in config.OWNER_IDS else [])]
     if user.id in config.OWNER_IDS:   # из тестов «назад» вернёт в профиль, а не в деньги админки
         from bot.handlers.admin.common import came_from
@@ -51,17 +51,21 @@ async def shop_screen(user: User) -> tuple[str, object]:
     w = await store.wallet(user.id, name_of(user))
     perks = await db.get_perks(user.id)
     has_nick = bool(perks and perks["look_forever"])
+    cheapest_house = min(catalog.HOUSES[k]["price"] for k in catalog.HOUSE_SALE)
+    cheapest_pet = min(catalog.LIFE_PETS[k]["price"] for k in catalog.LIFE_PET_ORDER)
     text = ("🛒 <b>Магазин</b>\n"
             f"На руках: <b>{catalog.money(w['coins'])}</b>\n\n"
-            f"✨ <b>Свой ник навсегда</b> · {catalog.money(catalog.NICK_PRICE)}\n"
-            "<i>Премиум-эмодзи и жирный ник у имени везде, где бот тебя упоминает: топы, итоги, игры. "
-            "Любой шрифт, какой пришлёшь.</i>\n\n"
-            f"🖼 <b>Стикер профиля</b> · {catalog.money(catalog.STICKER_PRICE)}\n"
-            "<i>Любой стикер, его видят все, когда ты пишешь в чате профиль или /me.</i>\n\n"
-            "💳 <b>Пополнить</b> звёздами или криптой")
-    rows = [[("✏️ Мой ник", "st:vip") if has_nick else (f"✨ Ник · {catalog.num(catalog.NICK_PRICE)}", "pf:nick"),
-             ("🖼 Сменить стикер" if w["sticker"] else f"🖼 Стикер · {catalog.num(catalog.STICKER_PRICE)}", "pf:stk")],
-            [("💳 Пополнить", "pf:top", "success"), BACK]]
+            f"✨ Свой ник навсегда · <b>{catalog.short_money(catalog.NICK_PRICE)}</b>\n"
+            "<i>     жирный ник и премиум-эмодзи везде, где бот тебя упоминает</i>\n"
+            f"🖼 Стикер профиля · <b>{catalog.short_money(catalog.STICKER_PRICE)}</b>\n"
+            "<i>     его видят все, когда пишешь профиль или /me</i>\n"
+            f"🏠 Дома · от <b>{catalog.short_money(cheapest_house)}</b>\n"
+            f"🐾 Питомцы · от <b>{catalog.short_money(cheapest_pet)}</b>\n"
+            "💳 Монеты · звёздами или криптой")
+    rows = [[("✏️ Мой ник", "st:vip") if has_nick else ("✨ Ник", "pf:nick"),
+             ("🖼 Стикер", "pf:stk")],
+            [("🏠 Дома", f"lf:{user.id}:houses:s"), ("🐾 Питомцы", f"lf:{user.id}:pets:s")],
+            [("💳 Монеты", "pf:top", "success"), BACK]]
     return text, kb(rows)
 
 

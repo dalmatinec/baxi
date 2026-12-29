@@ -1,9 +1,10 @@
 """Жизнь без Telegram: свадьба, дети, дома, животные, развод. Цифры: catalog.py (HOUSES, LIFE_PETS, BABY_*).
 
-Браки свои в каждом чате: в CRUISE можно быть в браке с одним, в другом чате с другим. Дети рождаются в чате
-брака (через 9 часов после согласия, можно ускорить за 💵), в топах браков чата и во всех чатах.
+29.12: брак один на все чаты (store.marriage_main). Старые браки в нескольких чатах не трогали: у таких людей
+в чате брака показывается он, в других чатах самый долгий. Новая свадьба только если оба ни с кем не в браке.
+Дети общие у пары (рождаются в чате, где решили, через 9 часов, можно ускорить за 💵).
 Дома и животные общие на человека: дом у того, кто купил, семья живёт в лучшем доме из двух.
-Развод в чате стирает этот брак, его детей и ожидание ребёнка. Дома и животные остаются у хозяев.
+Развод из любого чата стирает брак пары, её детей и ожидание ребёнка. Дома и животные остаются у хозяев.
 Предложения (свадьба, ребёнок) живут в памяти 10 минут."""
 
 import random
@@ -65,13 +66,13 @@ def best_home(*wallets) -> str:
 
 
 async def family(user_id: int, chat_id: int = 0, name: str = "") -> Family:
-    """Семья человека в этом чате (брак, дети чата) плюс его дом и животные. chat_id=0: без брака."""
+    """Семья человека: брак (общий на все чаты, chat_id только чтобы выбрать из старых), дети пары, дом и животные."""
     me = await store.wallet(user_id, name)
-    m = await store.marriage(chat_id, user_id) if chat_id else None
+    m = await store.marriage_main(user_id, chat_id)
     spouse = await store.wallet(m["spouse"]) if m else None
-    kids = await store.chat_kids(chat_id, user_id, m["spouse"]) if m else []
+    kids = await store.couple_kids(user_id, m["spouse"]) if m else []
     animals = await store.animals_of(user_id, m["spouse"] if m else 0)
-    return Family(me, spouse, m["since"] if m else 0, best_home(me, spouse), kids, animals, chat_id)
+    return Family(me, spouse, m["since"] if m else 0, best_home(me, spouse), kids, animals, m["chat_id"] if m else 0)
 
 
 def married_word(spouse_name: str) -> str:
@@ -90,8 +91,9 @@ def animal_line(a) -> str:
 
 
 async def income_mult(user_id: int) -> float:
-    """Свой особняк: +10% к доходу (сообщения, бонус, работа)."""
-    return 1.0   # бонус дома к доходу убран вместе с домами (27.12.2026)
+    """Прибавка дома к доходу (сообщения, бонус, работа): Дом +3%, Вилла +5%, Особняк +10%."""
+    house = catalog.HOUSES.get((await store.wallet(user_id))["house"])
+    return 1 + (house["bonus"] / 100 if house else 0)
 
 
 # ---------- предложения: свадьба и ребёнок ----------
@@ -133,10 +135,10 @@ async def propose_marry(chat_id: int, a: int, a_name: str, b: int, b_name: str) 
         return "На себе жениться нельзя 🙃"
     wa = await store.wallet(a, a_name)
     await store.wallet(b, b_name)
-    if await store.marriage(chat_id, a):
-        return "Ты уже в браке в этом чате. Сначала /divorce"
-    if await store.marriage(chat_id, b):
-        return f"{b_name} уже в браке в этом чате"
+    if await store.marriage_main(a):
+        return "Ты уже в браке. Сначала /divorce"
+    if await store.marriage_main(b):
+        return f"{b_name} уже в браке"
     if wa["coins"] < catalog.WEDDING_PRICE:
         return (f"💸 Свадьба стоит {catalog.money(catalog.WEDDING_PRICE)}\nУ тебя: {catalog.money(wa['coins'])}")
     if any(o.kind == "marry" and o.a == a and o.chat_id == chat_id for o in OFFERS.values() if offer(o.id)):
@@ -147,9 +149,9 @@ async def propose_marry(chat_id: int, a: int, a_name: str, b: int, b_name: str) 
 async def accept_marry(o: Offer, user_id: int) -> str:
     if user_id != o.b:
         return "Это предложение не тебе"
-    if await store.marriage(o.chat_id, o.a) or await store.marriage(o.chat_id, o.b):
+    if await store.marriage_main(o.a) or await store.marriage_main(o.b):
         OFFERS.pop(o.id, None)
-        return "Кто-то из вас уже в браке в этом чате"
+        return "Кто-то из вас уже в браке"
     if not await store.spend(o.a, catalog.WEDDING_PRICE):
         OFFERS.pop(o.id, None)
         return "У того, кто предлагал, не хватило на свадьбу"
@@ -163,11 +165,11 @@ async def propose_baby(chat_id: int, a: int, a_name: str) -> str | Offer:
     if not fam.spouse:
         return "Дети только в браке: сначала /marry"
     if not fam.house:
-        return "Детям нужен дом. Купить: /shop в личке бота"
+        return "👶 Детям нужен дом\nКупить: /family → 🏠 Дома"
     if len(fam.kids) >= fam.kids_max:
         return (f"В доме «{fam.house['name']}» места на {fam.kids_max} "
                 f"{'ребёнка' if fam.kids_max == 1 else 'детей'}. Нужен дом побольше")
-    if await store.birth(chat_id, a, fam.spouse["user_id"]):
+    if await store.birth_pair(a, fam.spouse["user_id"]):
         return "🤰 Вы уже ждёте ребёнка"
     if any(o.kind == "baby" and o.chat_id == chat_id and a in (o.a, o.b) for o in OFFERS.values() if offer(o.id)):
         return "Вы уже решаете про ребёнка, ждём ответа"
@@ -179,10 +181,9 @@ async def accept_baby(o: Offer, user_id: int, thread: int = 0) -> str | float:
     if user_id != o.b:
         return "Решает вторая половинка"
     OFFERS.pop(o.id, None)
-    m = await store.marriage(o.chat_id, o.a)
-    if not m or m["spouse"] != o.b:
+    if not await store.married_pair(o.a, o.b):
         return "Вы уже не в браке"
-    if await store.birth(o.chat_id, o.a, o.b):
+    if await store.birth_pair(o.a, o.b):
         return "Вы уже ждёте ребёнка"
     due = time.time() + catalog.BABY_HOURS * 3600
     await store.add_birth(o.chat_id, o.a, o.b, due, thread)
@@ -198,14 +199,15 @@ def speedup_price(w) -> int:
 
 async def speed_up(chat_id: int, user_id: int) -> str | int:
     """Ускорить за 💵: ребёнок родится в ближайшую минуту. Возвращает цену или причину."""
-    m = await store.marriage(chat_id, user_id)
-    if not m or not await store.birth(chat_id, user_id, m["spouse"]):
+    m = await store.marriage_main(user_id, chat_id)
+    b = await store.birth_pair(user_id, m["spouse"]) if m else None
+    if not b:
         return "Вы сейчас не ждёте ребёнка"
     w = await store.wallet(user_id)
     price = speedup_price(w)
     if not await store.spend(user_id, price):
         return f"💸 Ускорить стоит {catalog.money(price)}\nУ тебя: {catalog.money(w['coins'])}"
-    await store.set_birth_due(chat_id, user_id, m["spouse"], time.time())
+    await store.set_birth_due(b["chat_id"], user_id, m["spouse"], time.time())
     return price
 
 
@@ -214,7 +216,7 @@ async def born_now() -> list[tuple]:
     out = []
     for b in await store.due_births(time.time()):
         await store.delete_birth(b["chat_id"], b["p1"], b["p2"])
-        if not await store.marriage(b["chat_id"], b["p1"]):
+        if not await store.married_pair(b["p1"], b["p2"]):
             continue
         gender = random.choice("mf")
         kid_id = await store.add_chat_kid(b["chat_id"], b["p1"], b["p2"], gender)
@@ -228,7 +230,7 @@ async def divorce(chat_id: int, user_id: int) -> dict | str:
     """Стирает брак в этом чате, его детей и ожидание ребёнка. Дома и животные остаются у хозяев."""
     fam = await family(user_id, chat_id)
     if not fam.spouse:
-        return "Ты не в браке в этом чате"
+        return "Ты не в браке"
     other = fam.spouse["user_id"]
     out = {"spouse_id": other, "spouse_name": fam.spouse["name"], "days": days_since(fam.since),
            "kids": [k["name"] for k in fam.kids if k["name"]], "animals": []}
@@ -241,7 +243,7 @@ async def divorce(chat_id: int, user_id: int) -> dict | str:
 async def buy_house(user_id: int, key: str) -> str | int:
     """Покупка дома. Старый свой дом продаётся за 70% автоматически. Возвращает вернувшуюся за старый сумму."""
     house = catalog.HOUSES.get(key)
-    if not house:
+    if not house or house.get("old"):
         return "Такого дома нет"
     w = await store.wallet(user_id)
     old = w["house"]
@@ -267,10 +269,10 @@ async def sell_house(user_id: int) -> str | int:
         return "У тебя нет своего дома"
     if await store.animals_of(user_id):
         return "Нельзя: животным будет негде жить. Сначала продай их или купи дом побольше"
-    for m in await store.marriages_of(user_id):   # дети в браках по чатам: хватит ли места у второй половинки
+    for m in await store.marriages_of(user_id):   # дети пары: хватит ли места у второй половинки
         sw = await store.wallet(m["spouse"])
         rest = catalog.HOUSES.get(sw["house"])
-        if len(await store.chat_kids(m["chat_id"], user_id, m["spouse"])) > (rest["kids"] if rest else 0):
+        if len(await store.couple_kids(user_id, m["spouse"])) > (rest["kids"] if rest else 0):
             return "Нельзя: детям будет негде жить. Сначала купи дом побольше"
     back = catalog.sell_price(w["house_price"])
     await store.update_wallet(user_id, house="", house_price=0)
@@ -283,8 +285,8 @@ async def sell_house(user_id: int) -> str | int:
 async def buy_animal(user_id: int, species: str) -> str | int:
     """Возвращает id животного (имя пишут следом) или причину."""
     info = catalog.LIFE_PETS.get(species)
-    if not info:
-        return "Такого животного нет"
+    if not info or info.get("old"):
+        return "Такого питомца нет"
     w = await store.wallet(user_id)
     house = catalog.HOUSES.get(w["house"])
     if not house:

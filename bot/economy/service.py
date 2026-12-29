@@ -46,6 +46,9 @@ async def _global_award(user_id: int, name: str, now: float) -> tuple[int, int] 
         return None
     xp = w["xp"] + random.randint(*catalog.XP_PER_MSG)
     got = random.randint(*catalog.COINS_PER_MSG) + catalog.perks_for(w["level"])["coins"]   # плюшка ранга
+    house = catalog.HOUSES.get(w["house"])
+    if house and house["bonus"]:
+        got = round(got * (1 + house["bonus"] / 100))   # 🏠 Дом +3%, Вилла +5%, Особняк +10%
     level = catalog.level_for(xp)
     await store.update_wallet(user_id, xp=xp, coins=w["coins"] + got, earned=w["earned"] + got, level=level,
                               last_award=now, peak=max(w["peak"], level))

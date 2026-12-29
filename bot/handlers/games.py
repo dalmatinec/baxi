@@ -166,7 +166,7 @@ def menu_kb() -> InlineKeyboardMarkup:
 
 SECTION_BUTTONS = {
     "games": [("🎯 Викторина", "gm:quiz"), ("💘 Пара дня", "gm:couple")],
-    "life": [("💍 Мой брак", "eco:fam"), ("🛒 Магазин", "eco:shop")],
+    "life": [("👨‍👩‍👧 Моя семья", "eco:fam"), ("💍 Топ пар", "eco:marr")],
     "money": [("👤 Кошелёк", "eco:w"), ("🎁 Бонус", "eco:b")],
     "tops": [("🏆 Топы", "gm:tops")],
     "fun": [("🔮 Предсказание", "gm:predict")],
@@ -186,7 +186,8 @@ async def on_menu_button(cb: CallbackQuery) -> None:
         rows = [[InlineKeyboardButton(text=t, callback_data=d) for t, d in extra[i:i + 2]]
                 for i in range(0, len(extra), 2)]
         rows.append([InlineKeyboardButton(text="⬅️ Разделы", callback_data="bx:home")])
-        text, markup = games.SECTIONS[key][1], InlineKeyboardMarkup(inline_keyboard=rows)
+        text = games.SECTIONS[key][1] or (games._bets_text() if key == "bets" else "")
+        markup = InlineKeyboardMarkup(inline_keyboard=rows)
     try:
         await cb.message.edit_text(text, parse_mode="HTML", reply_markup=markup)
     except Exception:

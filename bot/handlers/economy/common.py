@@ -17,6 +17,18 @@ def name_of(user: User) -> str:
     return full_name(user.first_name, user.last_name, user.username)
 
 
+def game_name(user: User) -> str:
+    """Короткое имя для игр: @юзернейм, а если его нет, имя без @, # и меток (люди вешают в имя ники и теги)."""
+    if user.username:
+        return "@" + user.username
+    return clean_name(full_name(user.first_name, user.last_name))
+
+
+def clean_name(name: str) -> str:
+    words = [w for w in (name or "").split() if not w.startswith(("@", "#"))]
+    return " ".join(words[:2])[:20].strip() or "игрок"
+
+
 def kb(rows: list[list[tuple]]) -> InlineKeyboardMarkup:
     """Ряды кнопок: (текст, callback или https-ссылка, стиль). Пустые ряды пропускаются."""
     return InlineKeyboardMarkup(inline_keyboard=[[
@@ -30,32 +42,12 @@ def bar(part: float, total: float, width: int = 10) -> str:
     return "▰" * full + "▱" * (width - full)
 
 
-async def married_elsewhere(user_id: int, chat_id: int) -> str:
-    """Брака в этом чате нет, а в других есть: «В браке в другом чате: CRUISE». Иначе «Не в браке»."""
-    titles = [esc((m["title"] or "чат")[:24]) for m in await store.marriages_of(user_id) if m["chat_id"] != chat_id]
-    if not titles:
-        return "Не в браке"
-    return ("В браке в другом чате: " if len(titles) == 1 else "В браке в других чатах: ") + ", ".join(titles[:3])
-
-
 def _family_short(fam, single: str = "Не в браке") -> list[str]:
     """Семья в этом чате: брак, дом, дети, животные. single: что писать, если брака в этом чате нет."""
     from bot.economy import life
-    first = (f"💍 {life.married_word(esc(fam.spouse['name']))} · {life.days_since(fam.since)} дн." if fam.spouse
-             else f"💍 {single}")
+    first = (f"💍 {life.married_word(esc(clean_name(fam.spouse['name'])))} · {life.days_since(fam.since)} дн."
+             if fam.spouse else f"💍 {single}")
     return [first]
-
-
-async def family_all_lines(user_id: int) -> list[str]:
-    """Для профиля в личке: браки во всех чатах, дом и животные."""
-    from bot.economy import life
-    lines = []
-    for m in await store.marriages_of(user_id):
-        lines.append(f"💍 {life.married_word(esc(m['spouse_name'] or 'кем-то'))} · {esc((m['title'] or 'чат')[:24])} · "
-                     f"{life.days_since(m['since'])} дн.")
-    if not lines:
-        lines.append("💍 Не в браке")
-    return lines
 
 
 async def chat_ranks_lines(user_id: int) -> list[str]:
@@ -82,9 +74,7 @@ async def profile_values(user: User, chat_id: int = 0) -> dict:
             "прогресс": f"{bar(w['xp'] - lo, hi - lo, 8)} {w['xp'] - lo}/{hi - lo}",
             "бонус": (f"можно забрать 🎁 (+{catalog.money(service.next_bonus(w['streak'] if w['bonus_day'] else 0, lvl))})"
                       if service.bonus_ready(w) else f"забран ✅, серия {w['streak']} дн."),
-            "семья": ("\n".join(f"   {line}" if i else line for i, line in enumerate(
-                _family_short(fam, "" if fam.spouse else await married_elsewhere(user.id, chat_id)))) if chat_id
-                      else "\n".join(await family_all_lines(user.id))),
+            "семья": "\n".join(_family_short(fam)),   # брак один на все чаты: в чате и в личке одно и то же
             "плюшки": catalog.perks_text(catalog.perks_for(lvl)),
             "ранги": "\n".join(await chat_ranks_lines(user.id)),
             "ник_навсегда": "✨ Свой ник: навсегда ✅" if perks and perks["look_forever"] else ""}
@@ -162,24 +152,35 @@ async def top_text(chat_id: int, kind: str) -> str:
 
 
 async def marriages_text(chat_id: int | None) -> str:
-    """Топ браков: самые долгие в чате или во всех чатах, с детьми."""
+    """Топ-10 пар: самые долгие в чате или во всех чатах, с детьми и датой свадьбы."""
+    from datetime import datetime
+
     from bot.economy import life
     rows = await store.marriages_top(chat_id)
-    title = "💍 <b>Самые крепкие браки чата</b>" if chat_id else "🌍 <b>Самые крепкие браки</b> во всех чатах"
+    title = "💍 <b>Топ-10 пар чата</b>" if chat_id else "🌍 <b>Топ-10 пар всех чатов</b>"
     if not rows:
         return f"{title}\n\nПока никто не женат. Сделай предложение: /marry ответом на сообщение"
     lines = [title, ""]
     for i, r in enumerate(rows):
         place = MEDALS[i] if i < 3 else f"{i + 1}."
         where = f" · {esc((r['title'] or 'чат')[:20])}" if not chat_id else ""
-        kids = ""
-        lines.append(f"{place} {mention(r['a'], r['a_name'])} 💞 {mention(r['b'], r['b_name'])}{where}\n"
-                     f"      ⏳ {life.days_since(r['since'])} дн.{kids}")
+        info = [f"⏳ {life.days_since(r['since'])} дн."]
+        if r["kids"]:
+            info.append(f"👶 {r['kids']}")
+        info.append("с " + datetime.fromtimestamp(r["since"], config.TZ).strftime("%d.%m.%y"))
+        lines.append(f"{place} {mention(r['a'], clean_name(r['a_name']))} 💞 {mention(r['b'], clean_name(r['b_name']))}"
+                     f"{where}\n      {' · '.join(info)}")
     return "\n".join(lines)
 
 
+def marriages_kb(chat_id: int | None):
+    """Кнопки под топом пар: выбранная подсвечена."""
+    return kb([[("💍 Этот чат", "eco:marr", "primary" if chat_id else ""),
+                ("🌍 Все чаты", "eco:marrg", "" if chat_id else "primary")]])
+
+
 TOPS_KB_ROWS = [[("🏅 Ранги чата", "eco:ranks"), ("🌍 Общий топ", "eco:global")],
-                [("💍 Браки чата", "eco:marr"), ("💞 Браки везде", "eco:marrg")],
+                [("💍 Пары чата", "eco:marr"), ("🌍 Пары везде", "eco:marrg")],
                 [("💵 Богачи", "eco:rich"), ("🎲 Кости", "eco:dice")],
                 [("💜 Репутация", "gm:rep_top"), ("🧠 Викторина", "gm:quiz_top")]]
 
@@ -191,7 +192,9 @@ EARN_TEXT = (
     "🆙 Новый уровень: награда, чем выше, тем больше\n"
     f"🏅 Топ-3 недели в чате: {catalog.num(catalog.WEEKLY_PRIZES[0])}, {catalog.num(catalog.WEEKLY_PRIZES[1])} и "
     f"{catalog.money(catalog.WEEKLY_PRIZES[2])}\n"
-    "🎲 Кости: ответь сопернику <b>/dice 1000</b>\n"
-    "💳 Пополнить: Профиль → 🛒 Магазин\n\n"
+    "💼 Работа: <b>/work</b> раз в 4 часа, профессия <b>/job</b>\n"
+    "🏠 Свой дом: до +10% к доходу, Профиль → 👨‍👩‍👧 Семья\n"
+    "⚔️ Дуэль в кости: ответь сопернику <b>/dice 1000</b>\n"
+    "💳 Пополнить: Профиль → 🛒 Магазин → 💳 Монеты\n\n"
     "Кошелёк общий во всех чатах"
 )

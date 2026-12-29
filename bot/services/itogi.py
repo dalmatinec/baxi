@@ -146,7 +146,7 @@ async def stats(chat_id: int, user_id: int) -> dict | None:
     eco_rows = await db.fetch_all("SELECT user_id, earned FROM eco_users WHERE user_id IN "
                                   f"({','.join('?' * len(per_user))})", tuple(per_user))
     richer = sum(1 for r in eco_rows if r["earned"] > (wallet["earned"] or 0))
-    married = await store.marriage(chat_id, user_id)
+    married = await store.marriage_main(user_id, chat_id)   # брак один на все чаты
     spouse = ""
     married_days = 0
     if married:

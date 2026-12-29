@@ -393,6 +393,19 @@ async def marriage(chat_id: int, user_id: int) -> aiosqlite.Row | None:
         return await cur.fetchone()
 
 
+async def marriage_main(user_id: int, prefer_chat: int = 0) -> aiosqlite.Row | None:
+    """29.12: брак один на все чаты. Если у человека остались старые браки в нескольких чатах:
+    сначала брак этого чата, иначе самый долгий."""
+    async with conn().execute("SELECT * FROM eco_marriages WHERE user_id = ? ORDER BY (chat_id = ?) DESC, since "
+                              "LIMIT 1", (user_id, prefer_chat)) as cur:
+        return await cur.fetchone()
+
+
+async def married_pair(a: int, b: int) -> bool:
+    async with conn().execute("SELECT 1 FROM eco_marriages WHERE user_id = ? AND spouse = ? LIMIT 1", (a, b)) as cur:
+        return await cur.fetchone() is not None
+
+
 async def marry(chat_id: int, a: int, b: int) -> None:
     now = time.time()
     await conn().executemany("INSERT OR REPLACE INTO eco_marriages (chat_id, user_id, spouse, since) VALUES (?, ?, ?, ?)",
@@ -401,11 +414,13 @@ async def marry(chat_id: int, a: int, b: int) -> None:
 
 
 async def unmarry(chat_id: int, a: int, b: int) -> None:
-    await conn().execute("DELETE FROM eco_marriages WHERE chat_id = ? AND user_id IN (?, ?)", (chat_id, a, b))
+    """Развод пары во всех чатах: брак, их дети и ожидание ребёнка (chat_id оставлен для совместимости)."""
+    await conn().execute("DELETE FROM eco_marriages WHERE (user_id = ? AND spouse = ?) OR (user_id = ? AND spouse = ?)",
+                         (a, b, b, a))
     p1, p2 = _pair(a, b)
-    await conn().execute("DELETE FROM eco_births WHERE chat_id = ? AND p1 = ? AND p2 = ?", (chat_id, p1, p2))
-    await conn().execute("DELETE FROM eco_kids WHERE chat_id = ? AND ((parent1 = ? AND parent2 = ?) OR "
-                         "(parent1 = ? AND parent2 = ?))", (chat_id, a, b, b, a))
+    await conn().execute("DELETE FROM eco_births WHERE p1 = ? AND p2 = ?", (p1, p2))
+    await conn().execute("DELETE FROM eco_kids WHERE (parent1 = ? AND parent2 = ?) OR (parent1 = ? AND parent2 = ?)",
+                         (a, b, b, a))
     await conn().commit()
 
 
@@ -419,17 +434,38 @@ async def marriages_of(user_id: int) -> list[aiosqlite.Row]:
 
 
 async def marriages_top(chat_id: int | None, limit: int = 10) -> list[aiosqlite.Row]:
-    """Самые долгие браки: в чате или во всех чатах (каждый брак один раз)."""
+    """Самые долгие браки: в чате или во всех чатах (каждая пара один раз), с детьми пары."""
     where, args = ("m.chat_id = ? AND", (chat_id,)) if chat_id else ("", ())
     async with conn().execute(
-            f"SELECT m.chat_id, m.user_id AS a, m.spouse AS b, m.since, COALESCE(ua.name, '') AS a_name, "
+            f"SELECT m.chat_id, m.user_id AS a, m.spouse AS b, MIN(m.since) AS since, COALESCE(ua.name, '') AS a_name, "
             f"COALESCE(ub.name, '') AS b_name, COALESCE(c.title, '') AS title, "
-            f"(SELECT COUNT(*) FROM eco_kids k WHERE k.chat_id = m.chat_id AND ((k.parent1 = m.user_id AND "
-            f"k.parent2 = m.spouse) OR (k.parent1 = m.spouse AND k.parent2 = m.user_id))) AS kids "
+            f"(SELECT COUNT(*) FROM eco_kids k WHERE (k.parent1 = m.user_id AND k.parent2 = m.spouse) OR "
+            f"(k.parent1 = m.spouse AND k.parent2 = m.user_id)) AS kids "
             f"FROM eco_marriages m LEFT JOIN eco_users ua ON ua.user_id = m.user_id "
             f"LEFT JOIN eco_users ub ON ub.user_id = m.spouse LEFT JOIN chats c ON c.chat_id = m.chat_id "
-            f"WHERE {where} m.user_id < m.spouse ORDER BY m.since LIMIT ?", (*args, limit)) as cur:
+            f"WHERE {where} m.user_id < m.spouse GROUP BY m.user_id, m.spouse ORDER BY since LIMIT ?",
+            (*args, limit)) as cur:
         return list(await cur.fetchall())
+
+
+async def couple_kids(a: int, b: int) -> list[aiosqlite.Row]:
+    """Дети пары во всех чатах."""
+    async with conn().execute("SELECT * FROM eco_kids WHERE (parent1 = ? AND parent2 = ?) OR (parent1 = ? AND parent2 = ?) "
+                              "ORDER BY born", (a, b, b, a)) as cur:
+        return list(await cur.fetchall())
+
+
+async def unnamed_kid_pair(a: int, b: int) -> aiosqlite.Row | None:
+    async with conn().execute("SELECT * FROM eco_kids WHERE name = '' AND ((parent1 = ? AND parent2 = ?) "
+                              "OR (parent1 = ? AND parent2 = ?)) ORDER BY born DESC LIMIT 1", (a, b, b, a)) as cur:
+        return await cur.fetchone()
+
+
+async def birth_pair(a: int, b: int) -> aiosqlite.Row | None:
+    """Ожидание ребёнка пары в любом чате."""
+    p1, p2 = _pair(a, b)
+    async with conn().execute("SELECT * FROM eco_births WHERE p1 = ? AND p2 = ? LIMIT 1", (p1, p2)) as cur:
+        return await cur.fetchone()
 
 
 async def chat_kids(chat_id: int, a: int, b: int) -> list[aiosqlite.Row]:

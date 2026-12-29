@@ -13,7 +13,7 @@ from aiogram.types import CallbackQuery, Message, User
 
 from bot import db
 from bot.economy import catalog, hooks, service, store
-from bot.handlers.economy.common import TOPS_KB_ROWS, kb, name_of, rank_card, top_text
+from bot.handlers.economy.common import TOPS_KB_ROWS, game_name, kb, name_of, rank_card, top_text
 from bot.middlewares import GROUPS
 from bot.services import texts
 from bot.services.out import say
@@ -91,8 +91,8 @@ async def on_eco(message: Message, bot: Bot, eco: tuple[str, str], chat_row) -> 
         elif name in ("rich", "ranks", "global"):
             await say(bot, chat_id, await top_text(chat_id, name), reply_to=message)
         elif name == "marr":
-            from bot.handlers.economy.common import marriages_text
-            await say(bot, chat_id, await marriages_text(chat_id), reply_to=message)
+            from bot.handlers.economy.common import marriages_kb, marriages_text
+            await say(bot, chat_id, await marriages_text(chat_id), reply_to=message, markup=marriages_kb(chat_id))
         elif name == "dicehelp":
             await say(bot, chat_id, DICE_HELP, reply_to=message)
         elif name in ("dice", "gift"):
@@ -144,7 +144,8 @@ async def _with_target(bot: Bot, message: Message, name: str, amount: int) -> No
     if isinstance(d, str):
         await say(bot, chat_id, d, reply_to=message)
         return
-    text = await texts.render("eco_dice_call", от=mention(user.id, a_name), кому=mention(target.id, b_name),
+    d.a_name, d.b_name = game_name(user), game_name(target)   # в игре короткие имена: @юзернейм или имя без меток
+    text = await texts.render("eco_dice_call", от=mention(user.id, d.a_name), кому=mention(target.id, d.b_name),
                               ставка=catalog.num(amount))
     await say(bot, chat_id, text, reply_to=message,
               markup=kb([[("✅ Принять", f"eco:da:{d.id}", "success"), ("🏳 Сдаться", f"eco:dd:{d.id}")]]))
@@ -166,16 +167,16 @@ async def on_dice(message: Message, bot: Bot) -> None:
     if result == "wait":
         other = b if message.from_user.id == d.a else a
         me = a if message.from_user.id == d.a else b
-        text = f"{me} выбросил <b>{value}</b>. Теперь {other}, кидай 🎲"
+        text = f"🎲 {me} выбросил <b>{value}</b>\nТеперь {other}, кидай 🎲"
     elif result == "tie":
-        text = f"🤝 Ничья {value}:{value}! Перебрасывайте, оба кидайте 🎲"
+        text = f"🤝 Ничья {value}:{value}\nПеребрасывайте, оба кидайте 🎲"
     else:
         va, vb = d.rolls[d.a], d.rolls[d.b]
         win_id, win_name = (d.a, d.a_name) if va > vb else (d.b, d.b_name)
         from bot.services import itogi
         await itogi.inc(chat_id, win_id, "win")
         text = await texts.render("eco_dice_win", победитель=mention(win_id, win_name), банк=catalog.num(d.bet * 2),
-                                  первый=a, очки1=va, второй=b, очки2=vb)
+                                  счёт=f"{max(va, vb)} против {min(va, vb)}", первый=a, очки1=va, второй=b, очки2=vb)
     await say(bot, chat_id, text, reply_to=message)
 
 
@@ -200,19 +201,25 @@ async def on_button(cb: CallbackQuery, bot: Bot) -> None:
             await say(bot, chat_id, await bonus_text(user))
         elif action == "shop":
             await cb.answer()
-            await say(bot, chat_id, "🛒 Магазин в личке бота: свой ник навсегда и пополнение 💵",
+            await say(bot, chat_id, "🛒 Магазин в личке бота: ник, стикер, дома, питомцы и монеты",
                       markup=await profile_kb(bot, "🛒 Открыть магазин"))
         elif action == "fam":
             await cb.answer()
-            from bot.handlers.economy.life import family_text
-            await say(bot, chat_id, await family_text(user.id, name_of(user), chat_id))
+            from bot.handlers.economy.life import home_screen
+            text, rows = await home_screen(user.id, name_of(user), True, chat_id)
+            await say(bot, chat_id, text, markup=kb(rows))
         elif action in ("rich", "ranks", "global"):
             await cb.answer()
             await say(bot, chat_id, await top_text(chat_id, action))
         elif action in ("marr", "marrg"):
-            from bot.handlers.economy.common import marriages_text
-            await cb.answer()
-            await say(bot, chat_id, await marriages_text(chat_id if action == "marr" else None))
+            from bot.handlers.economy.common import marriages_kb, marriages_text
+            scope = chat_id if action == "marr" else None
+            text, markup = await marriages_text(scope), marriages_kb(scope)
+            if cb.message.text and ("Топ-10 пар" in cb.message.text):   # переключаем на месте
+                await _edit(cb, text, markup)
+            else:
+                await cb.answer()
+                await say(bot, chat_id, text, markup=markup)
         elif action == "tops":
             await cb.answer()
             await say(bot, chat_id, "🏆 <b>Топы</b>: выбирай 👇", markup=kb(TOPS_KB_ROWS))
@@ -253,7 +260,7 @@ async def _duel_button(cb: CallbackQuery, chat_id: int, user: User, action: str,
         return await cb.answer("ты не участвуешь в этой игре", show_alert=True)
     loser = mention(user.id, d.a_name if user.id == d.a else d.b_name)
     if result == "cancel":
-        await _edit(cb, f"🏳 {loser} отказался от игры. Ставка не списана.")
+        await _edit(cb, f"🏳 {loser} отказался от игры\nСтавка не списана")
     else:
         win_id, win_name = (d.b, d.b_name) if user.id == d.a else (d.a, d.a_name)
-        await _edit(cb, f"🏳 {loser} сдался. {mention(win_id, win_name)} забирает <b>{catalog.money(d.bet * 2)}</b>")
+        await _edit(cb, f"🏳 {loser} сдался\n🏆 Победил {mention(win_id, win_name)}\n💵 Забирает <b>{catalog.money(d.bet * 2)}</b>")

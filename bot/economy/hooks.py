@@ -101,8 +101,8 @@ async def tick(bot: Bot) -> None:
     for d in await service.refund_expired():
         if d.accepted:
             try:
-                await say(bot, d.chat_id, f"🎲 {mention(d.a, d.a_name)} и {mention(d.b, d.b_name)} не докинули кости, "
-                                          f"ставки по {catalog.money(d.bet)} вернул")
+                await say(bot, d.chat_id, f"🎲 {mention(d.a, d.a_name)} и {mention(d.b, d.b_name)} не докинули кости\n"
+                                          f"Ставки по {catalog.money(d.bet)} вернул")
             except Exception:
                 pass
     await migrate_once(bot)
@@ -112,7 +112,11 @@ async def tick(bot: Bot) -> None:
             await say(bot, chat_id, f"⏳ Бросок не дождался, вернул {catalog.money(amount)} {mention(user_id, 'игроку')}")
         except Exception:
             pass
-    # дети убраны 27.12.2026: роды больше не доставляем
+    try:   # 👶 кто родился: сообщение в чат с кнопкой Дать имя
+        from bot.handlers.economy.life import deliver_births
+        await deliver_births(bot)
+    except Exception:
+        pass
 
 
 _migrated = False

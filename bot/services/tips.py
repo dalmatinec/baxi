@@ -23,6 +23,17 @@ REF_TIP = {"html": "💸 Зарабатывай с Бакси: <b>30%</b> с к�
 TR_TIP = {"html": "🌐 Не понял сообщение? Ответь на него словом <b>переведи</b>, и я переведу на русский. "
                   "Можно и <b>переведи на английский</b>, а <b>транслит</b> исправит казахский без казахских букв",
           "buttons": [], "paid": True}
+# 29.12: семья, дома, дуэль и топ пар (eco: только где включены Монеты и Жизнь)
+FAMILY_TIPS = [
+    {"html": "👨‍👩‍👧 Женись прямо в чате: <b>/marry</b> ответом на сообщение. Брак один на все чаты, "
+             "карточка семьи: напиши <b>семья</b>", "buttons": [], "eco": True},
+    {"html": "🏠 Детям и питомцам нужен дом. Купи его: <b>/houses</b>. Чем дороже дом, тем больше мест, "
+             "а Дом, Вилла и Особняк дают прибавку к доходу", "buttons": [], "eco": True},
+    {"html": "⚔️ Сразись в кости: ответь сопернику <b>/dice 1000</b>. Оба кидаете 🎲, у кого больше, "
+             "тот забирает банк", "buttons": [], "eco": True},
+    {"html": "💍 Кто дольше всех вместе? Напиши <b>браки</b>: топ-10 пар этого чата и всех чатов", "buttons": [],
+     "eco": True},
+]
 # 2026-12: старые подсказки убраны, теперь про игры и новые фишки (см. load: один раз заменяет список)
 DEFAULT = [
     {"html": "⚔️ Хотите поспорить? Напиши <b>спор дня</b>, и я устрою голосование. Через час объявлю, кто победил",
@@ -33,6 +44,7 @@ DEFAULT = [
     {"html": "🔮 Гороскоп на сегодня: общее, любовь, деньги и работа. Просто напиши <b>гороскоп</b>", "buttons": []},
     REF_TIP,
     TR_TIP,
+    *FAMILY_TIPS,
 ]
 TIPS_VERSION = "v4"
 QUIET_GAP = 3 * 60       # не влезаем посреди разговора: последняя реплика человека была минимум 3 минуты назад
@@ -55,6 +67,15 @@ async def load() -> list[dict]:
     if raw and "<b>игры</b> или /games" in raw:   # 27.12.2026: слово «игры» и /games больше не про большие игры
         raw = raw.replace("напиши <b>игры</b> или /games", "напиши /games")
         await db.kv_set("tips", raw)
+    if raw and await db.kv_get("tip_family") != "1":   # 29.12: подсказки про семью, дома, кости и топ пар
+        try:
+            have = json.loads(raw)
+            raw = json.dumps(have + [dict(t) for t in FAMILY_TIPS if t["html"] not in {x.get("html") for x in have}],
+                             ensure_ascii=False)
+            await db.kv_set("tips", raw)
+            await db.kv_set("tip_family", "1")
+        except ValueError:
+            pass
     if raw and "<b>переведи</b>" not in raw and await db.kv_get("tip_translate") != "1":   # 28.12: 🌐 переводчик
         try:
             raw = json.dumps(json.loads(raw) + [dict(TR_TIP)], ensure_ascii=False)
@@ -137,6 +158,8 @@ async def tick(bot: Bot) -> None:
         if not chat["approved"] or (only and chat["chat_id"] not in only):
             continue
         quiet_for = now - talk.LAST_HUMAN.get(chat["chat_id"], 0)
+        from bot.economy import hooks as eco_hooks
+        eco_on = eco_hooks.enabled(chat)
         if quiet_for > ACTIVE or quiet_for < QUIET_GAP:
             continue   # чат уснул или прямо сейчас идёт разговор: не мешаем
         if presets.in_quiet(hour, chat["quiet_from"], chat["quiet_to"]) or chat["quiet_until"] > now:
@@ -149,7 +172,8 @@ async def tick(bot: Bot) -> None:
                 and (not t.get("news") or chat["news"]) and (not t.get("search") or search_on)
                 and (not (t.get("draw") or t.get("vision")) or ai.gate is None or ai.gate(chat))
                 and (not t.get("draw") or (draw_on and chat["draw"])) and (not t.get("vision") or vision_on)
-                and (not t.get("main") or (config.IS_MAIN and not config.LITE))]
+                and (not t.get("main") or (config.IS_MAIN and not config.LITE))
+                and (not t.get("eco") or eco_on)]
         if not pool:
             continue
         idx = int(await db.kv_get(f"tips_idx_{chat['chat_id']}", "0") or 0)
