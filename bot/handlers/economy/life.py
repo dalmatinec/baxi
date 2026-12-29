@@ -89,6 +89,7 @@ def _back(owner: int, in_chat: bool) -> tuple:
 
 async def home_screen(owner: int, name: str, in_chat: bool, chat_id: int = 0) -> tuple[str, list]:
     """Карточка семьи и кнопки: Дома, Питомцы / Дети, Магазин / Закрыть (в чате) или Профиль (в личке)."""
+    _ORIGIN.pop(owner, None)   # из семьи «Назад» в домах и питомцах ведёт обратно в семью
     text = await family_text(owner, name, chat_id)
     if in_chat:   # команды семьи: подсказка здесь, а не в общем меню команд
         text += ("\n\n<i>/marry ответом: свадьба · /baby ребёнок · /house дома · /pets питомцы · "
