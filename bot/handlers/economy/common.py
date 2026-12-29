@@ -47,7 +47,15 @@ def _family_short(fam, single: str = "Не в браке") -> list[str]:
     from bot.economy import life
     first = (f"💍 {life.married_word(esc(clean_name(fam.spouse['name'])))} · {life.days_since(fam.since)} дн."
              if fam.spouse else f"💍 {single}")
-    return [first]
+    out = [first]
+    if fam.house or fam.kids or fam.animals:   # дом, дети и питомцы одной короткой строкой, подробно в Семье
+        parts = [f"{fam.house['emoji']} {fam.house['name']}"] if fam.house else []
+        if fam.kids:
+            parts.append(f"👶 {len(fam.kids)}")
+        if fam.animals:
+            parts.append(f"🐾 {len(fam.animals)}")
+        out.append(" · ".join(parts))
+    return out
 
 
 async def chat_ranks_lines(user_id: int) -> list[str]:
@@ -183,9 +191,9 @@ def marriages_kb(chat_id: int | None):
 
 
 TOPS_KB_ROWS = [[("🏅 Ранги чата", "eco:ranks"), ("🌍 Общий топ", "eco:global")],
-                [("💍 Пары чата", "eco:marr"), ("🌍 Пары везде", "eco:marrg")],
-                [("💵 Богачи", "eco:rich"), ("🎲 Кости", "eco:dice")],
-                [("💜 Репутация", "gm:rep_top"), ("🧠 Викторина", "gm:quiz_top")]]
+                [("💍 Пары", "eco:marr"), ("💵 Богачи", "eco:rich")],   # Пары: внутри «Этот чат» и «Все чаты»
+                [("💜 Репутация", "gm:rep_top"), ("🧠 Викторина", "gm:quiz_top")],
+                [("🎲 Кости", "eco:dice")]]
 
 
 EARN_TEXT = (
