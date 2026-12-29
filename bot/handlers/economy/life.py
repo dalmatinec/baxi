@@ -163,7 +163,8 @@ async def kids_screen(owner: int, name: str, chat_id: int, in_chat: bool) -> tup
         lines.append("Детям нужен дом. Купи его в 🏠 Дома")
         rows.append([("🏠 Дома", _cb(owner, "houses"))])
     else:
-        lines.append(f"<b>Места:</b> {len(fam.kids)} из {fam.kids_max}")
+        lines.append(f"<b>Места:</b> {len(fam.kids)} из {fam.kids_max}" if len(fam.kids) <= fam.kids_max
+                     else f"<b>Детей:</b> {len(fam.kids)}, больше {fam.kids_max} уже нельзя")
         lines += [esc(life.kid_line(k)) for k in fam.kids]
         birth = await store.birth_pair(owner, fam.spouse["user_id"])
         if birth:
@@ -210,7 +211,8 @@ async def family_text(user_id: int, name: str = "", chat_id: int = 0) -> str:
         house = f"🏠 <b>Дом:</b> {h['emoji']} {h['name']}" + (f", +{h['bonus']}% к доходу" if h["bonus"] else "")
     else:
         house = "🏠 <b>Дом:</b> пока нет"
-    kids = f"👶 <b>Дети:</b> {len(fam.kids)}" + (f" из {fam.kids_max}" if fam.house else "")
+    kids = f"👶 <b>Дети:</b> {len(fam.kids)}" + (f" из {fam.kids_max}" if fam.house and len(fam.kids) <= fam.kids_max
+                                                 else "")
     kids += "".join(f"\n{esc(life.kid_line(k))}" for k in fam.kids)
     if fam.spouse and await store.birth_pair(user_id, fam.spouse["user_id"]):
         kids += "\n🤰 Ждём пополнение"

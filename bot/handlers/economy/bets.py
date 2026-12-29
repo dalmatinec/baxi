@@ -75,28 +75,35 @@ async def on_bet(message: Message, bot: Bot, bet: tuple[str, str], chat_row) -> 
     why = await bets.check_and_take(user.id, name, amount, limits=game != "slot")   # слоты без ограничений
     if why:
         return await temp(bot, chat_id, why, message)
+    from bot.economy import escrow
     if game != "slot":   # кидает сам человек: бот даёт нужный кубик, чтобы не искать
         bets.wait_throw(chat_id, user.id, game, amount)
+        await escrow.hold(f"b:{chat_id}:{user.id}", chat_id, user.id, amount)   # ♻️ переживёт перезапуск
         await say(bot, chat_id, f"{emoji} Ставка <b>{catalog.money(amount)}</b> принята", reply_to=message)
         try:
             await bot.send_dice(chat_id, emoji=emoji)   # нужный кубик под рукой: нажал и отправил свой
         except Exception:
             pass
         return
+    key = f"s:{chat_id}:{user.id}:{message.message_id}"
+    await escrow.hold(key, chat_id, user.id, amount)   # ♻️ слоты крутятся: если бот перезапустится, ставка вернётся
     try:
         dice = await bot.send_dice(chat_id, emoji=emoji, reply_parameters=reply_params(message))
     except Exception as exc:   # не удалось кинуть: возвращаем ставку
         from bot.economy import store
         await store.add_coins(user.id, amount)
+        await escrow.release(key)
         log.info("Кубик не кинулся в %s: %s", chat_id, exc)
         return
     await asyncio.sleep(WAIT[game])
-    await _result(bot, chat_id, user.id, name, game, amount, dice.dice.value, dice)
+    await _result(bot, chat_id, user.id, name, game, amount, dice.dice.value, dice, key)
 
 
 async def _result(bot: Bot, chat_id: int, user_id: int, name: str, game: str, amount: int, value: int,
-                  reply_to: Message) -> None:
+                  reply_to: Message, key: str = "") -> None:
+    from bot.economy import escrow
     win, what, mult = await bets.settle(user_id, amount, game, value)
+    await escrow.release(key or f"b:{chat_id}:{user_id}")   # итог подведён: ставка больше не «в воздухе»
     if mult > 1:
         from bot.services import itogi
         await itogi.inc(chat_id, user_id, "win")

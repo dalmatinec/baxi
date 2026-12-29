@@ -312,8 +312,9 @@ def test_economy_catalog():
     assert catalog.title_for(1) == "Новичок" and catalog.title_for(20) == "Бог чата"
     assert catalog.AWARD_COOLDOWN >= 30   # не чаще 2 раз в минуту
     houses = [catalog.HOUSES[k] for k in catalog.HOUSE_ORDER]
-    assert [h["price"] for h in houses] == sorted(h["price"] for h in houses)   # дома от дешёвого к дорогому
-    assert [h["kids"] for h in houses] == [1, 2, 3, 4, 5, 6] and houses[-1]["bonus"] == 10
+    assert [h["price"] for h in houses] == sorted(h["price"] for h in houses)
+    assert max(h["kids"] for h in houses) == 3   # детей не больше 3   # дома от дешёвого к дорогому
+    assert [h["kids"] for h in houses] == [1, 1, 2, 3, 3, 3] and houses[-1]["bonus"] == 10
     assert catalog.HOUSE_SALE == ["flat", "town", "cottage", "villa", "mansion"]   # комната больше не продаётся
     assert catalog.LIFE_PET_ORDER == ["fish", "parrot", "cat", "dog"]
     assert catalog.short_money(500000) == "500 тыс." and catalog.short_money(1500000) == "1,5 млн"

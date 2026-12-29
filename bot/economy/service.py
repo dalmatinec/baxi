@@ -204,7 +204,15 @@ async def accept_duel(chat_id: int, user_id: int, duel_id: int | None = None) ->
         DUELS.pop(d.id, None)
         return f"у тебя не хватает, нужно {catalog.money(d.bet)}", None
     d.accepted, d.created = True, time.time()
+    from bot.economy import escrow   # ♻️ обе ставки «в воздухе»: при перезапуске бота вернутся
+    await escrow.hold(f"d:{d.id}:{d.a}", chat_id, d.a, d.bet)
+    await escrow.hold(f"d:{d.id}:{d.b}", chat_id, d.b, d.bet)
     return "", d
+
+
+async def _release(d) -> None:
+    from bot.economy import escrow
+    await escrow.release(f"d:{d.id}:{d.a}", f"d:{d.id}:{d.b}")
 
 
 async def roll(chat_id: int, user_id: int, value: int) -> tuple[str, Duel | None]:
@@ -223,6 +231,7 @@ async def roll(chat_id: int, user_id: int, value: int) -> tuple[str, Duel | None
     winner = d.a if d.rolls[d.a] > d.rolls[d.b] else d.b
     await store.add_coins(winner, d.bet * 2)
     DUELS.pop(d.id, None)
+    await _release(d)
     return "done", d
 
 
@@ -235,6 +244,7 @@ async def give_up(chat_id: int, user_id: int, duel_id: int | None = None) -> tup
     if not d.accepted:
         return "cancel", d
     await store.add_coins(d.b if user_id == d.a else d.a, d.bet * 2)
+    await _release(d)
     return "lost", d
 
 
@@ -247,5 +257,6 @@ async def refund_expired() -> list[Duel]:
             if d.accepted:
                 await store.add_coins(d.a, d.bet)
                 await store.add_coins(d.b, d.bet)
+                await _release(d)
             gone.append(d)
     return gone

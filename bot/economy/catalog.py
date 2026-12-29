@@ -145,15 +145,15 @@ BABY_SPEEDUP_MIN = 20000     # ускорить рождение: 2 смены �
 NAME_TTL = 1800              # имя ребёнку или животному можно написать в течение 30 минут
 
 # ключ → название, эмодзи, цена, сколько детей, сколько животных, какие животные (уровень), +% к доходу.
-# 29.12: 5 домов в продаже. Комната (old) больше не продаётся, но у кого куплена, остаётся.
+# 29.12: 5 домов в продаже, детей не больше 3 (у кого уже больше, остаются). Комната (old) больше не продаётся, но у кого куплена, остаётся.
 HOUSES = {
     "room":    {"name": "Комната", "emoji": "🏚", "price": 50000, "kids": 1, "pets": 1, "tier": 1, "bonus": 0,
                 "old": True},
-    "flat":    {"name": "Квартира", "emoji": "🏢", "price": 500000, "kids": 2, "pets": 2, "tier": 2, "bonus": 0},
-    "town":    {"name": "Таунхаус", "emoji": "🏘", "price": 1000000, "kids": 3, "pets": 3, "tier": 2, "bonus": 0},
-    "cottage": {"name": "Дом", "emoji": "🏡", "price": 2000000, "kids": 4, "pets": 4, "tier": 3, "bonus": 3},
-    "villa":   {"name": "Вилла", "emoji": "🏝", "price": 3000000, "kids": 5, "pets": 5, "tier": 3, "bonus": 5},
-    "mansion": {"name": "Особняк", "emoji": "🏰", "price": 5000000, "kids": 6, "pets": 6, "tier": 3, "bonus": 10},
+    "flat":    {"name": "Квартира", "emoji": "🏢", "price": 500000, "kids": 1, "pets": 2, "tier": 2, "bonus": 0},
+    "town":    {"name": "Таунхаус", "emoji": "🏘", "price": 1000000, "kids": 2, "pets": 3, "tier": 2, "bonus": 0},
+    "cottage": {"name": "Дом", "emoji": "🏡", "price": 2000000, "kids": 3, "pets": 4, "tier": 3, "bonus": 3},
+    "villa":   {"name": "Вилла", "emoji": "🏝", "price": 3000000, "kids": 3, "pets": 5, "tier": 3, "bonus": 5},
+    "mansion": {"name": "Особняк", "emoji": "🏰", "price": 5000000, "kids": 3, "pets": 6, "tier": 3, "bonus": 10},
 }
 HOUSE_ORDER = list(HOUSES)                                            # от худшего к лучшему (для сравнения)
 HOUSE_SALE = [k for k in HOUSE_ORDER if not HOUSES[k].get("old")]     # что продаётся в магазине

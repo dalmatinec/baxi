@@ -137,6 +137,8 @@ async def refund_expired() -> list[tuple[int, int, int]]:
         if time.time() - ts > THROW_TTL:
             PENDING.pop((chat_id, user_id), None)
             await store.add_coins(user_id, amount)
+            from bot.economy import escrow
+            await escrow.release(f"b:{chat_id}:{user_id}")
             out.append((chat_id, user_id, amount))
     return out
 
