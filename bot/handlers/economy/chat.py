@@ -81,9 +81,12 @@ async def on_eco(message: Message, bot: Bot, eco: tuple[str, str], chat_row) -> 
     name, arg = eco
     chat_id, user = message.chat.id, message.from_user
     try:
-        if name == "wallet":
-            await send_sticker(bot, chat_id, user.id, message)
-            await say(bot, chat_id, await rank_card(chat_id, user), reply_to=message, markup=await profile_kb(bot))
+        if name == "wallet":   # ответом на сообщение: профиль того, кому ответили (на своё: свой)
+            rt = message.reply_to_message
+            who = rt.from_user if rt and rt.from_user and not rt.from_user.is_bot and not rt.forum_topic_created \
+                and not (message.is_topic_message and rt.message_id == message.message_thread_id) else user
+            await send_sticker(bot, chat_id, who.id, message)
+            await say(bot, chat_id, await rank_card(chat_id, who), reply_to=message, markup=await profile_kb(bot))
         elif name == "tops":
             await say(bot, chat_id, "🏆 <b>Топы</b>: выбирай 👇", reply_to=message, markup=kb(TOPS_KB_ROWS))
         elif name == "bonus":
