@@ -13,7 +13,7 @@ import time
 from bot import config, db
 from bot.economy import catalog, store
 
-DEFAULTS = {"chance": 40, "loot": "5-15", "cooldown_h": 2, "same_h": 6, "min_victim": 500, "min_self": 500,
+DEFAULTS = {"chance": 40, "loot": "5-15", "cooldown_h": 1, "same_h": 6, "min_victim": 500, "min_self": 500,
             "max_take": 50_000, "active_h": 24}
 CHANCE_STEPS = (25, 40, 55)
 LOOT_STEPS = ("3-8", "5-15", "10-25")
@@ -27,6 +27,10 @@ async def cfg() -> dict:
         saved = json.loads(await db.kv_get("rob_cfg", "{}") or "{}")
     except ValueError:
         saved = {}
+    if await db.kv_get("rob_1h") != "1":   # 29.12: грабить раз в час (было 2 ч), один раз и у сохранённых настроек
+        saved["cooldown_h"] = 1
+        await db.kv_set("rob_cfg", json.dumps(saved))
+        await db.kv_set("rob_1h", "1")
     return {**DEFAULTS, **{k: v for k, v in saved.items() if k in DEFAULTS}}
 
 
