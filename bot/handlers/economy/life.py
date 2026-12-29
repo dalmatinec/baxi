@@ -2,7 +2,7 @@
 тексты: services/texts.py).
 
 В чате: семья или /family (ответом: чужая), /marry (ответом), /divorce, /baby (хотим ребёнка), /name Имя,
-/houses дома, /pets питомцы. Магазин ника, стикера и монет в личке (/shop).
+/house дома, /pets питомцы. Магазин ника, стикера и монет в личке (/shop).
 В личке: Профиль → 👨‍👩‍👧 Семья или 🛒 Магазин → 🏠 Дома, 🐾 Питомцы.
 Кнопки lf:<хозяин>:<действие>[:<что>]: в чате нажимает только тот, кто открыл меню. Ускорить и Дать имя
 (владелец 0) жмёт любой из родителей. Имена детям и питомцам пишут ответом на сообщение бота (в личке просто текстом)."""
@@ -33,7 +33,7 @@ COMMANDS = [
     ("divorce", re.compile(r"^\s*(/divorce)" + _TAIL, re.I)),
     ("baby", re.compile(r"^\s*(/baby|хотим ребёнка|хотим ребенка)" + _TAIL, re.I)),
     ("name", re.compile(r"^\s*/name(@\w+)?\s+\S.{0,29}$", re.I)),
-    ("houses", re.compile(r"^\s*(/houses)" + _TAIL, re.I)),
+    ("houses", re.compile(r"^\s*(/houses?)" + _TAIL, re.I)),   # /house, старое /houses тоже работает
     ("pets", re.compile(r"^\s*(/pets)" + _TAIL, re.I)),
     ("shop", re.compile(r"^\s*(/shop|магазин)" + _TAIL, re.I)),
 ]
@@ -90,6 +90,9 @@ def _back(owner: int, in_chat: bool) -> tuple:
 async def home_screen(owner: int, name: str, in_chat: bool, chat_id: int = 0) -> tuple[str, list]:
     """Карточка семьи и кнопки: Дома, Питомцы / Дети, Магазин / Закрыть (в чате) или Профиль (в личке)."""
     text = await family_text(owner, name, chat_id)
+    if in_chat:   # команды семьи: подсказка здесь, а не в общем меню команд
+        text += ("\n\n<i>/marry ответом: свадьба · /baby ребёнок · /house дома · /pets питомцы · "
+                 "браки: топ пар · /divorce развод</i>")
     shop = ("🛒 Магазин", _cb(owner, "shop")) if in_chat else ("🛒 Магазин", "pf:shop")
     rows = [[("🏠 Дома", _cb(owner, "houses")), ("🐾 Питомцы", _cb(owner, "pets"))],
             [("👶 Дети", _cb(owner, "kids")), shop],
@@ -106,7 +109,7 @@ def _places(n: int, kids: bool) -> str:
 async def houses_screen(owner: int, in_chat: bool = False) -> tuple[str, list]:
     w = await store.wallet(owner)
     lines = ["🏠 <b>Дома</b>", "<i>Дом даёт места для детей и питомцев. Новый заменяет старый, "
-             f"старый продаётся за {catalog.SELL_SHARE}%</i>", ""]
+             f"при продаже минус {100 - catalog.SELL_SHARE}% от цены</i>", ""]
     buttons = []
     for key in catalog.HOUSE_SALE:
         h = catalog.HOUSES[key]
@@ -427,7 +430,7 @@ async def _button(cb: CallbackQuery, bot: Bot, user: User, action: str, arg: str
         h = catalog.HOUSES[arg]
         w = await store.wallet(uid)
         back = catalog.sell_price(w["house_price"]) if w["house"] else 0
-        note = f"\nСтарый дом продастся, вернётся {catalog.money(back)}" if back else ""
+        note = f"\nСтарый дом продастся с минусом {100 - catalog.SELL_SHARE}%, вернётся {catalog.money(back)}" if back else ""
         await _edit(cb, f"{h['emoji']} <b>{h['name']}</b> за <b>{catalog.money(h['price'])}</b>?\n"
                         f"{_places(h['kids'], True)}, {_places(h['pets'], False)}{note}\n"
                         f"У тебя: {catalog.money(w['coins'])}",
@@ -446,7 +449,8 @@ async def _button(cb: CallbackQuery, bot: Bot, user: User, action: str, arg: str
             return await cb.answer("У тебя нет своего дома", show_alert=True)
         h = catalog.HOUSES[w["house"]]
         await _edit(cb, f"Продать {h['emoji']} <b>{h['name']}</b> за "
-                        f"<b>{catalog.money(catalog.sell_price(w['house_price']))}</b>?",
+                        f"<b>{catalog.money(catalog.sell_price(w['house_price']))}</b>?\n"
+                        f"Это цена покупки минус {100 - catalog.SELL_SHARE}%",
                     [[("💸 Продать", _cb(uid, "hz")), ("⬅️ Назад", _cb(uid, "houses"))]])
     elif action == "hz":
         res = await life.sell_house(uid)
@@ -478,7 +482,8 @@ async def _button(cb: CallbackQuery, bot: Bot, user: User, action: str, arg: str
         mine = await store.animals_of(uid)
         rows = [[(f"💸 {life.animal_line(a)} · {catalog.num(catalog.sell_price(a['price']))}", _cb(uid, "pz", a["id"]))]
                 for a in mine]
-        await _edit(cb, "Кого продаём? Деньги вернутся сразу", rows + [[("⬅️ Назад", _cb(uid, "pets"))]])
+        await _edit(cb, f"Кого продаём? Цена покупки минус {100 - catalog.SELL_SHARE}%, деньги сразу",
+                    rows + [[("⬅️ Назад", _cb(uid, "pets"))]])
     elif action == "pz":
         res = await life.sell_animal(uid, int(arg))
         if isinstance(res, str):

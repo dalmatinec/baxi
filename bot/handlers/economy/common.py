@@ -118,7 +118,10 @@ async def sticker_of(user_id: int) -> str:
 async def rank_card(chat_id: int, user: User) -> str:
     """Для чата: ранг в этом чате, общий уровень, деньги и семья (шаблон eco_card)."""
     from bot.services import texts
-    return _tidy(await texts.render("eco_card", **await profile_values(user, chat_id)))
+    card = _tidy(await texts.render("eco_card", **await profile_values(user, chat_id)))
+    if chat_id:   # в чате: главные команды денег под карточкой, остальные в /baksi
+        card += "\n\n<i>/bonus бонус · /work работа · семья · /top топы · /baksi все команды</i>"
+    return card
 
 
 def card_allowed(chat_id: int, user_id: int) -> bool:
@@ -170,7 +173,7 @@ async def marriages_text(chat_id: int | None) -> str:
         info.append("с " + datetime.fromtimestamp(r["since"], config.TZ).strftime("%d.%m.%y"))
         lines.append(f"{place} {mention(r['a'], clean_name(r['a_name']))} 💞 {mention(r['b'], clean_name(r['b_name']))}"
                      f"{where}\n      {' · '.join(info)}")
-    return "\n".join(lines)
+    return "\n".join(lines) + "\n\n<i>/marry ответом: сделать предложение · семья: своя карточка</i>"
 
 
 def marriages_kb(chat_id: int | None):
