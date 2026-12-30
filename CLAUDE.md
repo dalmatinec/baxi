@@ -84,9 +84,13 @@ Telegram-бот **Бакси** (@baksi_robot) для групповых чато
 - «Что тут было» (сводка) только для админов с реальными правами (`perms.is_real_admin`).
 - Боты-друзья (Бакси и Нелли общаются): `bot/services/b2b.py`, лимиты разговора, очередь на приветствия.
 - Режим обновления: владелец пишет боту `/maint` (или `/maint 30`, `/maint off`).
+- 🚘 Машины, гараж, гонки: папка `bot/cars` (что где, в её `__init__.py`), веб-игра `site/race/index.html`.
+  Пока в админке (Деньги → 🚘 Машины и дома) не включено «для всех», видит только владелец (`cars.logic.allowed`).
 - 🎁 Итоги года: мини-апп `site/itogi/index.html` (главный Mini App бота, ссылка `t.me/<бот>?startapp=c<номер чата>`),
   цифры отдаёт `bot/services/itogi_web.py` на 127.0.0.1:8095 (Caddy `/api/*`), подсчёт и портрет `bot/services/itogi.py`,
   картинка чата и рассылка 31.12 в 20:00 `bot/services/itogi_card.py`, команды `bot/handlers/itogi.py`.
+  Без чата показывает список своих чатов. С 01.01.2027 главный мини-апп открывает сайт (`/baxi`), кроме `startapp=b...`
+  (мешок) и `startapp=r...` (гонка).
 
 - 🛡 Модерация и инструменты (из baxi-guard): папка `bot/guard` (moderation, lobby, tops, triggers, debts, fc, caller.py,
   promote.py). Договорённости: `docs/GUARD_SPEC.md`. Подключение через try в handlers/__init__, db.connect, middlewares.

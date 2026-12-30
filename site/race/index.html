@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Бакси: гонка</title>
+<meta name="robots" content="noindex">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#0b1030;color:#fff;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+.hud{position:fixed;left:0;right:0;top:calc(10px + var(--tg-content-safe-area-inset-top,0px) + var(--tg-safe-area-inset-top,0px));display:flex;justify-content:space-between;padding:0 16px;font-weight:800;font-size:15px;text-shadow:0 2px 6px #000;pointer-events:none}
+.hud small{display:block;font-size:12px;opacity:.8;font-weight:600}
+.pos{position:fixed;left:16px;top:calc(64px + var(--tg-content-safe-area-inset-top,0px) + var(--tg-safe-area-inset-top,0px));font-size:44px;font-weight:900;text-shadow:0 3px 10px #000;pointer-events:none}
+.pos span{font-size:18px}
+.spd{position:fixed;right:16px;bottom:calc(128px + var(--tg-safe-area-inset-bottom,0px));text-align:right;font-size:40px;font-weight:900;text-shadow:0 3px 10px #000;pointer-events:none}
+.spd small{display:block;font-size:13px;opacity:.85}
+.ctl{position:fixed;left:0;right:0;bottom:0;display:flex;gap:10px;padding:10px 12px calc(12px + var(--tg-safe-area-inset-bottom,0px))}
+.z{flex:1;height:96px;border-radius:20px;background:rgba(255,255,255,.12);border:2px solid rgba(255,255,255,.22);display:flex;align-items:center;justify-content:center;font-size:30px;color:#fff;touch-action:none}
+.z.on{background:rgba(255,255,255,.28)}
+.n{flex:1.1;background:linear-gradient(180deg,#ff5d8f,#e5304f);border:none;flex-direction:column;font-size:24px;font-weight:900}
+.n small{font-size:12px;font-weight:800;opacity:.92;margin-top:2px}
+.n.off{background:#3a3f55;opacity:.7}
+.light{position:fixed;left:50%;top:28%;transform:translateX(-50%);display:none;gap:12px;background:rgba(0,0,0,.65);padding:12px 16px;border-radius:34px}
+.light i{width:30px;height:30px;border-radius:50%;background:#333}
+.light i.r{background:#ff3b3b;box-shadow:0 0 16px #ff3b3b}.light i.g{background:#2bff7a;box-shadow:0 0 16px #2bff7a}
+.toast{position:fixed;left:50%;top:40%;transform:translateX(-50%);font-size:30px;font-weight:900;text-shadow:0 4px 16px #000;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .25s}
+.screen{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:center;padding:28px 22px;background:radial-gradient(120% 70% at 50% 0%,#2a1d6b,#0b1030 70%);z-index:10;text-align:center}
+.screen h1{font-size:30px;margin:6px 0 8px;font-weight:900}
+.screen p{color:#c9d3ff;font-size:15px;line-height:1.45;margin:0 0 14px}
+.card{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);border-radius:18px;padding:14px;margin:0 0 12px;text-align:left}
+.card b{font-size:17px}
+.row{display:flex;justify-content:space-between;font-size:14px;margin:6px 0 0;color:#d6dcff}
+.bar{display:inline-block;width:120px;height:7px;border-radius:4px;background:rgba(255,255,255,.12);vertical-align:middle;overflow:hidden}
+.bar i{display:block;height:100%;background:#4cc9f0}
+.btn{display:block;width:100%;border:0;border-radius:16px;padding:15px;font-size:17px;font-weight:900;color:#fff;background:linear-gradient(180deg,#ff5d8f,#e5304f);margin-top:8px}
+.btn.alt{background:rgba(255,255,255,.12)}
+.big{font-size:56px;margin:0}
+.ls{list-style:none;padding:0;margin:0 0 12px;text-align:left}
+.ls li{display:flex;justify-content:space-between;background:rgba(255,255,255,.06);border-radius:12px;padding:10px 12px;margin-bottom:6px;font-size:15px}
+.hint{font-size:12.5px;color:#9aa6d6;margin-top:10px}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="hud" id="hud" style="display:none"><div id="hTrack"></div><div id="hTime">⏱ 0:00</div><div id="hCar"></div></div>
+<div class="pos" id="hPos" style="display:none"></div>
+<div class="spd" id="hSpd" style="display:none"></div>
+<div class="light" id="light"><i></i><i></i><i></i></div>
+<div class="toast" id="toast"></div>
+<div class="ctl" id="ctl" style="display:none">
+  <div class="z" id="kL">◀</div><div class="z n" id="kN">🔥<small>НИТРО 2</small></div><div class="z" id="kR">▶</div>
+</div>
+<div class="screen" id="scr"><p class="big">🏁</p><h1>Загружаю заезд...</h1></div>
+<script>
+(function () {
+  var tg = window.Telegram && Telegram.WebApp;
+  var init = tg ? tg.initData : '';
+  var param = (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) || '';
+  if (tg) { try { tg.ready(); tg.expand(); tg.setHeaderColor && tg.setHeaderColor('#0b1030'); tg.setBackgroundColor && tg.setBackgroundColor('#0b1030');
+    tg.disableVerticalSwipes && tg.disableVerticalSwipes(); tg.requestFullscreen && tg.requestFullscreen(); } catch (e) {} }
+  var $ = function (id) { return document.getElementById(id); };
+  function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+  function screen(html) { var s = $('scr'); s.style.display = 'flex'; s.innerHTML = html; }
+  function haptic(k) { try { tg && tg.HapticFeedback && tg.HapticFeedback.impactOccurred(k || 'light'); } catch (e) {} }
+  function api(path, body) {
+    return fetch('/api/race/' + path + '?r=' + encodeURIComponent(param.slice(1)), {method: body ? 'POST' : 'GET',
+      headers: {'X-Init-Data': init, 'Content-Type': 'application/json'}, body: body ? JSON.stringify(body) : undefined, cache: 'no-store'});
+  }
+  function closeBtn() { return '<button class="btn alt" onclick="Telegram.WebApp.close()">Вернуться в чат</button>'; }
+  if (!init) { screen('<p class="big">🏁</p><h1>Открой гонку из чата</h1><p>Кнопка 🎮 Ехать в игре под заездом</p>'); return; }
+
+  var S = null;
+  api('state').then(function (r) { if (r.status === 404) throw 'gone'; if (!r.ok) throw 'down'; return r.json(); }).then(function (d) {
+    S = d;
+    if (!d.in_race) return screen('<p class="big">👀</p><h1>Ты не в этом заезде</h1><p>Чтобы ехать, жми 🏎 Участвую в чате, пока идёт сбор</p>' + closeBtn());
+    if (!d.can_drive) return screen('<p class="big">🏁</p><h1>' + (d.stage === 'lobby' || d.stage === 'duel' ? 'Сбор ещё идёт' : 'Заезд уже идёт') + '</h1><p>' +
+      (d.stage === 'lobby' || d.stage === 'duel' ? 'Открой игру, когда в чате появится выбор тактики' : 'Смотри результат в чате') + '</p>' + closeBtn());
+    lobby(d);
+  }).catch(function (e) { screen('<p class="big">🏁</p><h1>' + (e === 'gone' ? 'Заезд закончился' : 'Не загрузилось') + '</h1><p>' +
+    (e === 'gone' ? 'Итоги в чате' : 'Попробуй открыть ещё раз') + '</p>' + closeBtn()); });
+
+  function statBar(n) { return '<span class="bar"><i style="width:' + n * 10 + '%"></i></span>'; }
+  function lobby(d) {
+    var c = d.car;
+    screen('<p class="big">' + esc(d.track_emoji) + '</p><h1>' + esc(d.track_name) + '</h1><p>' + esc(d.hint) + ' · ' + d.laps + (d.laps === 1 ? ' круг' : d.laps < 5 ? ' круга' : ' кругов') + '</p>' +
+      '<div class="card"><b>' + esc(c.emoji) + ' ' + esc(c.name) + '</b>' +
+      '<div class="row">⚡ Разгон ' + statBar(c.acc) + '</div><div class="row">🏁 Скорость ' + statBar(c.spd) + '</div>' +
+      '<div class="row">🎯 Руль ' + statBar(c.hand) + '</div><div class="row">🪨 Грязь ' + statBar(c.dirt) + '</div></div>' +
+      '<div class="card" style="font-size:14px;color:#d6dcff;line-height:1.5">◀ ▶ держи, чтобы рулить. Газ жмётся сам<br>🔥 Нитро 2 раза, лучше на прямой<br>🚦 Жми нитро ровно на зелёный: рывок со старта<br>Вылетел за обочину: машина тормозит</div>' +
+      '<button class="btn" id="go">🚦 Поехали</button><p class="hint">Соперники: ' + d.racers.filter(function (x) { return x.uid !== d.me; })
+        .map(function (x) { return esc(x.emoji + ' ' + x.name); }).join(', ') + '</p>');
+    $('go').onclick = function () { $('scr').style.display = 'none'; start(); };
+  }
+
+  // ---------- трасса (псевдо-3D) ----------
+  var cv = $('c'), ctx = cv.getContext('2d'), W = 0, H = 0, DPR = Math.min(2, window.devicePixelRatio || 1);
+  function resize() { W = cv.width = Math.round(innerWidth * DPR); H = cv.height = Math.round(innerHeight * DPR); }
+  addEventListener('resize', resize); resize();
+  var SEG = 200, ROAD = 2000, CAMH = 1000, DEPTH = 1 / Math.tan(50 * Math.PI / 180), DRAW = 180;
+  var segs = [], trackLen = 0, theme = null;
+  var THEMES = {
+    city: {sky: ['#0b1030', '#5b2a86'], ground: ['#10192b', '#0f1726'], road: ['#2a3348', '#262e42'], rumble: ['#ff3b5c', '#f3f3f3'], lane: '#e8e8e8', city: true, lamps: true},
+    road: {sky: ['#1d1446', '#ff7b54'], ground: ['#1f3a2a', '#1b3426'], road: ['#3a3f4c', '#363b47'], rumble: ['#ffd166', '#f3f3f3'], lane: '#f3f3f3', hills: '#2b1d4a'},
+    drag: {sky: ['#050816', '#1b2550'], ground: ['#151a26', '#121722'], road: ['#2b2f3a', '#272b35'], rumble: ['#ffffff', '#111111'], lane: '#ffd166', lamps: true, stadium: true},
+    dirt: {sky: ['#3b2a1a', '#d9a066'], ground: ['#6b4a2b', '#5e4126'], road: ['#8a6a45', '#7f6040'], rumble: ['#5a3d22', '#6b4a2b'], lane: null, hills: '#4a3320'},
+    rain: {sky: ['#0d1420', '#2c3e50'], ground: ['#0f1d24', '#0d1a20'], road: ['#232b33', '#20272e'], rumble: ['#c0c6cc', '#2a3138'], lane: '#cfd6dc', rain: true, city: true}
+  };
+  function rng(seed) { var s = seed >>> 0 || 1; return function () { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
+  function build(d) {
+    theme = THEMES[d.track] || THEMES.city;
+    var R = rng(d.seed), n = Math.round(d.lap_len / SEG), curvy = {city: 1, road: .55, drag: .12, dirt: .9, rain: .8}[d.track] || .7;
+    segs = [];
+    function add(curve) { segs.push({i: segs.length, curve: curve, cars: []}); }
+    for (var k = 0; k < 30; k++) add(0);
+    while (segs.length < n - 40) {
+      var len = 25 + Math.floor(R() * 60), c = (R() < curvy ? (R() < .5 ? -1 : 1) * (1.5 + R() * 4.5) * curvy : 0);
+      for (var a = 0; a < 15; a++) add(c * a / 15);
+      for (var b = 0; b < len; b++) add(c);
+      for (var e = 15; e > 0; e--) add(c * e / 15);
+    }
+    while (segs.length < n) add(0);
+    segs.length = n; trackLen = n * SEG;
+  }
+
+  // ---------- игра ----------
+  var G = null;
+  function start() {
+    build(S);
+    var c = S.car, sp = S.speed;
+    G = {pos: 0, x: 0, v: 0, vmax: S.max_speed * sp, acc: S.max_speed * sp / (4.6 - c.acc * .22), steer: 2.1 * (.85 + c.hand * .03),
+         off: S.max_speed * sp * (.25 + c.dirt * .025), grip: S.track === 'rain' ? 1.3 : S.track === 'dirt' ? 1.15 : 1,
+         nitro: 2, boost: 0, t: 0, run: false, done: false, laps: S.laps, total: S.laps * trackLen, penalty: 0, keys: {L: 0, R: 0},
+         rivals: S.racers.filter(function (x) { return x.uid !== S.me; }).map(function (x, i) {
+           return {name: x.name, color: x.color, emoji: x.emoji, pos: (i % 2 ? 1 : -1) * SEG * 1.6 * (1 + Math.floor(i / 2)),
+                   x: [-.55, .55, -.55, .55, 0][i % 5], v: 0, vmax: S.max_speed * x.speed * (.9 + Math.random() * .05)}; })};
+    ['hud', 'hPos', 'hSpd', 'ctl'].forEach(function (id) { $(id).style.display = ''; });
+    $('hTrack').innerHTML = esc(S.track_emoji + ' ' + S.track_name) + '<small id="hLap">Круг 1/' + S.laps + '</small>';
+    $('hCar').innerHTML = esc(c.emoji + ' ' + c.name) + '<small>' + esc((S.racers.find(function (x) { return x.uid === S.me; }) || {}).name || '') + '</small>';
+    lights();
+    last = performance.now(); requestAnimationFrame(frame);
+  }
+  var greenAt = 0, early = false;
+  function lights() {
+    var L = $('light'), dots = L.children; L.style.display = 'flex';
+    var step = 0;
+    var t = setInterval(function () {
+      if (step < 3) { dots[step].className = 'r'; haptic('light'); step++; return; }
+      clearInterval(t);
+      setTimeout(function () {
+        for (var k = 0; k < 3; k++) dots[k].className = 'g';
+        greenAt = performance.now(); G.run = true; haptic('heavy');
+        api('start', {}).catch(function () {});
+        if (early) { G.penalty = 1; toast('⚠️ Фальстарт +1 сек'); }
+        setTimeout(function () { L.style.display = 'none'; }, 900);
+      }, 500 + Math.random() * 900);
+    }, 700);
+  }
+  function toast(t) { var e = $('toast'); e.textContent = t; e.style.opacity = 1; clearTimeout(toast.h); toast.h = setTimeout(function () { e.style.opacity = 0; }, 1300); }
+  function nitro() {
+    if (!G) return;
+    if (!G.run) { early = true; return; }
+    if (G.t < .35 && !G.launch) { G.launch = true; G.v = G.vmax * .55; toast('🚀 Идеальный старт!'); haptic('heavy'); return; }
+    if (G.nitro <= 0 || G.boost > 0) return;
+    G.nitro--; G.boost = 3; haptic('medium'); toast('🔥 НИТРО');
+    $('kN').innerHTML = '🔥<small>НИТРО ' + G.nitro + '</small>'; if (!G.nitro) $('kN').classList.add('off');
+  }
+  function hold(id, key) {
+    var el = $(id);
+    el.addEventListener('pointerdown', function (e) { e.preventDefault(); G && (G.keys[key] = 1); el.classList.add('on'); });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (ev) { el.addEventListener(ev, function () { G && (G.keys[key] = 0); el.classList.remove('on'); }); });
+  }
+  hold('kL', 'L'); hold('kR', 'R');
+  $('kN').addEventListener('pointerdown', function (e) { e.preventDefault(); nitro(); });
+  addEventListener('keydown', function (e) { if (!G) return; if (e.key === 'ArrowLeft') G.keys.L = 1; if (e.key === 'ArrowRight') G.keys.R = 1; if (e.key === ' ' || e.key === 'ArrowUp') nitro(); });
+  addEventListener('keyup', function (e) { if (!G) return; if (e.key === 'ArrowLeft') G.keys.L = 0; if (e.key === 'ArrowRight') G.keys.R = 0; });
+
+  var last = 0;
+  function frame(now) {
+    var dt = Math.min(.05, (now - last) / 1000); last = now;
+    if (G.run && !G.done) update(dt);
+    render();
+    if (!G.sent) requestAnimationFrame(frame);
+  }
+  function seg(z) { return segs[Math.floor(((z % trackLen) + trackLen) % trackLen / SEG)]; }
+  function update(dt) {
+    G.t += dt;
+    var vmax = G.vmax * (G.boost > 0 ? 1.25 : 1), pct = G.v / G.vmax;
+    if (G.boost > 0) G.boost -= dt;
+    G.v = Math.min(vmax, G.v + G.acc * (G.boost > 0 ? 1.6 : 1) * dt);
+    if (G.v > vmax) G.v -= G.acc * 2 * dt;
+    var s = seg(G.pos + CAMH * 2), dx = dt * 2 * pct * G.steer;
+    if (G.keys.L) G.x -= dx; if (G.keys.R) G.x += dx;
+    G.x -= dx / G.steer * pct * s.curve * .3 * G.grip;
+    if (Math.abs(G.x) > 1 && G.v > G.off) { G.v -= G.acc * 2.2 * dt; if (Math.random() < .2) haptic('light'); }
+    G.x = Math.max(-2.2, Math.min(2.2, G.x));
+    G.rivals.forEach(function (r) {
+      r.v = Math.min(r.vmax, r.v + G.acc * .9 * dt); r.pos += r.v * dt;
+      var gap = r.pos - G.pos;
+      if (gap > 0 && gap < SEG * .9 && Math.abs(r.x - G.x) < .45) { G.v = Math.min(G.v, r.v * .85); G.pos = r.pos - SEG * .9; haptic('medium'); toast('💥 Удар!'); }
+    });
+    G.pos += G.v * dt;
+    var lap = Math.min(G.laps, Math.floor(G.pos / trackLen) + 1);
+    $('hLap').textContent = 'Круг ' + lap + '/' + G.laps;
+    var tt = G.t + G.penalty;
+    $('hTime').textContent = '⏱ ' + Math.floor(tt / 60) + ':' + ('0' + Math.floor(tt % 60)).slice(-2);
+    var place = 1 + G.rivals.filter(function (r) { return r.pos > G.pos; }).length;
+    $('hPos').innerHTML = place + '<span>/' + (G.rivals.length + 1) + '</span>';
+    $('hSpd').innerHTML = Math.round(G.v / S.max_speed * 210) + '<small>км/ч' + (G.boost > 0 ? ' · 🔥' : '') + '</small>';
+    if (G.pos >= G.total) finish();
+  }
+  function finish() {
+    G.done = true; G.sent = true; haptic('heavy');
+    var time = Math.round((G.t + G.penalty) * 100) / 100;
+    ['hud', 'hPos', 'hSpd', 'ctl'].forEach(function (id) { $(id).style.display = 'none'; });
+    screen('<p class="big">🏁</p><h1>Финиш!</h1><p>Твоё время: <b>' + time.toFixed(1) + ' сек</b></p><p id="fs">Отправляю результат...</p>' + closeBtn());
+    api('finish', {time: time}).then(function (r) { return r.json(); }).then(function (d) {
+      $('fs').textContent = d.ok ? 'Результат принят ✅ Итоги появятся в чате, когда доедут все' : 'Результат не принят, за тебя доедет автопилот';
+    }).catch(function () { $('fs').textContent = 'Не отправилось, за тебя доедет автопилот'; });
+  }
+
+  // ---------- отрисовка ----------
+  function quad(c, x1, y1, w1, x2, y2, w2) { ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(x1 - w1, y1); ctx.lineTo(x2 - w2, y2); ctx.lineTo(x2 + w2, y2); ctx.lineTo(x1 + w1, y1); ctx.fill(); }
+  function sky() {
+    var hz = H * .46, g = ctx.createLinearGradient(0, 0, 0, hz);
+    g.addColorStop(0, theme.sky[0]); g.addColorStop(1, theme.sky[1]); ctx.fillStyle = g; ctx.fillRect(0, 0, W, hz + 2);
+    var off = G ? (G.pos / trackLen * 600) % W : 0;
+    if (theme.city) for (var i = 0; i < 30; i++) {
+      var w = (30 + (i * 37) % 50) * DPR, h = (40 + (i * 53) % 150) * DPR, bx = ((i * 61 * DPR - off * .2) % (W + 200) + W + 200) % (W + 200) - 100;
+      ctx.fillStyle = '#1a1440'; ctx.fillRect(bx, hz - h, w, h); ctx.fillStyle = '#ffd166';
+      for (var k = 0; k < 6; k++) if ((i * k) % 3 === 0) ctx.fillRect(bx + (6 + (k % 2) * 12) * DPR, hz - h + (10 + Math.floor(k / 2) * 20) * DPR, 5 * DPR, 7 * DPR);
+    }
+    if (theme.hills) { ctx.fillStyle = theme.hills; ctx.beginPath(); ctx.moveTo(0, hz);
+      for (var x = 0; x <= W; x += 20) ctx.lineTo(x, hz - (40 + 30 * Math.sin((x + off) / 140) + 20 * Math.sin((x + off) / 53)) * DPR); ctx.lineTo(W, hz); ctx.fill(); }
+    if (theme.stadium) { ctx.fillStyle = '#fff'; for (var s = 0; s < 6; s++) { ctx.globalAlpha = .7; ctx.fillRect(W * (.08 + s * .17), hz - 110 * DPR, 26 * DPR, 6 * DPR); } ctx.globalAlpha = 1; }
+  }
+  function render() {
+    ctx.clearRect(0, 0, W, H); sky();
+    var hz = H * .46, base = seg(G.pos), basePct = (G.pos % SEG) / SEG, dx = -base.curve * basePct, xx = 0, maxy = H;
+    var camX = G.x * ROAD, list = [];
+    for (var n = 0; n < DRAW; n++) {
+      var s = segs[(base.i + n) % segs.length], z1 = n * SEG - (G.pos % SEG), z2 = z1 + SEG;
+      if (z1 < 1) z1 = 1;
+      var sc1 = DEPTH / z1, sc2 = DEPTH / z2;
+      var x1 = W / 2 + (sc1 * (xx - camX)) * W / 2, y1 = hz + sc1 * CAMH * H / 2 * .9, w1 = sc1 * ROAD * W / 2;
+      xx += dx; dx += s.curve;
+      var x2 = W / 2 + (sc2 * (xx - camX)) * W / 2, y2 = hz + sc2 * CAMH * H / 2 * .9, w2 = sc2 * ROAD * W / 2;
+      s.sx = x1; s.sy = y1; s.sw = w1; s.sc = sc1;
+      if (y2 >= maxy || y1 <= hz) continue;
+      var band = Math.floor((base.i + n) / 3) % 2;
+      ctx.fillStyle = theme.ground[band]; ctx.fillRect(0, y2, W, y1 - y2 + 1);
+      quad(theme.rumble[band], x1, y1, w1 * 1.12, x2, y2, w2 * 1.12);
+      quad(theme.road[band], x1, y1, w1, x2, y2, w2);
+      if (theme.lane && band) quad(theme.lane, x1, y1, w1 * .02, x2, y2, w2 * .02);
+      if (theme.lamps && n > 2 && (base.i + n) % 14 === 0) list.push({t: 'lamp', x: x1 + w1 * 1.35, y: y1, s: sc1});
+      maxy = y2;
+      list.push({t: 'seg', n: n});
+    }
+    // соперники
+    G.rivals.forEach(function (r) {
+      var rel = ((r.pos - G.pos) % trackLen + trackLen) % trackLen;
+      if (rel > DRAW * SEG * .9 || rel < SEG * .3) return;
+      var s = segs[(base.i + Math.floor(rel / SEG)) % segs.length];
+      if (!s.sc) return;
+      r.dx = s.sx + s.sw * r.x; r.dy = s.sy; r.ds = s.sc; r.rel = rel;
+    });
+    for (var j = list.length - 1; j >= 0; j--) if (list[j].t === 'lamp') { var L = list[j], ph = L.s * 1500 * H / 2; ctx.fillStyle = '#ffd166'; ctx.fillRect(L.x, L.y - ph, Math.max(2, L.s * 60 * W / 2), ph); ctx.beginPath(); ctx.arc(L.x, L.y - ph, Math.max(3, L.s * 150 * W / 2), 0, 7); ctx.fill(); }
+    G.rivals.filter(function (r) { return r.ds && r.rel; }).sort(function (a, b) { return b.rel - a.rel; }).forEach(function (r) { car(r.dx, r.dy, r.ds * ROAD * W / 2 * .55, r.color, r.name); r.ds = 0; });
+    if (theme.rain) { ctx.strokeStyle = 'rgba(170,200,230,.35)'; ctx.lineWidth = 2 * DPR; ctx.beginPath();
+      for (var q = 0; q < 70; q++) { var rx = Math.random() * W, ry = Math.random() * H; ctx.moveTo(rx, ry); ctx.lineTo(rx - 6 * DPR, ry + 26 * DPR); } ctx.stroke(); }
+    if (G.boost > 0) { ctx.fillStyle = 'rgba(76,201,240,.25)'; for (var b = 0; b < 16; b++) ctx.fillRect(Math.random() * W, hz + Math.random() * H * .5, 4 * DPR, 70 * DPR); }
+    hood();
+  }
+  function car(x, y, w, color, name) {
+    var h = w * .55;
+    ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fillRect(x - w * .55, y - h * .12, w * 1.1, h * .16);
+    ctx.fillStyle = '#111'; ctx.fillRect(x - w * .48, y - h * .3, w * .2, h * .32); ctx.fillRect(x + w * .28, y - h * .3, w * .2, h * .32);
+    ctx.fillStyle = color; ctx.beginPath(); ctx.moveTo(x - w * .5, y - h * .2); ctx.lineTo(x - w * .46, y - h * .75); ctx.lineTo(x + w * .46, y - h * .75); ctx.lineTo(x + w * .5, y - h * .2); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(x - w * .34, y - h * .75); ctx.lineTo(x - w * .26, y - h * 1.12); ctx.lineTo(x + w * .26, y - h * 1.12); ctx.lineTo(x + w * .34, y - h * .75); ctx.fill();
+    ctx.fillStyle = 'rgba(20,30,50,.85)'; ctx.beginPath(); ctx.moveTo(x - w * .28, y - h * .8); ctx.lineTo(x - w * .22, y - h * 1.05); ctx.lineTo(x + w * .22, y - h * 1.05); ctx.lineTo(x + w * .28, y - h * .8); ctx.fill();
+    ctx.fillStyle = '#ff2a4d'; ctx.fillRect(x - w * .44, y - h * .58, w * .18, h * .12); ctx.fillRect(x + w * .26, y - h * .58, w * .18, h * .12);
+    if (w > 26 * DPR) { ctx.font = 'bold ' + Math.max(10, Math.min(16, w * .14)) * DPR / (DPR > 1 ? 1.2 : 1) + 'px system-ui'; ctx.textAlign = 'center';
+      var tw = ctx.measureText(name).width + 12 * DPR; ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(x - tw / 2, y - h * 1.12 - 24 * DPR, tw, 19 * DPR);
+      ctx.fillStyle = '#fff'; ctx.fillText(name, x, y - h * 1.12 - 10 * DPR); }
+  }
+  function hood() {
+    var tilt = (G.keys.R - G.keys.L) * 14 * DPR, top = H - 150 * DPR;
+    ctx.fillStyle = '#16324f'; ctx.beginPath(); ctx.moveTo(-40, H); ctx.quadraticCurveTo(W / 2 + tilt, top - 40 * DPR, W + 40, H); ctx.fill();
+    ctx.strokeStyle = '#4cc9f0'; ctx.lineWidth = 3 * DPR; ctx.beginPath(); ctx.moveTo(W * .08, H - 20 * DPR); ctx.quadraticCurveTo(W / 2 + tilt, top - 10 * DPR, W * .92, H - 20 * DPR); ctx.stroke();
+  }
+  G = {pos: 0, x: 0, v: 0, rivals: [], keys: {L: 0, R: 0}};   // фон до старта
+  theme = THEMES.city; build({track: 'city', seed: 7, lap_len: 216000});
+  (function idle() { if (G && G.run !== undefined) return; render(); })();
+})();
+</script>
+</body>
+</html>

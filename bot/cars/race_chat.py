@@ -1,0 +1,375 @@
+"""🏁 Гонка в чате.
+
+гонка 10к или /race 10к: заезд до 6 человек, минута на сбор (кнопка 🏎 Участвую, создатель может стартовать раньше).
+Ответом на сообщение: дуэль, второй принимает или отказывается.
+Перед стартом 15 секунд на тактику (🚀 Рывок, ⚖️ Ровно, 🔥 Финиш) или «🎮 Ехать в игре» (веб-игра, web.py).
+Потом сообщение обновляется: машины едут 3 круга, в конце победитель забирает весь банк.
+Ставки лежат в escrow (r:<чат>:<человек>): перезапуск бота посреди гонки их вернёт.
+Кнопки rc:<действие>[:<что>]."""
+
+import asyncio
+import logging
+import re
+import time
+from dataclasses import dataclass, field
+
+from aiogram import Bot, F, Router
+from aiogram.types import CallbackQuery, Message
+
+from bot.cars import catalog, logic, race, store
+from bot.economy import bets, escrow, hooks
+from bot.economy import catalog as eco
+from bot.economy import store as eco_store
+from bot.handlers.economy.common import clean_name, kb, name_of
+from bot.middlewares import GROUPS
+from bot.services.out import say, thread_of
+from bot.textutil import esc, mention
+
+log = logging.getLogger(__name__)
+router = Router(name="cars-race")
+
+RX = re.compile(r"^\s*(?:/race|гонка)(?:@\w+)?\s+(\d[\d\s.,]*(?:к|кк|k|млн)?)\s*$", re.I)
+RX_HELP = re.compile(r"^\s*/race(?:@\w+)?\s*$", re.I)
+LOBBY_SEC, TACTIC_SEC, DUEL_SEC, FRAME_SEC = 60, 20, 60, 2.5
+MAX_RACERS = 6
+_MEDAL = {1: "🥇", 2: "🥈", 3: "🥉"}
+
+
+@dataclass
+class Race:
+    chat_id: int
+    stake: int
+    owner: int
+    thread: int | None
+    track: str
+    racers: list = field(default_factory=list)   # race.Racer
+    msg_id: int = 0
+    stage: str = "lobby"                         # lobby, duel, tactic, run, done
+    duel_with: int = 0
+    deadline: float = 0
+    task: asyncio.Task | None = None
+    rid: str = ""                                 # номер для веб-игры
+
+    def has(self, uid: int) -> bool:
+        return any(r.uid == uid for r in self.racers)
+
+
+RACES: dict[int, Race] = {}   # чат → текущая гонка (одна на чат)
+
+
+def help_text() -> str:
+    return ("🏁 <b>Гонки</b>\n\n<code>гонка 10к</code> заезд до 6 человек\n"
+            "<code>гонка 10к</code> ответом: дуэль один на один\n\n"
+            "🗺 Трасса каждый раз своя: в городе важен руль, на бездорожье проходимость\n"
+            "🚦 Перед стартом тактика: 🚀 Рывок бьёт ⚖️ Ровно, Ровно бьёт 🔥 Финиш, Финиш бьёт Рывок\n"
+            "🏆 Победитель забирает весь банк")
+
+
+def _track_line(r: Race) -> str:
+    t = catalog.TRACKS[r.track]
+    return f"{t['emoji']} Трасса: <b>{t['name']}</b> · {t['hint']}"
+
+
+def _racer_line(i: int, x: race.Racer) -> str:
+    return f"{i}. {x.car['emoji']} {esc(x.name)} · {esc(x.car['name'])}"
+
+
+def lobby_text(r: Race) -> str:
+    left = max(0, int(r.deadline - time.time()))
+    lines = [f"🏁 <b>Заезд</b> · ставка <b>{eco.money(r.stake)}</b>", _track_line(r), ""]
+    lines += [_racer_line(i, x) for i, x in enumerate(r.racers, 1)]
+    lines += ["", f"⏳ Старт через {left // 60}:{left % 60:02d} · мест {len(r.racers)} из {MAX_RACERS}"]
+    return "\n".join(lines)
+
+
+def lobby_kb(r: Race):
+    return kb([[("🏎 Участвую", "rc:join", "success"), ("🚦 Старт", "rc:go")], [("❌ Отменить", "rc:cancel")]])
+
+
+async def _take(user, stake: int) -> str:
+    """Проверить и списать ставку: машина, деньги, не просрочен кредит."""
+    if not await logic.allowed(user.id):
+        return "Гонки скоро 🏁"
+    car = await logic.main_car(user.id)
+    if not car:
+        return "🚘 Нужна машина: Магазин → 🚘 Автосалон в личке бота"
+    return await bets.check_and_take(user.id, name_of(user), stake, limits=False)
+
+
+async def _racer(user, chat_id: int, stake: int) -> race.Racer:
+    car = dict(await logic.main_car(user.id))
+    await escrow.hold(f"r:{chat_id}:{user.id}", chat_id, user.id, stake)
+    return race.Racer(user.id, clean_name(name_of(user)), car)
+
+
+async def _refund(r: Race) -> None:
+    for x in r.racers:
+        await eco_store.add_coins(x.uid, r.stake)
+    await escrow.release(*(f"r:{r.chat_id}:{x.uid}" for x in r.racers))
+
+
+async def _edit(bot: Bot, r: Race, text: str, markup=None) -> None:
+    try:
+        await bot.edit_message_text(text, chat_id=r.chat_id, message_id=r.msg_id, parse_mode="HTML", reply_markup=markup)
+    except Exception as exc:
+        if "not modified" not in str(exc):
+            log.info("Гонка: не обновил сообщение: %s", exc)
+
+
+# ---------- команда ----------
+
+async def race_filter(message: Message, chat_row=None) -> dict | bool:
+    if not message.from_user or not hooks.enabled(chat_row):
+        return False
+    t = message.text or ""
+    if RX_HELP.match(t):
+        return {"race_amount": 0} if await logic.allowed(message.from_user.id) else False
+    m = RX.match(t)
+    if not m:
+        return False
+    amount = bets.parse_amount(m.group(1))
+    if not amount or not await logic.allowed(message.from_user.id):
+        return False
+    return {"race_amount": amount}
+
+
+@router.message(F.chat.type.in_(GROUPS), F.text, race_filter)
+async def on_race(message: Message, bot: Bot, race_amount: int) -> None:
+    chat_id, user = message.chat.id, message.from_user
+    if not race_amount:
+        return await say(bot, chat_id, help_text(), reply_to=message)
+    if chat_id in RACES:
+        return await say(bot, chat_id, "🏁 В чате уже идёт гонка, дождись финиша", reply_to=message)
+    rt = message.reply_to_message
+    target = rt.from_user if rt and rt.from_user and not rt.from_user.is_bot and not rt.forum_topic_created else None
+    if target and target.id == user.id:
+        target = None
+    err = await _take(user, race_amount)
+    if err:
+        return await say(bot, chat_id, err, reply_to=message)
+    r = Race(chat_id, race_amount, user.id, thread_of(message), race.pick_track(), rid=f"{abs(chat_id)}_{int(time.time())}")
+    r.racers.append(await _racer(user, chat_id, race_amount))
+    RACES[chat_id] = r
+    if target:
+        tcar = await logic.main_car(target.id)
+        r.stage, r.duel_with, r.deadline = "duel", target.id, time.time() + DUEL_SEC
+        me = r.racers[0]
+        text = (f"🏁 {mention(user.id, me.name)} вызывает {mention(target.id, clean_name(name_of(target)))} на гонку\n"
+                f"💵 Ставка: <b>{eco.money(race_amount)}</b>\n"
+                f"{me.car['emoji']} {esc(me.car['name'])} против " +
+                (f"{tcar['emoji']} {esc(tcar['name'])}" if tcar else "🚶 пока без машины") + "\n" + _track_line(r))
+        sent = await say(bot, chat_id, text, reply_to=message,
+                         markup=kb([[("✅ Принять", "rc:yes", "success"), ("🏳 Отказаться", "rc:no")]]))
+    else:
+        r.deadline = time.time() + LOBBY_SEC
+        sent = await say(bot, chat_id, lobby_text(r), reply_to=message, markup=lobby_kb(r))
+    r.msg_id = sent.message_id
+    r.task = asyncio.create_task(_wait_start(bot, r))
+
+
+async def _wait_start(bot: Bot, r: Race) -> None:
+    """Ждём сбора (или ответа на дуэль). Время вышло: стартуем, если есть с кем, иначе всё возвращаем."""
+    try:
+        while time.time() < r.deadline and r.stage in ("lobby", "duel"):
+            await asyncio.sleep(1)
+        if r.stage not in ("lobby", "duel"):
+            return
+        if len(r.racers) < 2:
+            await _refund(r)
+            RACES.pop(r.chat_id, None)
+            r.stage = "done"
+            why = "никто не принял вызов" if r.duel_with else "никто не присоединился"
+            return await _edit(bot, r, f"🏁 Гонка отменена: {why}\n💵 Ставка вернулась")
+        await _start(bot, r)
+    except asyncio.CancelledError:
+        pass
+    except Exception:
+        log.exception("Гонка: сбор в чате %s", r.chat_id)
+
+
+async def _start(bot: Bot, r: Race) -> None:
+    r.stage = "tactic"
+    r.deadline = time.time() + TACTIC_SEC
+    lines = [f"🚦 <b>Выбери тактику</b>, {TACTIC_SEC} секунд", _track_line(r), ""]
+    lines += [f"{e} <b>{n}</b> · {d}" for e, n, d in race.TACTICS.values()]
+    lines += ["", "<i>Рывок бьёт Ровно, Ровно бьёт Финиш, Финиш бьёт Рывок</i>", "",
+              " · ".join(f"{x.car['emoji']} {esc(x.name)}" for x in r.racers)]
+    rows = [[(f"{e} {n}", f"rc:t:{k}") for k, (e, n, _) in list(race.TACTICS.items())[:2]],
+            [(f"{race.TACTICS['finish'][0]} {race.TACTICS['finish'][1]}", "rc:t:finish")]]
+    try:
+        from bot.cars import web
+        btn = await web.play_button(bot, r)
+        if btn:
+            rows[1].append(btn)
+    except ImportError:
+        pass
+    await _edit(bot, r, "\n".join(lines), kb(rows))
+    while time.time() < r.deadline and not all(x.tactic or x.web_time is not None for x in r.racers):
+        await asyncio.sleep(1)
+    r.stage = "wait"   # новые в игру уже не заходят
+    try:   # кто открыл веб-игру, но ещё едет: даём доехать (до 80 секунд)
+        from bot.cars import web
+        await web.wait_drivers(r)
+    except ImportError:
+        pass
+    await _run(bot, r)
+
+
+async def _run(bot: Bot, r: Race) -> None:
+    r.stage = "run"
+    order = race.simulate(r.racers, r.track)
+    t = catalog.TRACKS[r.track]
+    for lap, prog, event in race.checkpoints(order):
+        lines = [f"🏁 <b>Круг {lap} из {race.LAPS}</b> · {t['emoji']} {t['name']}", ""]
+        for x in sorted(order, key=lambda z: -prog[z.uid]):
+            filled = round(prog[x.uid] * 10)
+            lines.append(f"{x.car['emoji']} {'▰' * filled}{'▱' * (10 - filled)} {esc(x.name)}")
+        if event:
+            lines += ["", f"💥 {esc(event)}" if "вылет" in event or "развернуло" in event or "бордюр" in event
+                      or "не вписался" in event else f"💨 {esc(event)}"]
+        await _edit(bot, r, "\n".join(lines))
+        await asyncio.sleep(FRAME_SEC)
+    await _finish(bot, r, order)
+
+
+async def _finish(bot: Bot, r: Race, order: list) -> None:
+    r.stage = "done"
+    winner = order[0]
+    pot = r.stake * len(order)
+    await eco_store.add_coins(winner.uid, pot)
+    await escrow.release(*(f"r:{r.chat_id}:{x.uid}" for x in order))
+    under = race.underdog(winner, order)
+    for x in order:
+        await store.race_result(x.uid, x.name, x is winner, pot - r.stake if x is winner else 0,
+                                race.UNDERDOG_XP if (x is winner and under) else 0)
+    lines = [f"🏆 <b>{esc(winner.name)} победил!</b>"]
+    sub = race.finish_line(winner, order)
+    if sub:
+        lines.append(esc(sub))
+    lines.append("")
+    for i, x in enumerate(order, 1):
+        tail = f" · <b>+{eco.money(pot - r.stake)}</b>" if x is winner else f" · {x.total:.1f} сек"
+        game = " 🎮" if x.web_time is not None else ""
+        lines.append(f"{_MEDAL.get(i, f'{i}.')} {mention(x.uid, x.name)}{game}{tail}")
+    if under:
+        lines += ["", f"🔥 Аутсайдер: <b>+{race.UNDERDOG_XP} XP</b> гонщика"]
+    RACES.pop(r.chat_id, None)
+    await _edit(bot, r, "\n".join(lines),
+                kb([[("🔁 Реванш", f"rc:again:{r.stake}", "primary"), ("🏆 Топ гонщиков", "rc:top")]]))
+
+
+# ---------- кнопки ----------
+
+@router.callback_query(F.data.startswith("rc:"))
+async def on_button(cb: CallbackQuery, bot: Bot) -> None:
+    if not cb.message or cb.message.chat.type not in GROUPS:
+        return await cb.answer()
+    chat_id, user = cb.message.chat.id, cb.from_user
+    parts = cb.data.split(":")
+    action = parts[1]
+    try:
+        if action == "top":
+            return await _top(cb, bot)
+        if action == "again":
+            return await _again(cb, bot, int(parts[2]))
+        r = RACES.get(chat_id)
+        if not r or r.msg_id != cb.message.message_id:
+            return await cb.answer("Эта гонка уже закончилась", show_alert=True)
+        if action == "join":
+            if r.stage != "lobby":
+                return await cb.answer("Сбор закончился", show_alert=True)
+            if r.has(user.id):
+                return await cb.answer("Ты уже в заезде")
+            if len(r.racers) >= MAX_RACERS:
+                return await cb.answer("Мест нет", show_alert=True)
+            err = await _take(user, r.stake)
+            if err:
+                return await cb.answer(err.replace("<b>", "").replace("</b>", ""), show_alert=True)
+            r.racers.append(await _racer(user, chat_id, r.stake))
+            await cb.answer("🏎 Ты в заезде!")
+            if len(r.racers) >= MAX_RACERS:
+                r.deadline = time.time()
+            await _edit(bot, r, lobby_text(r), lobby_kb(r))
+        elif action == "go":
+            if user.id != r.owner or r.stage != "lobby":
+                return await cb.answer("Стартует тот, кто создал гонку", show_alert=True)
+            if len(r.racers) < 2:
+                return await cb.answer("Нужен хотя бы один соперник", show_alert=True)
+            await cb.answer("🚦 Старт!")
+            r.deadline = time.time()
+        elif action == "cancel":
+            if user.id != r.owner or r.stage != "lobby":
+                return await cb.answer("Отменить может тот, кто создал гонку", show_alert=True)
+            r.stage = "done"
+            if r.task:
+                r.task.cancel()
+            await _refund(r)
+            RACES.pop(chat_id, None)
+            await cb.answer()
+            await _edit(bot, r, "🏁 Гонка отменена\n💵 Ставки вернулись")
+        elif action in ("yes", "no"):
+            if r.stage != "duel" or user.id != r.duel_with:
+                return await cb.answer("Это решать не тебе", show_alert=True)
+            if action == "no":
+                r.stage = "done"
+                if r.task:
+                    r.task.cancel()
+                await _refund(r)
+                RACES.pop(chat_id, None)
+                await cb.answer()
+                return await _edit(bot, r, f"🏳 {mention(user.id, clean_name(name_of(user)))} отказался от гонки\n"
+                                           "💵 Ставка вернулась")
+            err = await _take(user, r.stake)
+            if err:
+                return await cb.answer(err.replace("<b>", "").replace("</b>", ""), show_alert=True)
+            r.racers.append(await _racer(user, chat_id, r.stake))
+            await cb.answer("🏁 Погнали!")
+            r.stage = "lobby"
+            r.deadline = time.time()
+        elif action == "t":
+            x = next((x for x in r.racers if x.uid == user.id), None)
+            if not x or r.stage != "tactic":
+                return await cb.answer("Ты не в этом заезде" if not x else "Уже едем")
+            x.tactic = parts[2] if parts[2] in race.TACTICS else ""
+            e, n, _ = race.TACTICS.get(x.tactic, ("", "", ""))
+            await cb.answer(f"{e} {n}: принято. Соперники не видят")
+    except Exception:
+        log.exception("Гонка: кнопка %s", cb.data)
+        await cb.answer("Что-то пошло не так", show_alert=True)
+
+
+async def _again(cb: CallbackQuery, bot: Bot, stake: int) -> None:
+    chat_id, user = cb.message.chat.id, cb.from_user
+    if chat_id in RACES:
+        return await cb.answer("Уже собирается новая гонка", show_alert=True)
+    err = await _take(user, stake)
+    if err:
+        return await cb.answer(err.replace("<b>", "").replace("</b>", ""), show_alert=True)
+    await cb.answer("🔁 Реванш!")
+    thread = cb.message.message_thread_id if cb.message.is_topic_message else None
+    r = Race(chat_id, stake, user.id, thread, race.pick_track(), rid=f"{abs(chat_id)}_{int(time.time())}")
+    r.racers.append(await _racer(user, chat_id, stake))
+    r.deadline = time.time() + LOBBY_SEC
+    RACES[chat_id] = r
+    sent = await say(bot, chat_id, lobby_text(r), thread=r.thread, markup=lobby_kb(r))
+    r.msg_id = sent.message_id
+    r.task = asyncio.create_task(_wait_start(bot, r))
+
+
+async def _top(cb: CallbackQuery, bot: Bot) -> None:
+    rows = await store.racers_top(cb.message.chat.id)
+    await cb.answer()
+    if not rows:
+        return await say(bot, cb.message.chat.id, "🏆 Гонщиков пока нет. Начни: гонка 10к",
+                         thread=cb.message.message_thread_id if cb.message.is_topic_message else None)
+    lines = ["🏆 <b>Топ гонщиков</b>", ""]
+    for i, x in enumerate(rows, 1):
+        lines.append(f"{_MEDAL.get(i, f'{i}.')} {esc(x['name'] or 'гонщик')} · <b>{winners_count(x['wins'])}</b> "
+                     f"из {x['races']}" + (f" · 🔥 {x['xp']} XP" if x["xp"] else ""))
+    await say(bot, cb.message.chat.id, "\n".join(lines),
+              thread=cb.message.message_thread_id if cb.message.is_topic_message else None)
+
+
+def winners_count(n: int) -> str:
+    return f"{n} {'победа' if n % 10 == 1 and n % 100 != 11 else 'победы' if 2 <= n % 10 <= 4 and not 12 <= n % 100 <= 14 else 'побед'}"
+

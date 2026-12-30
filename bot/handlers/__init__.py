@@ -36,7 +36,8 @@ def _cars_routers() -> list:
     """🚘 Машины и гонки (bot/cars). Нет папки: их нет, остальное работает."""
     try:
         from bot.cars import handlers as cars
-        return [cars.router]
+        from bot.cars import race_chat
+        return [race_chat.router, cars.router]
     except ImportError:
         return []
 
