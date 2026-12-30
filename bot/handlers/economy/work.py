@@ -49,7 +49,7 @@ async def jobs_screen(user_id: int, name: str) -> tuple[str, list]:
             j = catalog.JOBS[k]
             lo, hi = j["pay"]
             mark = "✅ " if w["job"] == k else ""
-            lines.append(f"{mark}{j['emoji']} {j['name']} · с {j['level']} ур. · {catalog.num(lo)}–{catalog.num(hi)} 💵")
+            lines.append(f"{mark}{j['emoji']} {j['name']} · с {j['level']} ур. · {catalog.num(lo)}-{catalog.num(hi)} 💵")
             label = (f"✅ {j['name']}" if w["job"] == k else f"{j['emoji']} {j['name']}") if w["level"] >= tier \
                 else f"🔒 {j['name']} · {tier} ур."
             row.append((label, f"wk:{user_id}:j:{k}"))

@@ -141,8 +141,8 @@ async def cb_own(cb: CallbackQuery, bot: Bot, state: FSMContext) -> None:
         return await _tell_buyer(bot, await own.get(item_id))
     asks = {"n": (OwnEdit.title, "✏️ Пришли название (до 24 букв)"),
             "s": (OwnEdit.sticker, "🖼 Пришли стикер или картинку, из картинки сделаю стикер"),
-            "st": (OwnEdit.stats, "📊 Пять чисел через пробел: ⚡ разгон, 🏁 скорость, 🎯 руль, 🪨 грязь (1–10) "
-                                  "и 📈 бонус к работе в % (0–50)\nНапример: <code>8 8 8 8 5</code>")}
+            "st": (OwnEdit.stats, "📊 Пять чисел через пробел: ⚡ разгон, 🏁 скорость, 🎯 руль, 🪨 грязь (от 1 до 10) "
+                                  "и 📈 бонус к работе в % (от 0 до 50)\nНапример: <code>8 8 8 8 5</code>")}
     if action in asks:
         st, text = asks[action]
         await state.set_state(st)
