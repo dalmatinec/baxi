@@ -302,11 +302,35 @@ def _why(exc: Exception) -> str:
     text = str(exc).lower()
     if isinstance(exc, TelegramForbiddenError) or "kicked" in text or "not a member" in text:
         return "бота убрали из чата"
+    if "chat_restricted" in text:
+        return "Telegram не даёт боту писать (ограничен в чате), сделай его админом"
+    if "direct messages topic" in text:
+        return "это личка канала, а не группа"
     if "rights" in text or "not enough" in text or "write" in text:
         return "нет права писать"
     if "not found" in text:
         return "чат удалён"
     return "ошибка Telegram"
+
+
+def _media_blocked(exc: Exception) -> bool:
+    """Фото, видео или гифку в чат нельзя, а текст, может быть, можно."""
+    text = str(exc).lower()
+    return "chat_restricted" in text or any(f"rights to send {w}" in text for w in ("photo", "video", "animation"))
+
+
+async def _send_group(bot: Bot, order, chat_id: int) -> int:
+    """Пост в чат; если медиа там запрещены, тот же пост без картинки (текст и кнопки как есть)."""
+    try:
+        return await send_ad(bot, order, chat_id)
+    except TelegramRetryAfter:
+        raise
+    except Exception as exc:
+        if order["media_kind"] in (None, "", "text") or not order["text_html"] or not _media_blocked(exc):
+            raise
+        log.info("В чат %s медиа нельзя (%s), шлю текстом", chat_id, exc)
+        plain = {k: order[k] for k in order.keys()} | {"media_kind": "text", "file_id": None}
+        return await send_ad(bot, plain, chat_id)
 
 
 async def post_groups(bot: Bot, order, pin: bool = False) -> int:
@@ -325,7 +349,7 @@ async def post_groups(bot: Bot, order, pin: bool = False) -> int:
     for chat in chats:
         for attempt in range(2):   # при флуд-лимите ждём и пробуем этот же чат ещё раз
             try:
-                message_id = await send_ad(bot, order, chat["chat_id"])
+                message_id = await _send_group(bot, order, chat["chat_id"])
                 sent += 1
                 if pin:
                     try:
