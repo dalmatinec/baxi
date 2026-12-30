@@ -250,8 +250,7 @@ async def on_life(message: Message, bot: Bot, lifecmd: str, chat_row) -> None:
         elif lifecmd == "house":
             await _house_card(bot, message)
         elif lifecmd == "pets":
-            text, rows = await pets_screen(user.id, True)
-            await say(bot, chat_id, text, reply_to=message, markup=kb(rows))
+            await _pets_card(bot, message)
         elif lifecmd == "baby":
             await _baby(bot, message)
         elif lifecmd == "name":
@@ -268,6 +267,22 @@ async def on_life(message: Message, bot: Bot, lifecmd: str, chat_row) -> None:
                                                     ("Передумать", _cb(user.id, "x"))]]))
     except Exception:
         log.exception("Жизнь: команда %s в чате %s", lifecmd, chat_id)
+
+
+async def _pets_card(bot: Bot, message: Message) -> None:
+    """🐾 В чате: только свои питомцы (ответом: чужие). Купить: кнопка в личку, в чате покупок нет."""
+    rt = message.reply_to_message
+    who = rt.from_user if rt and rt.from_user and not rt.from_user.is_bot and not rt.forum_topic_created \
+        else message.from_user
+    uid, name = who.id, name_of(who)
+    animals = await store.animals_of(uid)
+    me = await bot.me()
+    mine = uid == message.from_user.id
+    btn = kb([[("🐾 Купить питомца", f"https://t.me/{me.username}?start=pets", "success")]]) if mine else None
+    if not animals:
+        return await say(bot, message.chat.id, f"🐾 {mention(uid, name)} пока без питомцев", reply_to=message, markup=btn)
+    await say(bot, message.chat.id, f"🐾 <b>Питомцы</b> · {mention(uid, name)}\n\n" + "\n".join(pets_lines(animals)),
+              reply_to=message, markup=btn)
 
 
 async def _house_card(bot: Bot, message: Message) -> None:
@@ -491,6 +506,8 @@ async def _house_sticker(key: str) -> str:
 
 async def _button(cb: CallbackQuery, bot: Bot, user: User, action: str, arg: str, in_chat: bool) -> None:
     uid, name, chat_id = user.id, name_of(user), cb.message.chat.id
+    if in_chat and action in ("hb", "hk", "hs", "hz", "pb", "pk", "ps", "pz"):   # покупки и продажи только в личке
+        return await cb.answer("🛒 Покупки в личке бота: /shop", show_alert=True)
     if action != "hk":   # купил: стикер остаётся над покупкой
         await _drop_sticker(bot, uid)
     if action == "x":
@@ -564,6 +581,11 @@ async def _button(cb: CallbackQuery, bot: Bot, user: User, action: str, arg: str
         await cb.answer(f"Продано, +{catalog.money(res)}", show_alert=True)
         await _edit(cb, *await houses_screen(uid, in_chat))
     elif action == "pets":
+        if in_chat:   # покупка питомцев в личке, в чате только ссылка
+            await cb.answer()
+            me = await bot.me()
+            return await say(bot, chat_id, "🐾 Питомцы покупаются в личке бота", markup=kb([[
+                ("🐾 Открыть питомцев", f"https://t.me/{me.username}?start=pets", "success")]]))
         if arg == "s":
             _ORIGIN[uid] = "s"
         await _edit(cb, *await pets_screen(uid, in_chat))

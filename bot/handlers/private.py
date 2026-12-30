@@ -52,6 +52,12 @@ async def cmd_start(message: Message, bot: Bot, state: FSMContext, command: Comm
         _ORIGIN[message.from_user.id] = "s"
         text, rows = await houses_screen(message.from_user.id, False)
         return await message.answer(text, parse_mode="HTML", reply_markup=eco_kb(rows))
+    if args == "pets":  # 🐾 кнопка Питомцы из чата
+        from bot.handlers.economy.common import kb as eco_kb
+        from bot.handlers.economy.life import _ORIGIN, pets_screen
+        _ORIGIN[message.from_user.id] = "s"
+        text, rows = await pets_screen(message.from_user.id, False)
+        return await message.answer(text, parse_mode="HTML", reply_markup=eco_kb(rows))
     if args == "cars":  # 🚘 кнопка Автосалон из чата
         from bot.cars.handlers import open_salon
         return await open_salon(message)
