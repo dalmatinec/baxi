@@ -2,7 +2,7 @@
 тексты: services/texts.py).
 
 В чате: семья или /family (ответом: чужая), /marry (ответом), /divorce, /baby (хотим ребёнка), /name Имя,
-/house дома, /pets питомцы. Магазин ника, стикера и монет в личке (/shop).
+/house или дом: свой дом со стикером (без дома: кнопка в личку), /pets питомцы. Магазин ника, стикера и монет в личке (/shop).
 В личке: Профиль → 👨‍👩‍👧 Семья или 🛒 Магазин → 🏠 Дома, 🐾 Питомцы.
 Кнопки lf:<хозяин>:<действие>[:<что>]: в чате нажимает только тот, кто открыл меню. Ускорить и Дать имя
 (владелец 0) жмёт любой из родителей. Имена детям и питомцам пишут ответом на сообщение бота (в личке просто текстом)."""
@@ -33,7 +33,7 @@ COMMANDS = [
     ("divorce", re.compile(r"^\s*(/divorce)" + _TAIL, re.I)),
     ("baby", re.compile(r"^\s*(/baby|хотим ребёнка|хотим ребенка)" + _TAIL, re.I)),
     ("name", re.compile(r"^\s*/name(@\w+)?\s+\S.{0,29}$", re.I)),
-    ("houses", re.compile(r"^\s*(/houses?)" + _TAIL, re.I)),   # /house, старое /houses тоже работает
+    ("house", re.compile(r"^\s*(/houses?|дом|мой дом)" + _TAIL, re.I)),   # в чате: свой дом; список домов в личке
     ("pets", re.compile(r"^\s*(/pets)" + _TAIL, re.I)),
     ("shop", re.compile(r"^\s*(/shop|магазин)" + _TAIL, re.I)),
 ]
@@ -92,7 +92,7 @@ async def home_screen(owner: int, name: str, in_chat: bool, chat_id: int = 0) ->
     _ORIGIN.pop(owner, None)   # из семьи «Назад» в домах и питомцах ведёт обратно в семью
     text = await family_text(owner, name, chat_id)
     if in_chat:   # команды семьи: подсказка здесь, а не в общем меню команд
-        text += "\n\n<i>💍 /marry ответом · 👶 /baby\n🏠 /house · 🐾 /pets · 💔 /divorce</i>"
+        text += "\n\n<i>💍 /marry ответом · 👶 /baby\n🏠 дом · 🐾 /pets · 💔 /divorce</i>"
     shop = ("🛒 Магазин", _cb(owner, "shop")) if in_chat else ("🛒 Магазин", "pf:shop")
     rows = [[("🏠 Дома", _cb(owner, "houses")), ("🐾 Питомцы", _cb(owner, "pets"))],
             [("👶 Дети", _cb(owner, "kids")), shop],
@@ -110,21 +110,22 @@ def _places(n: int, kids: bool) -> str:
 
 async def houses_screen(owner: int, in_chat: bool = False) -> tuple[str, list]:
     w = await store.wallet(owner)
-    lines = ["🏠 <b>Дома</b>", "<i>Дом даёт места для детей и питомцев. Новый заменяет старый, "
-             f"при продаже минус {100 - catalog.SELL_SHARE}% от цены</i>", ""]
+    lines = ["🏠 <b>Дома</b>", "<i>👶 дети · 🐾 питомцы · 📈 к доходу. Новый заменяет старый, "
+             f"при продаже минус {100 - catalog.SELL_SHARE}%</i>", ""]
     buttons = []
     for key in catalog.HOUSE_SALE:
         h = catalog.HOUSES[key]
-        extra = f" · +{h['bonus']}%" if h["bonus"] else ""
+        parts = [f"👶 {h['kids']}", f"🐾 {h['pets']}"]
         try:   # 🚘 места в гараже от дома
             from bot.cars import catalog as cars_cat
             from bot.cars import logic as cars
             if await cars.allowed(owner):
-                extra = f", 🅿️ {cars_cat.BASE_SLOTS + cars_cat.HOUSE_SLOTS.get(key, 0)}" + extra
+                parts.append(f"🅿️ {cars_cat.BASE_SLOTS + cars_cat.HOUSE_SLOTS.get(key, 0)}")
         except ImportError:
             pass
-        lines.append(f"{h['emoji']} {h['name']} · <b>{catalog.short_money(h['price'])}</b>\n"
-                     f"     {_places(h['kids'], True)}, {_places(h['pets'], False)}{extra}")
+        if h["bonus"]:
+            parts.append(f"📈 +{h['bonus']}%")
+        lines.append(f"{h['emoji']} <b>{h['name']}</b> · {catalog.short_money(h['price'])}\n     " + " · ".join(parts))
         mine = w["house"] and catalog.HOUSE_ORDER.index(w["house"]) >= catalog.HOUSE_ORDER.index(key)
         if not mine:
             buttons.append((f"{h['emoji']} {h['name']}", _cb(owner, "hb", key)))
@@ -246,9 +247,8 @@ async def on_life(message: Message, bot: Bot, lifecmd: str, chat_row) -> None:
                 return await say(bot, chat_id, await family_text(target.id, name_of(target), chat_id), reply_to=message)
             text, rows = await home_screen(user.id, name_of(user), True, chat_id)
             await say(bot, chat_id, text, reply_to=message, markup=kb(rows))
-        elif lifecmd == "houses":
-            text, rows = await houses_screen(user.id, True)
-            await say(bot, chat_id, text, reply_to=message, markup=kb(rows))
+        elif lifecmd == "house":
+            await _house_card(bot, message)
         elif lifecmd == "pets":
             text, rows = await pets_screen(user.id, True)
             await say(bot, chat_id, text, reply_to=message, markup=kb(rows))
@@ -268,6 +268,53 @@ async def on_life(message: Message, bot: Bot, lifecmd: str, chat_row) -> None:
                                                     ("Передумать", _cb(user.id, "x"))]]))
     except Exception:
         log.exception("Жизнь: команда %s в чате %s", lifecmd, chat_id)
+
+
+async def _house_card(bot: Bot, message: Message) -> None:
+    """🏠 В чате: свой дом со стикером (ответом: дом того человека). Нет дома: кнопка купить в личке."""
+    rt = message.reply_to_message
+    who = rt.from_user if rt and rt.from_user and not rt.from_user.is_bot and not rt.forum_topic_created \
+        else message.from_user
+    uid, name, chat_id = who.id, name_of(who), message.chat.id
+    me = await bot.me()
+    buy = kb([[("🏠 Купить дом", f"https://t.me/{me.username}?start=houses", "success")]])
+    w = await store.wallet(uid, name)
+    h = catalog.HOUSES.get(w["house"])
+    if not h:
+        return await say(bot, chat_id, f"🏠 {mention(uid, name)} пока без дома\nДом даёт места детям и питомцам, "
+                                       "а большой ещё и прибавку к доходу",
+                         reply_to=message, markup=buy if uid == message.from_user.id else None)
+    sticker, own = await _house_sticker(w["house"]), False
+    try:   # 💎 свой дом: своё название и стикер
+        from bot.cars import own as own_mod
+        view = await own_mod.house_view(uid, w["house"])
+        if view and view["own"]:
+            h, sticker, own = view, view["sticker"], True
+    except ImportError:
+        pass
+    if sticker:
+        from bot.services.out import reply_params
+        try:
+            await bot.send_sticker(chat_id, sticker, message_thread_id=thread_of(message),
+                                   reply_parameters=reply_params(message))
+        except Exception as exc:
+            log.info("Дом: стикер не отправился: %s", exc)
+    fam = await life.family(uid, chat_id, name)
+    lines = [f"{h['emoji']} <b>{esc(h['name'])}</b> · {mention(uid, name)}"] + (["✨ Эксклюзив, один такой"] if own else [])
+    lines += [f"👶 Дети: {len(fam.kids)} из {h['kids']}", f"🐾 Питомцы: {len(fam.animals)} из {h['pets']}"]
+    try:   # 🚘 места в гараже (когда машины включены)
+        from bot.cars import logic as cars
+        from bot.cars import store as cars_store
+        if await cars.allowed(uid):
+            lines.append(f"🅿️ Гараж: {cars.parked(await cars_store.garage(uid))} из {cars.slots_for(w['house'])}")
+    except ImportError:
+        pass
+    if h["bonus"]:
+        lines.append(f"📈 +{h['bonus']}% к доходу")
+    better = [k for k in catalog.HOUSE_SALE if catalog.HOUSE_ORDER.index(k) > catalog.HOUSE_ORDER.index(w["house"])]
+    await say(bot, chat_id, "\n".join(lines), reply_to=message,
+              markup=kb([[("🏠 Дом побольше", f"https://t.me/{me.username}?start=houses")]])
+              if better and not own and uid == message.from_user.id else None)
 
 
 async def _shop_link(bot: Bot, chat_id: int, message: Message | None = None) -> None:
@@ -463,6 +510,11 @@ async def _button(cb: CallbackQuery, bot: Bot, user: User, action: str, arg: str
     elif action == "kids":
         await _edit(cb, *await kids_screen(uid, name, chat_id if in_chat else 0, in_chat))
     elif action == "houses":
+        if in_chat:   # покупка домов в личке, в чате только ссылка
+            await cb.answer()
+            me = await bot.me()
+            return await say(bot, chat_id, "🏠 Дома покупаются в личке бота", markup=kb([[
+                ("🏠 Открыть дома", f"https://t.me/{me.username}?start=houses", "success")]]))
         if arg == "s":
             _ORIGIN[uid] = "s"
         await _edit(cb, *await houses_screen(uid, in_chat))

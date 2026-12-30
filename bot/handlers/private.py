@@ -46,6 +46,12 @@ async def cmd_start(message: Message, bot: Bot, state: FSMContext, command: Comm
     if args in ("profile", "shop") or args.startswith("coins"):  # ссылки из чатов: профиль и магазин в личке
         from bot.handlers.economy.profile import open_profile, open_shop
         return await (open_shop(message) if args == "shop" else open_profile(message))
+    if args == "houses":  # 🏠 кнопка Дома из чата: сразу список домов
+        from bot.handlers.economy.common import kb as eco_kb
+        from bot.handlers.economy.life import _ORIGIN, houses_screen
+        _ORIGIN[message.from_user.id] = "s"
+        text, rows = await houses_screen(message.from_user.id, False)
+        return await message.answer(text, parse_mode="HTML", reply_markup=eco_kb(rows))
     if args == "cars":  # 🚘 кнопка Автосалон из чата
         from bot.cars.handlers import open_salon
         return await open_salon(message)

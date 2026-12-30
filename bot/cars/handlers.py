@@ -26,7 +26,6 @@ _TAIL = r"(@\w+)?\s*[!?.]*\s*$"
 COMMANDS = [
     ("car", re.compile(r"^\s*(/car|авто|моя машина|тачка)" + _TAIL, re.I)),
     ("garage", re.compile(r"^\s*(/garage|гараж)" + _TAIL, re.I)),
-    ("home", re.compile(r"^\s*(дом|мой дом)" + _TAIL, re.I)),
 ]
 _STK: dict[int, tuple[int, int]] = {}   # личка: стикер над карточкой (чат, сообщение), убираем при переходе
 
@@ -166,7 +165,7 @@ async def on_cars(message: Message, bot: Bot, carcmd: str) -> None:
         if carcmd == "car":
             car = await logic.main_car(uid)
             if not car:
-                return await say(bot, message.chat.id, f"🚘 У {mention(uid, name)} пока нет машины", reply_to=message,
+                return await say(bot, message.chat.id, f"🚘 {mention(uid, name)} пока без машины", reply_to=message,
                                  markup=salon_btn if uid == message.from_user.id else None)
             await _sticker(bot, message, car["sticker"])
             rest = len(await store.garage(uid)) - 1
@@ -181,23 +180,6 @@ async def on_cars(message: Message, bot: Bot, carcmd: str) -> None:
         elif carcmd == "garage":
             await say(bot, message.chat.id, await garage_text(uid, name, True), reply_to=message,
                       markup=salon_btn if uid == message.from_user.id else None)
-        elif carcmd == "home":
-            w = await eco_store.wallet(uid)
-            from bot.cars import own
-            h = await own.house_view(uid, w["house"])
-            if not h:
-                return await say(bot, message.chat.id, f"🏠 У {mention(uid, name)} пока нет дома\n<i>Дома: /house</i>",
-                                 reply_to=message)
-            await _sticker(bot, message, h["sticker"])
-            kids = len(await eco_store.kids_of(uid))
-            pets = len(await eco_store.animals_of(uid))
-            cars = logic.parked(await store.garage(uid))
-            lines = [f"{h['emoji']} <b>{esc(h['name'])}</b> · {mention(uid, name)}"] + (["✨ Эксклюзив, один такой"] if h["own"] else []) + [
-                     f"👶 Дети: {kids} из {h['kids']}", f"🐾 Питомцы: {pets} из {h['pets']}",
-                     f"🅿️ Гараж: {cars} из {logic.slots_for(w['house'])}"]
-            if h["bonus"]:
-                lines.append(f"📈 +{h['bonus']}% к доходу")
-            await say(bot, message.chat.id, "\n".join(lines), reply_to=message)
     except Exception:
         log.exception("Машины: команда %s в чате %s", carcmd, message.chat.id)
 
