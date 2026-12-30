@@ -40,10 +40,12 @@ async def coins_screen(user_id: int) -> tuple[str, list]:
     lines = ["💳 <b>Монеты</b>", f"👛 На руках: <b>{catalog.money(w['coins'])}</b>", ""]
     lines += [f"💵 <b>{_num_short(p)}</b> · {logic.stars_for(p)} ⭐" for p in c["packs"]]
     lines += ["", f"✏️ Своя сумма: {catalog.num(c['coins_per_star'])} 💵 за 1 ⭐, от {catalog.num(c['min_coins'])}",
-              "<i>Можно звёздами" + (" или USDT" if _usdt_ok() else "") + ". Монеты игровые, вывести их нельзя</i>"]
+              "<i>Можно звёздами" + (" или USDT" if _usdt_ok() else "") + ". Монеты игровые: вывести нельзя, "
+              "возврата нет</i>"]
     btns = [(f"💵 {_num_short(p)}", f"pay:c:{p}") for p in c["packs"]]
     rows = [btns[i:i + 2] for i in range(0, len(btns), 2)]
-    rows.append([("✏️ Своя сумма", "pay:amount", "primary"), BACK_SHOP])
+    rows.append([("✏️ Своя сумма", "pay:amount", "primary"), ("📜 Правила", "pay:terms")])
+    rows.append([BACK_SHOP])
     from bot.services import products
     if any(p["kind"] != "coins" for p in await products.listing(enabled_only=True)):
         rows.insert(-1, [("🛒 Другие товары", "pf:prod")])
@@ -66,7 +68,9 @@ async def method_screen(bot: Bot, coins: int) -> tuple[str, list]:
     if _usdt_ok():
         lines.append(f"💲 USDT: <b>{logic.usd_text(usd)} $</b>")
         row.append((f"💲 {logic.usd_text(usd)} USDT", f"pay:u:coins:{coins}"))
-    return "\n".join(lines), [row, [("✏️ Другая сумма", "pay:amount"), ("⬅️ Монеты", "pay:coins")]]
+    lines += ["", "<i>Оплачивая, соглашаешься с правилами. Монеты игровые, возврата нет</i>"]
+    return "\n".join(lines), [row, [("✏️ Другая сумма", "pay:amount"), ("📜 Правила", "pay:terms")],
+                              [("⬅️ Монеты", "pay:coins")]]
 
 
 def own_screen(kind: str) -> tuple[str, list]:
@@ -75,14 +79,18 @@ def own_screen(kind: str) -> tuple[str, list]:
         text = ("💎 <b>Своя машина</b>\n\nМашина, которой больше ни у кого нет:\n✏️ Своё название\n🖼 Свой стикер\n"
                 "🏁 Характеристики как у топовых\n📈 +5% к работе\n🅿️ Места в гараже не занимает\n"
                 "💎 Значок эксклюзива в профиле и в гонках\n\n"
-                "После оплаты напишешь, какую хочешь: марку, цвет, как назвать. Название и стикер сделает владелец бота\n\n"
-                f"💲 Цена: <b>{logic.usd_text(usd)} USDT</b>")
+                "После оплаты напишешь, какую хочешь: марку, цвет, как назвать. Название и стикер сделает владелец бота, "
+                "обычно в течение суток\n\n"
+                f"💲 Цена: <b>{logic.usd_text(usd)} USDT</b>\n"
+                "<i>Делается под тебя, поэтому возврата нет после подтверждения оплаты</i>")
     else:
         text = ("🏠 <b>Свой дом</b>\n\nДом, которого больше ни у кого нет:\n✏️ Своё название\n🖼 Свой стикер\n"
                 "👶 Места для детей, питомцев и машин как у большого дома\n💎 Значок эксклюзива\n\n"
-                "После оплаты напишешь, какой хочешь. Название и стикер сделает владелец бота\n\n"
-                f"💲 Цена: <b>{logic.usd_text(usd)} USDT</b>")
-    return text, [[(f"💲 Оплатить {logic.usd_text(usd)} USDT", f"pay:u:{kind}:0", "success")], [("⬅️ Автосалон", "pay:salon")]]
+                "После оплаты напишешь, какой хочешь. Название и стикер сделает владелец бота, обычно в течение суток\n\n"
+                f"💲 Цена: <b>{logic.usd_text(usd)} USDT</b>\n"
+                "<i>Делается под тебя, поэтому возврата нет после подтверждения оплаты</i>")
+    return text, [[(f"💲 Оплатить {logic.usd_text(usd)} USDT", f"pay:u:{kind}:0", "success")],
+                  [("📜 Правила", "pay:terms"), ("⬅️ Автосалон", "pay:salon")]]
 
 
 def bill_text(req) -> str:
@@ -94,7 +102,9 @@ def bill_text(req) -> str:
         lines += ["🔺 Сеть <b>TRC20</b>:", f"<code>{esc(c['tron'])}</code>", ""]
     if c["ton"]:
         lines += ["💎 Сеть <b>TON</b>:", f"<code>{esc(c['ton'])}</code>", ""]
-    lines.append("Переведи и нажми кнопку ниже. Проверка вручную, до 2 часов. Монеты игровые, возврата после выдачи нет")
+    lines.append("Переведи и нажми кнопку ниже. Проверка вручную, обычно до 2 часов.\n"
+                 "⚠️ Только USDT, ровно эта сумма и только в указанной сети: ошибочный перевод вернуть нельзя. "
+                 "Возврата после выдачи нет. Оплачивая, соглашаешься с правилами")
     return "\n".join(lines)
 
 
@@ -126,6 +136,17 @@ async def on_button(cb: CallbackQuery, bot: Bot) -> None:
             if coins not in logic.CFG["packs"] and not logic.CFG["min_coins"] <= coins <= logic.CFG["max_coins"]:
                 return await cb.answer("Такой суммы нет", show_alert=True)
             return await _show(cb, *await method_screen(bot, coins))
+        if action == "terms":   # правила отдельным сообщением: экран покупки остаётся на месте
+            from bot.services import menu
+            await cb.answer()
+            text = (await menu.load("terms"))["text"]
+            return await cb.message.answer(text, parse_mode="HTML", reply_markup=kb([[("✖️ Закрыть", "pay:close")]]))
+        if action == "close":
+            await cb.answer()
+            try:
+                return await cb.message.delete()
+            except Exception:
+                return None
         if action == "salon":
             from bot.cars.handlers import salon_screen
             return await _show(cb, *await salon_screen(user.id))
@@ -172,7 +193,8 @@ async def _usdt(cb: CallbackQuery, bot: Bot, kind: str, coins: int) -> None:
     else:
         return await cb.answer()
     rid = await logic.create(user.id, name, kind, coins, usd)
-    await _show(cb, bill_text(await logic.get(rid)), [[("✅ Я оплатил", f"pay:sent:{rid}", "success"), ("✖️ Отмена", f"pay:x:{rid}")]])
+    await _show(cb, bill_text(await logic.get(rid)), [[("✅ Я оплатил", f"pay:sent:{rid}", "success"), ("✖️ Отмена", f"pay:x:{rid}")],
+                                                     [("📜 Правила", "pay:terms")]])
 
 
 async def _owner_card(req) -> tuple[str, list]:
