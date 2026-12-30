@@ -52,6 +52,10 @@ async def init() -> None:
     for i, (key, name, emoji, price, bonus, acc, spd, hand, dirt) in enumerate(catalog.CARS):
         await conn().execute("INSERT OR IGNORE INTO cars_catalog (key, name, emoji, price, bonus, acc, spd, hand, dirt, pos) "
                              "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", (key, name, emoji, price, bonus, acc, spd, hand, dirt, i))
+    if await db.kv_get("cars_prices") != catalog.PRICES_V:   # новые цены из catalog.py: один раз, купленное не трогаем
+        for key, _n, _e, price, *_ in catalog.CARS:
+            await conn().execute("UPDATE cars_catalog SET price = ? WHERE key = ?", (price, key))
+        await db.kv_set("cars_prices", catalog.PRICES_V)
     await conn().commit()
 
 
