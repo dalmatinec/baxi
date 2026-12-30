@@ -30,10 +30,11 @@ log = logging.getLogger(__name__)
 router = Router(name="cars-race")
 
 RX = re.compile(r"^\s*(?:/race|гонка)(?:@\w+)?\s+(\d[\d\s.,]*(?:к|кк|k|млн)?)\s*$", re.I)
-RX_HELP = re.compile(r"^\s*/race(?:@\w+)?\s*$", re.I)
+RX_HELP = re.compile(r"^\s*(?:/race|гонка|гонки)(?:@\w+)?\s*[!?.]*\s*$", re.I)   # без суммы: как играть
 RX_TEST = re.compile(r"^\s*(?:/race|гонка)(?:@\w+)?\s+тест\s*$", re.I)   # 🧪 владелец: гонка с ботами, без ставки
 TEST_BOTS = [("Бот Кексик", "vaz2107"), ("Бот Ворон", "m5"), ("Бот Тапок", "lc300")]
 LOBBY_SEC, TACTIC_SEC, DUEL_SEC, FRAME_SEC = 60, 20, 60, 2.5
+STUCK_SEC = 6 * 60   # дольше гонка идти не может: значит, зависла
 MAX_RACERS = 6
 _MEDAL = {1: "🥇", 2: "🥈", 3: "🥉"}
 
@@ -52,6 +53,7 @@ class Race:
     deadline: float = 0
     task: asyncio.Task | None = None
     rid: str = ""                                 # номер для веб-игры
+    born: float = field(default_factory=time.time)
 
     def has(self, uid: int) -> bool:
         return any(r.uid == uid for r in self.racers)
@@ -144,6 +146,9 @@ async def on_race(message: Message, bot: Bot, race_amount: int) -> None:
     chat_id, user = message.chat.id, message.from_user
     if not race_amount:
         return await say(bot, chat_id, help_text(), reply_to=message)
+    old = RACES.get(chat_id)
+    if old and time.time() - old.born > STUCK_SEC:   # зависла (ошибка посреди гонки): ставки назад, чат свободен
+        await _drop(bot, old, "🏁 Прошлая гонка сорвалась, ставки вернул")
     if chat_id in RACES:
         return await say(bot, chat_id, "🏁 В чате уже идёт гонка, дождись финиша", reply_to=message)
     if race_amount == -1:
@@ -172,7 +177,7 @@ async def on_race(message: Message, bot: Bot, race_amount: int) -> None:
         r.deadline = time.time() + LOBBY_SEC
         sent = await say(bot, chat_id, lobby_text(r), reply_to=message, markup=lobby_kb(r))
     r.msg_id = sent.message_id
-    r.task = asyncio.create_task(_wait_start(bot, r))
+    r.task = asyncio.create_task(_safe(bot, r, _wait_start(bot, r)))
 
 
 async def _test_race(bot: Bot, message: Message) -> None:
@@ -188,7 +193,34 @@ async def _test_race(bot: Bot, message: Message) -> None:
     RACES[r.chat_id] = r
     sent = await say(bot, r.chat_id, "🧪 <b>Тестовая гонка</b> с ботами, без ставки\n" + _track_line(r), reply_to=message)
     r.msg_id = sent.message_id
-    r.task = asyncio.create_task(_start(bot, r))
+    r.task = asyncio.create_task(_safe(bot, r, _start(bot, r)))
+
+
+async def _drop(bot: Bot, r: Race, text: str) -> None:
+    """Гонка сорвалась: живым гонщикам ставки назад, чат свободен."""
+    if RACES.get(r.chat_id) is r:
+        RACES.pop(r.chat_id, None)
+    if r.stage != "done":
+        r.stage = "done"
+        for x in r.racers:
+            if x.uid > 0 and r.stake > 0:
+                await eco_store.add_coins(x.uid, r.stake)
+        await escrow.release(*(f"r:{r.chat_id}:{x.uid}" for x in r.racers))
+        await _edit(bot, r, text)
+
+
+async def _safe(bot: Bot, r: Race, coro) -> None:
+    """Любая ошибка посреди гонки не должна держать чат: возвращаем ставки и освобождаем."""
+    try:
+        await coro
+    except asyncio.CancelledError:
+        pass
+    except Exception:
+        log.exception("Гонка: сбой в чате %s", r.chat_id)
+        try:
+            await _drop(bot, r, "🏁 Гонка сорвалась, ставки вернул")
+        except Exception:
+            log.exception("Гонка: не вернул ставки в чате %s", r.chat_id)
 
 
 async def _wait_start(bot: Bot, r: Race) -> None:
@@ -207,8 +239,6 @@ async def _wait_start(bot: Bot, r: Race) -> None:
         await _start(bot, r)
     except asyncio.CancelledError:
         pass
-    except Exception:
-        log.exception("Гонка: сбор в чате %s", r.chat_id)
 
 
 async def _start(bot: Bot, r: Race) -> None:
@@ -260,7 +290,8 @@ async def _finish(bot: Bot, r: Race, order: list) -> None:
     r.stage = "done"
     winner = order[0]
     pot = r.stake * len(order)
-    await eco_store.add_coins(winner.uid, pot)
+    if winner.uid > 0 and pot:
+        await eco_store.add_coins(winner.uid, pot)
     await escrow.release(*(f"r:{r.chat_id}:{x.uid}" for x in order))
     under = race.underdog(winner, order) and r.stake > 0
     for x in order:
@@ -383,7 +414,7 @@ async def _again(cb: CallbackQuery, bot: Bot, stake: int) -> None:
     RACES[chat_id] = r
     sent = await say(bot, chat_id, lobby_text(r), thread=r.thread, markup=lobby_kb(r))
     r.msg_id = sent.message_id
-    r.task = asyncio.create_task(_wait_start(bot, r))
+    r.task = asyncio.create_task(_safe(bot, r, _wait_start(bot, r)))
 
 
 async def _top(cb: CallbackQuery, bot: Bot) -> None:
