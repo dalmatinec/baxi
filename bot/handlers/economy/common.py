@@ -232,10 +232,9 @@ def marriages_kb(chat_id: int | None):
                 ("🌍 Все чаты", "eco:marrg", "" if chat_id else "primary")]])
 
 
-TOPS_KB_ROWS = [[("🏅 Ранги чата", "eco:ranks"), ("🌍 Общий топ", "eco:global")],
-                [("💍 Пары", "eco:marr"), ("💵 Богачи", "eco:rich")],   # Пары: внутри «Этот чат» и «Все чаты»
-                [("💜 Репутация", "gm:rep_top"), ("🧠 Викторина", "gm:quiz_top")],
-                [("🏦 Банк", "eco:bank"), ("🎲 Кости", "eco:dice")]]
+TOPS_KB_ROWS = [[("🏅 Ранги", "tp:ranks:c"), ("💵 Богачи", "tp:rich:c")],   # 30.12: меню топов в economy/tops.py
+                [("💍 Пары", "tp:marr:c"), ("💜 Репутация", "tp:rep:c")],
+                [("🧠 Викторина", "tp:quiz:c"), ("🏦 Банк", "tp:bank:c")]]
 
 
 EARN_TEXT = (

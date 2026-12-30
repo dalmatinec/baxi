@@ -125,8 +125,10 @@ async def on_game(message: Message, bot: Bot, game: tuple[str, str], chat_row) -
             return await _send(message, "викторины в этом чате выключены")
         return await quiz.start(bot, chat_row, message)
 
-    if name in ("rep_top", "quiz_top"):
-        return await _send(message, await top_html(chat_id, name))
+    if name in ("rep_top", "quiz_top"):   # топ с переключателем этот чат / все чаты
+        from bot.handlers.economy import tops
+        text, markup = await tops.render("rep" if name == "rep_top" else "quiz", chat_id, "c")
+        return await say(bot, chat_id, text, reply_to=message, markup=markup)
 
     if name == "rep_me":
         rt = message.reply_to_message
@@ -166,8 +168,8 @@ def menu_kb() -> InlineKeyboardMarkup:
 
 SECTION_BUTTONS = {
     "games": [("🎯 Викторина", "gm:quiz"), ("💘 Пара дня", "gm:couple")],
-    "life": [("👨‍👩‍👧 Моя семья", "eco:fam"), ("💍 Топ пар", "eco:marr")],
-    "bank": [("🏆 Топ банка", "eco:bank")],
+    "life": [("👨‍👩‍👧 Моя семья", "eco:fam"), ("💍 Топ пар", "tp:marr:c")],
+    "bank": [("🏆 Топ банка", "tp:bank:c")],
     "money": [("👤 Кошелёк", "eco:w"), ("🎁 Бонус", "eco:b"), ("🏦 Банк", "bx:bank")],
     "tops": [("🏆 Топы", "gm:tops")],
     "fun": [("🔮 Предсказание", "gm:predict")],
@@ -214,9 +216,10 @@ async def on_game_button(cb: CallbackQuery, bot: Bot) -> None:
         await cb.answer()
         return await say(bot, chat_id, await rates.rates_html())
     if action == "tops":
-        from bot.handlers.economy.common import TOPS_KB_ROWS, kb
+        from bot.handlers.economy.common import kb
         await cb.answer()
-        return await say(bot, chat_id, "🏆 <b>Топы</b>: выбирай 👇", markup=kb(TOPS_KB_ROWS))
+        from bot.handlers.economy import tops
+        return await say(bot, chat_id, "🏆 <b>Топы</b>: выбирай 👇", markup=kb(await tops.menu_rows()))
     if action == "quiz":
         if not chat["quiz"]:
             return await cb.answer("викторины в этом чате выключены", show_alert=True)
@@ -239,7 +242,9 @@ async def on_game_button(cb: CallbackQuery, bot: Bot) -> None:
         chat = await db.get_chat(chat_id)
         return await _remember_couple(bot, chat, sent, html) if chat else None
     elif action in ("rep_top", "quiz_top"):
-        html = await top_html(chat_id, action)
+        from bot.handlers.economy import tops
+        text, markup = await tops.render("rep" if action == "rep_top" else "quiz", chat_id, "c")
+        return await say(bot, chat_id, text, markup=markup)
     elif action == "predict":
         html = predict_html(cb.from_user)
     else:

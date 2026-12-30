@@ -2,6 +2,7 @@
 чтобы ни одно сообщение бота (кроме рекламы, её текст не трогаем) не выдавало нейросеть."""
 
 import contextvars
+import re
 
 from aiogram import Bot
 from aiogram.types import InlineKeyboardMarkup, LinkPreviewOptions, Message, ReplyParameters
@@ -42,7 +43,10 @@ async def sanitize_requests(make_request, bot, method):
     names = config.SELF_NAMES if own else []
 
     def fix(t: str) -> str:
-        t = rename_self(humanize(t), names)
+        t = humanize(t)
+        if not own:   # ответы нейросети: «слово - слово» тоже читается как тире, ставим запятую
+            t = re.sub(r"(?<=[\w)!?]) - (?=[\w(])", ", ", t)
+        t = rename_self(t, names)
         return feminize(t) if fem else t
     updates = {}
     for field in _TEXT_FIELDS:

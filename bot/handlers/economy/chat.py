@@ -13,7 +13,7 @@ from aiogram.types import CallbackQuery, Message, User
 
 from bot import db
 from bot.economy import catalog, hooks, service, store
-from bot.handlers.economy.common import TOPS_KB_ROWS, game_name, kb, name_of, rank_card, top_text
+from bot.handlers.economy.common import game_name, kb, name_of, rank_card
 from bot.middlewares import GROUPS
 from bot.services import texts
 from bot.services.out import say
@@ -37,13 +37,9 @@ COMMANDS = [
     ("dicehelp", re.compile(r"^\s*(/dice|/give)" + _TAIL, re.I)),
     ("gift", re.compile(r"^\s*(передать|перевести|подарить|/give)(@\w+)?\s+(" + _AMOUNT + r")\s*$", re.I)),
 ]
-DICE_HELP = ("🎲 <b>Дуэль костей</b>\n\n"
-             "1. Ответь на сообщение соперника: <b>/dice 1000</b> (1000 это ставка в 💵)\n"
-             "2. Соперник жмёт ✅ Принять, ставки уходят в банк\n"
-             "3. Каждый по разу кидает 🎲 в чат, кто первый, без разницы\n"
-             "4. У кого больше, тот забирает банк. Ничья: перебрасываете\n\n"
-             "Можно до 10 игр в чате одновременно, у каждого своя: бот не путает, чей кубик\n\n"
-             "💸 Подарить 💵: ответь <b>/give 1000</b>")
+DICE_HELP = ("🎲 <b>Кости</b>: ответь сопернику <b>/dice 1000</b>\n"
+             "Он жмёт ✅ Принять, оба кидаете 🎲, у кого больше, тот забирает банк\n\n"
+             "💸 Подарить: ответь <b>/give 1000</b>")
 DICE_DELAY = 3.5   # столько крутится кубик в Telegram, ждём, чтобы не спойлерить результат
 
 
@@ -89,14 +85,18 @@ async def on_eco(message: Message, bot: Bot, eco: tuple[str, str], chat_row) -> 
             await send_sticker(bot, chat_id, who.id, message)
             await say(bot, chat_id, await rank_card(chat_id, who), reply_to=message, markup=await profile_kb(bot))
         elif name == "tops":
-            await say(bot, chat_id, "🏆 <b>Топы</b>: выбирай 👇", reply_to=message, markup=kb(TOPS_KB_ROWS))
+            from bot.handlers.economy import tops
+            await say(bot, chat_id, "🏆 <b>Топы</b>: выбирай 👇", reply_to=message, markup=kb(await tops.menu_rows()))
         elif name == "bonus":
             await say(bot, chat_id, await bonus_text(user), reply_to=message)
         elif name in ("rich", "ranks", "global"):
-            await say(bot, chat_id, await top_text(chat_id, name), reply_to=message)
+            from bot.handlers.economy import tops
+            text, markup = await tops.render("rich" if name == "rich" else "ranks", chat_id, "g" if name == "global" else "c")
+            await say(bot, chat_id, text, reply_to=message, markup=markup)
         elif name == "marr":
-            from bot.handlers.economy.common import marriages_kb, marriages_text
-            await say(bot, chat_id, await marriages_text(chat_id), reply_to=message, markup=marriages_kb(chat_id))
+            from bot.handlers.economy import tops
+            text, markup = await tops.render("marr", chat_id, "c")
+            await say(bot, chat_id, text, reply_to=message, markup=markup)
         elif name == "dicehelp":
             await say(bot, chat_id, DICE_HELP, reply_to=message)
         elif name in ("dice", "gift"):
@@ -216,28 +216,23 @@ async def on_button(cb: CallbackQuery, bot: Bot) -> None:
             from bot.handlers.economy.life import home_screen
             text, rows = await home_screen(user.id, name_of(user), True, chat_id)
             await say(bot, chat_id, text, markup=kb(rows))
-        elif action in ("rich", "ranks", "global"):
+        elif action in ("rich", "ranks", "global"):   # старые кнопки: теперь топы с переключателем
             await cb.answer()
-            await say(bot, chat_id, await top_text(chat_id, action))
-        elif action in ("marr", "marrg"):
-            from bot.handlers.economy.common import marriages_kb, marriages_text
-            scope = chat_id if action == "marr" else None
-            text, markup = await marriages_text(scope), marriages_kb(scope)
-            if cb.message.text and ("Топ-10 пар" in cb.message.text):   # переключаем на месте
-                await _edit(cb, text, markup)
-            else:
-                await cb.answer()
-                await say(bot, chat_id, text, markup=markup)
+            from bot.handlers.economy import tops
+            text, markup = await tops.render("rich" if action == "rich" else "ranks", chat_id, "g" if action == "global" else "c")
+            await say(bot, chat_id, text, markup=markup)
+        elif action in ("marr", "marrg", "bank"):   # старые кнопки топов: теперь с переключателем
+            from bot.handlers.economy import tops
+            text, markup = await tops.render("bank" if action == "bank" else "marr", chat_id, "g" if action == "marrg" else "c")
+            await cb.answer()
+            await say(bot, chat_id, text, markup=markup)
         elif action == "tops":
             await cb.answer()
-            await say(bot, chat_id, "🏆 <b>Топы</b>: выбирай 👇", markup=kb(TOPS_KB_ROWS))
+            from bot.handlers.economy import tops
+            await say(bot, chat_id, "🏆 <b>Топы</b>: выбирай 👇", markup=kb(await tops.menu_rows()))
         elif action == "dice":
             await cb.answer()
             await say(bot, chat_id, DICE_HELP)
-        elif action == "bank":
-            await cb.answer()
-            from bot.handlers.economy import bank as bank_h
-            await say(bot, chat_id, await bank_h.top_text(chat_id), markup=kb(bank_h.top_kb(user.id, chat_id)))
         elif action in ("da", "dd"):
             parts = cb.data.split(":")
             duel_id = int(parts[2]) if len(parts) > 2 and parts[2].isdigit() else None

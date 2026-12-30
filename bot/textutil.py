@@ -182,7 +182,8 @@ def rename_self(text: str, names: list[str]) -> str:
 
 def humanize(text: str) -> str:
     """Убирает то, что выдаёт нейросеть: длинные тире, кавычки-ёлочки, многоточие одним символом."""
-    return (text or "").translate(_HUMANIZE).replace("…", "...")
+    text = re.sub(r"[ \u00a0]+[—–][ \u00a0]+", ", ", text or "")   # «слово — слово» → «слово, слово»
+    return text.translate(_HUMANIZE).replace("…", "...")
 
 
 # ---------- мат, смех, спасибо ----------
