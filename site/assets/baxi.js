@@ -34,6 +34,7 @@
     lock: ["#c0b3ff", "#6c4fe0", G('<rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/>')],
     move: ["#9ce6c0", "#2a9d6c", G('<path d="M4 8h12l-3-3M20 16H8l3 3"/>')],
     calendar: ["#ff8a80", "#e53935", G('<rect x="4" y="5.5" width="16" height="15" rx="2.5"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/>')],
+    car: ["#7ab8ff", "#2a52d6", G('<path d="M5 15.5V12l2-4.5h10l2 4.5v3.5"/><path d="M3.5 15.5h17v2.5h-17z"/><circle cx="7.5" cy="18.5" r="1.5"/><circle cx="16.5" cy="18.5" r="1.5"/><path d="M7.5 12h9"/>')],
     star: ["#ffd86b", "#f08c00", G('<path d="M12 4l2.5 5.2 5.5.8-4 3.9 1 5.6-5-2.7-5 2.7 1-5.6-4-3.9 5.5-.8z"/>')],
   };
   const icon = (name, size) => {

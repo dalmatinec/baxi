@@ -36,6 +36,17 @@ FAMILY_TIPS = [
     {"html": "🏦 Боишься, что ограбят? Напиши <b>сейф 500к</b>: из сейфа не украдут. А <b>сутки 1кк</b> "
              "даст +15% за 24 ч. Всё о банке: <b>банк</b>", "buttons": [], "eco": True},
 ]
+# 30.12: машины, гонки и своё (cars: только когда машины включены для всех, и где включены Монеты и Жизнь)
+CARS_TIPS = [
+    {"html": "🚘 В Автосалоне 10 машин: от ВАЗ 2107 до Rolls-Royce. Лучшая даёт прибавку к зарплате. "
+             "Покажи свою: <b>авто</b>, весь гараж: <b>гараж</b>",
+     "buttons": [[["🚘 Автосалон", "https://t.me/{bot}?start=cars", "success"]]], "eco": True, "cars": True},
+    {"html": "🏁 Гонки на монеты: напиши <b>гонка 10к</b>, до 6 человек. Ответом на сообщение: дуэль. "
+             "В игре рулишь сам, от первого лица", "buttons": [], "eco": True, "cars": True},
+    {"html": "💎 Хочешь машину или дом, каких больше нет ни у кого? Своё название и свой стикер: "
+             "Автосалон → 💎 Своя машина",
+     "buttons": [[["💎 Своя машина", "https://t.me/{bot}?start=cars", "success"]]], "eco": True, "cars": True},
+]
 # 2026-12: старые подсказки убраны, теперь про игры и новые фишки (см. load: один раз заменяет список)
 DEFAULT = [
     {"html": "⚔️ Хотите поспорить? Напиши <b>спор дня</b>, и я устрою голосование. Через час объявлю, кто победил",
@@ -47,6 +58,7 @@ DEFAULT = [
     REF_TIP,
     TR_TIP,
     *FAMILY_TIPS,
+    *CARS_TIPS,
 ]
 TIPS_VERSION = "v4"
 QUIET_GAP = 3 * 60       # не влезаем посреди разговора: последняя реплика человека была минимум 3 минуты назад
@@ -85,6 +97,15 @@ async def load() -> list[dict]:
             await db.kv_set("tips", raw)
             await db.kv_set("tip_family", "1")
             await db.kv_set("tip_bank", "1")   # банк уже среди этих подсказок
+        except ValueError:
+            pass
+    if raw and await db.kv_get("tip_cars") != "1":   # 30.12: машины, гонки, своё
+        try:
+            have = json.loads(raw)
+            raw = json.dumps(have + [dict(t) for t in CARS_TIPS if t["html"] not in {x.get("html") for x in have}],
+                             ensure_ascii=False)
+            await db.kv_set("tips", raw)
+            await db.kv_set("tip_cars", "1")
         except ValueError:
             pass
     if raw and "<b>переведи</b>" not in raw and await db.kv_get("tip_translate") != "1":   # 28.12: 🌐 переводчик
@@ -165,6 +186,11 @@ async def tick(bot: Bot) -> None:
     if not items:
         return
     only = await chosen_chats()
+    try:   # 🚘 подсказки про машины только когда машины включены для всех
+        from bot.cars import logic as cars_logic
+        cars_on = await cars_logic.is_public()
+    except ImportError:
+        cars_on = False
     for chat in await db.list_chats():
         if not chat["approved"] or (only and chat["chat_id"] not in only):
             continue
@@ -184,7 +210,7 @@ async def tick(bot: Bot) -> None:
                 and (not (t.get("draw") or t.get("vision")) or ai.gate is None or ai.gate(chat))
                 and (not t.get("draw") or (draw_on and chat["draw"])) and (not t.get("vision") or vision_on)
                 and (not t.get("main") or (config.IS_MAIN and not config.LITE))
-                and (not t.get("eco") or eco_on)]
+                and (not t.get("eco") or eco_on) and (not t.get("cars") or cars_on)]
         if not pool:
             continue
         idx = int(await db.kv_get(f"tips_idx_{chat['chat_id']}", "0") or 0)

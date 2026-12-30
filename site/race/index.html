@@ -98,7 +98,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
   var cv = $('c'), ctx = cv.getContext('2d'), W = 0, H = 0, DPR = Math.min(2, window.devicePixelRatio || 1);
   function resize() { W = cv.width = Math.round(innerWidth * DPR); H = cv.height = Math.round(innerHeight * DPR); }
   addEventListener('resize', resize); resize();
-  var SEG = 200, ROAD = 2000, CAMH = 1000, DEPTH = 1 / Math.tan(50 * Math.PI / 180), DRAW = 180;
+  var SEG = 200, ROAD = 2000, CAMH = 1000, DEPTH = 1 / Math.tan(50 * Math.PI / 180), DRAW = 180, PZ = 900;
   var segs = [], trackLen = 0, theme = null;
   var THEMES = {
     city: {sky: ['#0b1030', '#5b2a86'], ground: ['#10192b', '#0f1726'], road: ['#2a3348', '#262e42'], rumble: ['#ff3b5c', '#f3f3f3'], lane: '#e8e8e8', city: true, lamps: true},
@@ -133,8 +133,8 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
          off: S.max_speed * sp * (.25 + c.dirt * .025), grip: S.track === 'rain' ? 1.3 : S.track === 'dirt' ? 1.15 : 1,
          nitro: 2, boost: 0, t: 0, run: false, done: false, laps: S.laps, total: S.laps * trackLen, penalty: 0, keys: {L: 0, R: 0},
          rivals: S.racers.filter(function (x) { return x.uid !== S.me; }).map(function (x, i) {
-           return {name: x.name, color: x.color, emoji: x.emoji, pos: (i % 2 ? 1 : -1) * SEG * 1.6 * (1 + Math.floor(i / 2)),
-                   x: [-.55, .55, -.55, .55, 0][i % 5], v: 0, vmax: S.max_speed * x.speed * (.9 + Math.random() * .05)}; })};
+           return {name: x.name, color: x.color, emoji: x.emoji, pos: (i % 2 ? 1 : -1) * SEG * 2.5 * (1 + Math.floor(i / 2)),
+                   x: [.5, -.5, -.5, .5, 0][i % 5], v: 0, vmax: S.max_speed * x.speed * (.9 + Math.random() * .05)}; })};
     ['hud', 'hPos', 'hSpd', 'ctl'].forEach(function (id) { $(id).style.display = ''; });
     $('hTrack').innerHTML = esc(S.track_emoji + ' ' + S.track_name) + '<small id="hLap">Круг 1/' + S.laps + '</small>';
     $('hCar').innerHTML = esc(c.emoji + ' ' + c.name) + '<small>' + esc((S.racers.find(function (x) { return x.uid === S.me; }) || {}).name || '') + '</small>';
@@ -237,10 +237,11 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
   }
   function render() {
     ctx.clearRect(0, 0, W, H); sky();
-    var hz = H * .46, base = seg(G.pos), basePct = (G.pos % SEG) / SEG, dx = -base.curve * basePct, xx = 0, maxy = H;
+    var cam = G.pos - PZ, camMod = ((cam % SEG) + SEG) % SEG;   // камера чуть позади машины: соперники рядом видны
+    var hz = H * .46, base = seg(cam), basePct = camMod / SEG, dx = -base.curve * basePct, xx = 0, maxy = H;
     var camX = G.x * ROAD, list = [];
     for (var n = 0; n < DRAW; n++) {
-      var s = segs[(base.i + n) % segs.length], z1 = n * SEG - (G.pos % SEG), z2 = z1 + SEG;
+      var s = segs[(base.i + n) % segs.length], z1 = n * SEG - camMod, z2 = z1 + SEG;
       if (z1 < 1) z1 = 1;
       var sc1 = DEPTH / z1, sc2 = DEPTH / z2;
       var x1 = W / 2 + (sc1 * (xx - camX)) * W / 2, y1 = hz + sc1 * CAMH * H / 2 * .9, w1 = sc1 * ROAD * W / 2;
@@ -259,7 +260,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
     }
     // соперники
     G.rivals.forEach(function (r) {
-      var rel = ((r.pos - G.pos) % trackLen + trackLen) % trackLen;
+      var rel = ((r.pos - cam) % trackLen + trackLen) % trackLen;
       if (rel > DRAW * SEG * .9 || rel < SEG * .3) return;
       var s = segs[(base.i + Math.floor(rel / SEG)) % segs.length];
       if (!s.sc) return;
