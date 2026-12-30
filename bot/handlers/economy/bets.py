@@ -1,7 +1,8 @@
 """Ставки в чате командами: /slot 1000 (слот 1000), /cube (кубик), /darts (дартс), /bowl (боулинг),
 /ball (баскет), /goal (футбол). Сумма от 100 до 1 000 000, можно «5к», «1млн». Без суммы: правила игры.
-Слоты бот крутит сам. В остальных кидает сам человек: бот присылает нужный кубик (жмёшь и «Отправить»),
-считается один свежий бросок этого человека за 60 секунд, иначе ставка возвращается. Бакси комментирует
+Слоты бот крутит сам. Остальные против Бакси: бот присылает нужный кубик (жмёшь и «Отправить»), после броска
+человека Бакси кидает свой, у кого больше: x1.8, ничья: ставка назад. Считается один свежий бросок этого
+человека за 60 секунд, иначе ставка возвращается. Бакси комментирует
 игры фразой от ИИ так же часто, как влезает в разговор в чате (на 777 всегда). На 777 Бакси
 комментирует (ИИ). Служебные ответы (не хватает, пауза, лимит) сами удаляются через 30 секунд.
 Выключается в настройках чата: Фишки → Ставки. Логика: bot/economy/bets.py."""
@@ -79,7 +80,8 @@ async def on_bet(message: Message, bot: Bot, bet: tuple[str, str], chat_row) -> 
     if game != "slot":   # кидает сам человек: бот даёт нужный кубик, чтобы не искать
         bets.wait_throw(chat_id, user.id, game, amount)
         await escrow.hold(f"b:{chat_id}:{user.id}", chat_id, user.id, amount)   # ♻️ переживёт перезапуск
-        await say(bot, chat_id, f"{emoji} Ставка <b>{catalog.money(amount)}</b> принята", reply_to=message)
+        await say(bot, chat_id, f"{emoji} Ставка <b>{catalog.money(amount)}</b> принята\nКидай, потом брошу я",
+                  reply_to=message)
         try:
             await bot.send_dice(chat_id, emoji=emoji)   # нужный кубик под рукой: нажал и отправил свой
         except Exception:
@@ -100,9 +102,9 @@ async def on_bet(message: Message, bot: Bot, bet: tuple[str, str], chat_row) -> 
 
 
 async def _result(bot: Bot, chat_id: int, user_id: int, name: str, game: str, amount: int, value: int,
-                  reply_to: Message, key: str = "") -> None:
+                  reply_to: Message, key: str = "", bot_value: int | None = None) -> None:
     from bot.economy import escrow
-    win, what, mult = await bets.settle(user_id, amount, game, value)
+    win, what, mult = await bets.settle(user_id, amount, game, value, bot_value)
     await escrow.release(key or f"b:{chat_id}:{user_id}")   # итог подведён: ставка больше не «в воздухе»
     if mult > 1:
         from bot.services import itogi
@@ -113,7 +115,7 @@ async def _result(bot: Bot, chat_id: int, user_id: int, name: str, game: str, am
     elif mult > 1:
         text = f"✅ {who}: {esc(what)}, <b>+{catalog.money(win - amount)}</b>"
     elif mult == 1:
-        text = f"😅 {who}: {esc(what)}"
+        text = f"🤝 {who}: {esc(what)}, ничья, ставка назад" if bot_value is not None else f"😅 {who}: {esc(what)}"
     else:
         text = f"😔 {who}: {esc(what)}, −{catalog.money(amount)}"
     from bot.economy import store
@@ -144,6 +146,8 @@ async def _comment(bot: Bot, chat_id: int, name: str, game: str, amount: int, wi
     title = bets.GAMES[game][1].lower()
     outcome = ("сорвал джекпот 777" if mult >= 25 else f"выиграл {catalog.num(win - amount)}" if mult > 1
                else "отбил ставку" if mult == 1 else f"проиграл {catalog.num(amount)}")
+    if game != "slot":
+        outcome += " в игре против тебя"
     try:
         line = await _ai_line(chat_id, prompts.bet_task(name, title, outcome))
         if line:
@@ -164,7 +168,16 @@ async def throw_filter(message: Message) -> dict | bool:
 
 @router.message(F.chat.type.in_(GROUPS), F.dice, throw_filter)
 async def on_throw(message: Message, bot: Bot, throw: tuple[str, int]) -> None:
+    """Человек кинул, ждём его анимацию, потом кидает Бакси, ждём и сравниваем."""
     game, amount = throw
+    chat_id, mine = message.chat.id, message.dice.value
     await asyncio.sleep(WAIT[game])
-    await _result(bot, message.chat.id, message.from_user.id, name_of(message.from_user), game, amount,
-                  message.dice.value, message)
+    try:
+        answer = await bot.send_dice(chat_id, emoji=bets.GAMES[game][0], reply_parameters=reply_params(message))
+        theirs = answer.dice.value
+    except Exception as exc:   # Бакси не смог кинуть: считаем ничьей, ставка назад
+        log.info("Ответный бросок не кинулся в %s: %s", chat_id, exc)
+        answer, theirs = message, mine
+    await asyncio.sleep(WAIT[game])
+    await _result(bot, chat_id, message.from_user.id, name_of(message.from_user), game, amount, mine, answer,
+                  bot_value=theirs)
