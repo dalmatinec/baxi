@@ -139,7 +139,7 @@ from bot.textutil import humanize, is_laugh, is_mat, parse_birthday, rep_delta  
 
 
 def test_humanize_kills_ai_tells():
-    assert humanize("ну — это «база»…") == "ну - это база..."   # кавычки-ёлочки убираем совсем
+    assert humanize("ну — это «база»…") == "ну, это база..."   # тире с пробелами в запятую, ёлочки убираем
     assert prompts.clean_reply("ну — это «база»", "Марат") == "ну - это база"
     assert prompts.clean_reply("«ну ты дал»", "Марат") == "ну ты дал"
 
