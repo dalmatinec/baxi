@@ -25,7 +25,7 @@ router = Router(name="economy_chat")
 _TAIL = r"(@\w+)?\s*[!?.]*\s*$"
 _AMOUNT = r"\d[\d ]{0,15}(?:[.,]\d+)?\s*(?:кк|к|k|млн)?"   # 1000, 1 000 000, 5к, 2кк, 1,5млн
 COMMANDS = [
-    ("wallet", re.compile(r"^\s*(профиль|мой профиль|кошел[её]к|баланс|ранг|мой ранг|мой уровень|/wallet|/me|/rank|/profile)"
+    ("wallet", re.compile(r"^\s*(профиль|мой профиль|(?:мой )?кошел[её]к|(?:мой )?баланс|ранг|мой ранг|мой уровень|/wallet|/me|/rank|/profile|/balance)"
                           + _TAIL, re.I)),
     ("tops", re.compile(r"^\s*(топы|/top)" + _TAIL, re.I)),
     ("bonus", re.compile(r"^\s*(бонус|/bonus)" + _TAIL, re.I)),
