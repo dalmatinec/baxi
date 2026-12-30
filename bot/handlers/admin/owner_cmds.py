@@ -6,16 +6,17 @@
   /give     выдать монеты людям (можно сразу многим)
   /chats    список чатов
   /maint    режим «меня обновляют»: /maint (на 2 часа), /maint 30 (на 30 минут), /maint off
+  /ban      бан в личке спамеру: /ban 123456, /ban @ник или ответом на пересланное от него. /unban 123456, /bans список
 Работают только в личке и только для OWNER_IDS (фильтр в admin/__init__.py)."""
 
-from aiogram import Bot, Router
-from aiogram.filters import Command
+from aiogram import Bot, F, Router
+from aiogram.filters import Command, CommandObject
 from aiogram.fsm.context import FSMContext
-from aiogram.types import Message
+from aiogram.types import CallbackQuery, Message
 
 from bot import db
 from bot.handlers.admin.common import BACK_MENU, kb, show
-from bot.textutil import short
+from bot.textutil import esc, short
 
 router = Router(name="admin-owner-cmds")
 
@@ -107,3 +108,71 @@ async def cmd_voicetest(message: Message, bot: Bot, state: FSMContext) -> None:
     cur = await voice.settings()
     await bot.send_voice(message.chat.id, BufferedInputFile(audio, "baxi.ogg"),
                          caption=f"🎙 {cur['voice']} · {cur['role'] or 'обычный'} · {cur['speed']}")
+
+
+async def _who(message: Message, arg: str) -> tuple[int, str]:
+    """ID и имя: из числа, @ника (если бот его видел) или ответа на пересланное сообщение."""
+    rt = message.reply_to_message
+    origin = getattr(rt, "forward_origin", None) if rt else None
+    user = getattr(origin, "sender_user", None) if origin else None
+    if user:
+        return user.id, user.full_name
+    t = (arg or "").strip().lstrip("@")
+    if t.isdigit():
+        rows = await db.fetch_all("SELECT name FROM users WHERE user_id = ? LIMIT 1", (int(t),))
+        return int(t), (rows[0]["name"] if rows else t)
+    if t:
+        rows = await db.fetch_all("SELECT user_id, name FROM users WHERE LOWER(username) = LOWER(?) LIMIT 1", (t,))
+        if rows:
+            return rows[0]["user_id"], rows[0]["name"] or t
+    return 0, ""
+
+
+@router.message(Command("ban"))
+async def cmd_ban(message: Message, command: CommandObject, state: FSMContext) -> None:
+    from bot import config
+    from bot.services import dmban
+    await state.clear()
+    uid, name = await _who(message, command.args or "")
+    if not uid:
+        return await message.answer("🚫 Кого забанить в личке? /ban 123456, /ban @ник или ответом на пересланное от него\n"
+                                    "ID видно по /id в чате")
+    if uid in config.OWNER_IDS:
+        return await message.answer("Владельца забанить нельзя")
+    await dmban.ban(uid, name)
+    await message.answer(f"🚫 {esc(name)} (<code>{uid}</code>) в бане в личке: бот ему больше не отвечает. "
+                         f"В чатах всё как было\nРазбан: /unban {uid}", parse_mode="HTML")
+
+
+@router.message(Command("unban"))
+async def cmd_unban(message: Message, command: CommandObject, state: FSMContext) -> None:
+    from bot.services import dmban
+    await state.clear()
+    uid, name = await _who(message, command.args or "")
+    if not uid:
+        return await message.answer("Кого разбанить? /unban 123456")
+    ok = await dmban.unban(uid)
+    await message.answer(f"✅ {esc(name)} разбанен в личке" if ok else "Его нет в бане")
+
+
+@router.message(Command("bans"))
+async def cmd_bans(message: Message, state: FSMContext) -> None:
+    from bot.services import dmban
+    await state.clear()
+    d = await dmban.banned()
+    if not d:
+        return await message.answer("🚫 Бан в личке пуст")
+    lines = ["🚫 <b>Бан в личке</b>", ""] + [f"• {esc(n)} · <code>{i}</code>" for i, n in list(d.items())[:50]]
+    rows = [[(f"✅ {short(n, 14)}", f"dban:u:{i}")] for i, n in list(d.items())[:20]]
+    await show(message, "\n".join(lines), kb(rows + [[BACK_MENU]]))
+
+
+@router.callback_query(F.data.startswith("dban:u:"))
+async def cb_unban(cb: CallbackQuery) -> None:
+    from bot.services import dmban
+    await dmban.unban(int(cb.data.split(":")[2]))
+    await cb.answer("✅ Разбанен", show_alert=True)
+    d = await dmban.banned()
+    lines = ["🚫 <b>Бан в личке</b>", ""] + ([f"• {esc(n)} · <code>{i}</code>" for i, n in list(d.items())[:50]] or ["Пусто"])
+    rows = [[(f"✅ {short(n, 14)}", f"dban:u:{i}")] for i, n in list(d.items())[:20]]
+    await show(cb, "\n".join(lines), kb(rows + [[BACK_MENU]]))

@@ -47,6 +47,9 @@ async def main() -> None:
     await bottom.load()
     bot.session.middleware(bottom.track_requests)   # ⌨️ последний экран в личке; эмодзи на кнопках не прошли: без них
     dp = Dispatcher(storage=MemoryStorage())
+    from bot.services.dmban import DmBan
+    dp.message.outer_middleware(DmBan())          # 🚫 бан в личке: спамерам бот в личке молчит
+    dp.callback_query.outer_middleware(DmBan())
     dp.message.outer_middleware(CommandResetsState())
     dp.message.outer_middleware(GroupTracker())
     dp.message.outer_middleware(SkipStale())   # после перезапуска отвечаем только на сообщения не старше 30 сек
