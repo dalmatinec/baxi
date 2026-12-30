@@ -313,6 +313,7 @@ async def post_groups(bot: Bot, order, pin: bool = False) -> int:
     sent = 0
     target = (order["target"] if "target" in order.keys() else "") or ""
     everyone = await db.list_chats()
+    pending = [c for c in await db.list_chats(active_only=False) if c["active"] and not c["approved"]]
     if target.startswith("pick:"):   # рассылка владельца в выбранные чаты: туда, даже если реклама выключена
         ids = {int(x) for x in target[5:].split(",") if x.lstrip("-").isdigit()}
         chats = [c for c in everyone if c["chat_id"] in ids]
@@ -342,7 +343,9 @@ async def post_groups(bot: Bot, order, pin: bool = False) -> int:
                 failed.append((chat["title"] or str(chat["chat_id"]), _why(exc)))
                 break
         await asyncio.sleep(0.5)
-    STATS[order["id"]] = {"total": len(everyone) if not target.startswith("pick:") else len(chats),
+    pick = target.startswith("pick:")
+    STATS[order["id"]] = {"total": len(chats) if pick else len(everyone) + len(pending),
+                          "pending": [] if pick else [c["title"] or str(c["chat_id"]) for c in pending],
                           "ads_off": [c["title"] or str(c["chat_id"]) for c in ads_off], "failed": failed}
     return sent
 
@@ -350,9 +353,12 @@ async def post_groups(bot: Bot, order, pin: bool = False) -> int:
 def groups_report(oid: int) -> str:
     """Для владельца: почему пост ушёл не во все чаты."""
     st = STATS.pop(oid, None)
-    if not st or (not st["ads_off"] and not st["failed"]):
+    if not st or (not st["ads_off"] and not st["failed"] and not st["pending"]):
         return ""
     lines = [f"\n\n💬 Всего чатов: <b>{st['total']}</b>"]
+    if st["pending"]:
+        lines.append(f"⏳ Не одобрены (заявки), туда реклама не идёт: <b>{len(st['pending'])}</b>")
+        lines += [f"• {esc(t)}" for t in st["pending"][:30]]
     if st["ads_off"]:
         lines.append(f"🔕 Реклама выключена в настройках чата: <b>{len(st['ads_off'])}</b>")
         lines += [f"• {esc(t)}" for t in st["ads_off"][:30]]
