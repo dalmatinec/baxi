@@ -294,30 +294,72 @@ async def mark_paid(bot: Bot, order_id: int, tx: str = "manual") -> None:
 
 # ---------- публикация ----------
 
+# Разбор последней публикации по чатам: заказ -> сколько всего, где выключена реклама, где не вышло и почему
+STATS: dict[int, dict] = {}
+
+
+def _why(exc: Exception) -> str:
+    text = str(exc).lower()
+    if isinstance(exc, TelegramForbiddenError) or "kicked" in text or "not a member" in text:
+        return "бота убрали из чата"
+    if "rights" in text or "not enough" in text or "write" in text:
+        return "нет права писать"
+    if "not found" in text:
+        return "чат удалён"
+    return "ошибка Telegram"
+
+
 async def post_groups(bot: Bot, order, pin: bool = False) -> int:
     sent = 0
     target = (order["target"] if "target" in order.keys() else "") or ""
+    everyone = await db.list_chats()
     if target.startswith("pick:"):   # рассылка владельца в выбранные чаты: туда, даже если реклама выключена
         ids = {int(x) for x in target[5:].split(",") if x.lstrip("-").isdigit()}
-        chats = [c for c in await db.list_chats() if c["chat_id"] in ids]
+        chats = [c for c in everyone if c["chat_id"] in ids]
+        ads_off = []
     else:
-        chats = [c for c in await db.list_chats() if c["ads"]]
+        chats = [c for c in everyone if c["ads"]]
+        ads_off = [c for c in everyone if not c["ads"]]
+    failed: list[tuple[str, str]] = []
     for chat in chats:
-        try:
-            message_id = await send_ad(bot, order, chat["chat_id"])
-            sent += 1
-            if pin:
-                try:
-                    await bot.pin_chat_message(chat["chat_id"], message_id, disable_notification=True)
-                    await db.add_pin(chat["chat_id"], message_id, time.time() + DAY)
-                except Exception as exc:
-                    log.info("Не закрепил в %s (нет права?): %s", chat["chat_id"], exc)
-        except TelegramRetryAfter as exc:
-            await asyncio.sleep(exc.retry_after + 1)
-        except Exception as exc:
-            log.info("Заказ %s не ушёл в чат %s: %s", order["id"], chat["chat_id"], exc)
+        for attempt in range(2):   # при флуд-лимите ждём и пробуем этот же чат ещё раз
+            try:
+                message_id = await send_ad(bot, order, chat["chat_id"])
+                sent += 1
+                if pin:
+                    try:
+                        await bot.pin_chat_message(chat["chat_id"], message_id, disable_notification=True)
+                        await db.add_pin(chat["chat_id"], message_id, time.time() + DAY)
+                    except Exception as exc:
+                        log.info("Не закрепил в %s (нет права?): %s", chat["chat_id"], exc)
+                break
+            except TelegramRetryAfter as exc:
+                await asyncio.sleep(exc.retry_after + 1)
+                if attempt:
+                    failed.append((chat["title"] or str(chat["chat_id"]), "флуд-лимит Telegram"))
+            except Exception as exc:
+                log.info("Заказ %s не ушёл в чат %s: %s", order["id"], chat["chat_id"], exc)
+                failed.append((chat["title"] or str(chat["chat_id"]), _why(exc)))
+                break
         await asyncio.sleep(0.5)
+    STATS[order["id"]] = {"total": len(everyone) if not target.startswith("pick:") else len(chats),
+                          "ads_off": [c["title"] or str(c["chat_id"]) for c in ads_off], "failed": failed}
     return sent
+
+
+def groups_report(oid: int) -> str:
+    """Для владельца: почему пост ушёл не во все чаты."""
+    st = STATS.pop(oid, None)
+    if not st or (not st["ads_off"] and not st["failed"]):
+        return ""
+    lines = [f"\n\n💬 Всего чатов: <b>{st['total']}</b>"]
+    if st["ads_off"]:
+        lines.append(f"🔕 Реклама выключена в настройках чата: <b>{len(st['ads_off'])}</b>")
+        lines += [f"• {esc(t)}" for t in st["ads_off"][:30]]
+    if st["failed"]:
+        lines.append(f"⚠️ Не ушло: <b>{len(st['failed'])}</b>")
+        lines += [f"• {esc(t)}: {why}" for t, why in st["failed"][:30]]
+    return "\n".join(lines)
 
 
 async def broadcast_dm(bot: Bot, order) -> tuple[int, int]:
@@ -424,9 +466,10 @@ async def run_order(bot: Bot, order) -> None:
         await db.update_order(oid, status="done", result=result)
         tail = ""
     if order["price"]:
+        STATS.pop(oid, None)
         await _tell(bot, order["user_id"], f"📣 Реклама по заказу #{oid} вышла: {esc(result)}.{tail}")
     else:
-        await notify.owners(bot, f"📢 Рассылка #{oid} готова: {esc(result)}")
+        await notify.owners(bot, f"📢 Рассылка #{oid} готова: {esc(result)}" + groups_report(oid))
 
 
 async def tick(bot: Bot) -> None:
@@ -434,6 +477,7 @@ async def tick(bot: Bot) -> None:
     for order in await db.orders_by_status("running"):
         if order["runs_left"] > 0 and order["next_run"] <= now:
             sent = await post_groups(bot, order)
+            STATS.pop(order["id"], None)
             left = order["runs_left"] - 1
             await db.update_order(order["id"], runs_left=left, next_run=now + DAY,
                                   status="running" if left else "done")
