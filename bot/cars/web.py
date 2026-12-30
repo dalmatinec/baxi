@@ -31,6 +31,15 @@ def _find(rid: str):
     return next((r for r in RACES.values() if r.rid == rid), None)
 
 
+def body(car: dict) -> str:
+    """Силуэт машины в игре: спорткар, джип или седан."""
+    if car.get("emoji") == "🏎":
+        return "sport"
+    if car.get("emoji") == "🚙" or car.get("dirt", 0) >= 8:
+        return "suv"
+    return "sedan"
+
+
 def min_time(car: dict, track: str) -> float:
     """Быстрее этого машина проехать не может даже идеально."""
     return race.LAPS * LAP_LEN / (MAX_SPEED * race.speed(car, track)) - NITRO_SAVE
@@ -55,16 +64,22 @@ async def api_state(request: web.Request) -> web.Response:
     me = next((x for x in r.racers if x.uid == uid), None)
     t = catalog.TRACKS[r.track]
     racers = [{"uid": x.uid, "name": x.name, "car": x.car["name"], "emoji": x.car["emoji"], "color": COLORS[i % 6],
+               "body": body(x.car),
                "speed": round(race.speed(x.car, r.track), 4), "web": x.web_time is not None,
                "time": x.web_time} for i, x in enumerate(r.racers)]
-    body = {"stage": r.stage, "track": r.track, "track_name": t["name"], "track_emoji": t["emoji"], "hint": t["hint"],
+    out = {"stage": r.stage, "track": r.track, "track_name": t["name"], "track_emoji": t["emoji"], "hint": t["hint"],
             "laps": race.LAPS, "lap_len": LAP_LEN, "max_speed": MAX_SPEED, "seed": abs(hash(r.rid)) % 100000,
             "stake": r.stake, "racers": racers, "me": uid, "in_race": bool(me),
             "can_drive": bool(me) and r.stage == "tactic" and (r.rid, uid) not in _started}
     if me:
-        body["car"] = {k: me.car[k] for k in ("name", "emoji", "acc", "spd", "hand", "dirt")}
-        body["speed"] = round(race.speed(me.car, r.track), 4)
-    return web.json_response(body, headers={"Cache-Control": "no-store"})
+        out["car"] = {k: me.car[k] for k in ("name", "emoji", "acc", "spd", "hand", "dirt")}
+        out["speed"] = round(race.speed(me.car, r.track), 4)
+        out["body"] = body(me.car)
+        from bot.cars import store
+        out["best"] = await store.personal_best(uid)
+        rec = await store.chat_record(r.chat_id)
+        out["record"] = {"time": rec["best"], "name": rec["name"]} if rec else None
+    return web.json_response(out, headers={"Cache-Control": "no-store"})
 
 
 async def api_start(request: web.Request) -> web.Response:
@@ -94,6 +109,9 @@ async def api_finish(request: web.Request) -> web.Response:
     ok = min_time(me.car, r.track) <= got <= 600 and got <= real + 2
     if ok:
         me.web_time = round(got, 2)
+        if r.stake > 0:   # 🧪 тест в рекорды не идёт
+            from bot.cars import store
+            await store.save_record(r.chat_id, uid, me.name, me.web_time, me.car["name"])
     return web.json_response({"ok": ok})
 
 

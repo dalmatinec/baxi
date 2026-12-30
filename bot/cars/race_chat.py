@@ -387,16 +387,11 @@ async def _again(cb: CallbackQuery, bot: Bot, stake: int) -> None:
 
 
 async def _top(cb: CallbackQuery, bot: Bot) -> None:
-    rows = await store.racers_top(cb.message.chat.id)
+    """🏆 Топ гонщиков с кнопками Этот чат и Все чаты (economy/tops.py)."""
+    from bot.handlers.economy import tops
     await cb.answer()
-    if not rows:
-        return await say(bot, cb.message.chat.id, "🏆 Гонщиков пока нет. Начни: гонка 10к",
-                         thread=cb.message.message_thread_id if cb.message.is_topic_message else None)
-    lines = ["🏆 <b>Топ гонщиков</b>", ""]
-    for i, x in enumerate(rows, 1):
-        lines.append(f"{_MEDAL.get(i, f'{i}.')} {esc(x['name'] or 'гонщик')} · <b>{winners_count(x['wins'])}</b> "
-                     f"из {x['races']}" + (f" · 🔥 {x['xp']} XP" if x["xp"] else ""))
-    await say(bot, cb.message.chat.id, "\n".join(lines),
+    text, markup = await tops.render("race", cb.message.chat.id, "c")
+    await say(bot, cb.message.chat.id, text, markup=markup,
               thread=cb.message.message_thread_id if cb.message.is_topic_message else None)
 
 

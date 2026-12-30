@@ -34,6 +34,15 @@ CREATE TABLE IF NOT EXISTS eco_cars (
     main     INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS eco_cars_user ON eco_cars (user_id);
+CREATE TABLE IF NOT EXISTS race_records (
+    chat_id  INTEGER NOT NULL,
+    user_id  INTEGER NOT NULL,
+    name     TEXT    NOT NULL DEFAULT '',
+    best     REAL    NOT NULL,
+    car      TEXT    NOT NULL DEFAULT '',
+    at       REAL    NOT NULL DEFAULT 0,
+    PRIMARY KEY (chat_id, user_id)
+);
 CREATE TABLE IF NOT EXISTS race_stats (
     user_id  INTEGER PRIMARY KEY,
     name     TEXT    NOT NULL DEFAULT '',
@@ -159,3 +168,38 @@ async def racers_top(chat_id: int | None, limit: int = 10) -> list[aiosqlite.Row
     async with conn().execute(f"SELECT * FROM race_stats {where} ORDER BY wins DESC, won DESC LIMIT ?",
                               ((chat_id, limit) if chat_id else (limit,))) as cur:
         return await cur.fetchall()
+
+
+# ---------- рекорды (только время из игры, проверенное сервером) ----------
+
+async def save_record(chat_id: int, user_id: int, name: str, best: float, car: str) -> None:
+    await conn().execute(
+        "INSERT INTO race_records (chat_id, user_id, name, best, car, at) VALUES (?, ?, ?, ?, ?, ?) "
+        "ON CONFLICT(chat_id, user_id) DO UPDATE SET best = MIN(best, excluded.best), name = excluded.name, "
+        "car = CASE WHEN excluded.best < best THEN excluded.car ELSE car END, at = excluded.at",
+        (chat_id, user_id, name, best, car, time.time()))
+    await conn().commit()
+
+
+async def personal_best(user_id: int) -> float:
+    async with conn().execute("SELECT MIN(best) FROM race_records WHERE user_id = ?", (user_id,)) as cur:
+        row = await cur.fetchone()
+    return row[0] or 0
+
+
+async def chat_record(chat_id: int):
+    async with conn().execute("SELECT * FROM race_records WHERE chat_id = ? ORDER BY best LIMIT 1", (chat_id,)) as cur:
+        return await cur.fetchone()
+
+
+async def records_top(chat_id: int | None, limit: int = 10) -> list:
+    """Лучшее время каждого: в этом чате или по всем чатам."""
+    if chat_id:
+        sql, args = "SELECT user_id, name, best, car FROM race_records WHERE chat_id = ? ORDER BY best LIMIT ?", (chat_id, limit)
+    else:
+        sql = ("SELECT r.user_id, r.name, r.best, r.car FROM race_records r JOIN (SELECT user_id, MIN(best) AS b "
+               "FROM race_records GROUP BY user_id) m ON m.user_id = r.user_id AND m.b = r.best "
+               "GROUP BY r.user_id ORDER BY r.best LIMIT ?")
+        args = (limit,)
+    async with conn().execute(sql, args) as cur:
+        return list(await cur.fetchall())

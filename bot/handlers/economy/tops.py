@@ -12,13 +12,13 @@ from bot.db import conn
 from bot.economy import catalog, store
 from bot.handlers.economy.common import MEDALS, clean_name, kb
 from bot.middlewares import GROUPS
-from bot.textutil import mention
+from bot.textutil import esc, mention
 
 log = logging.getLogger(__name__)
 router = Router(name="economy_tops")
 
 TITLES = {"ranks": ("🏅", "Ранги"), "rich": ("💵", "Богачи"), "marr": ("💍", "Пары"), "rep": ("💜", "Репутация"),
-          "quiz": ("🧠", "Викторина"), "bank": ("🏦", "Банк"), "race": ("🏁", "Гонщики")}
+          "quiz": ("🧠", "Викторина"), "bank": ("🏦", "Банк"), "race": ("🏁", "Гонщики"), "rec": ("⏱", "Рекорды гонок")}
 
 
 async def _race_on() -> bool:
@@ -30,7 +30,7 @@ async def _race_on() -> bool:
 
 
 async def menu_rows() -> list:
-    keys = ["ranks", "rich", "marr", "rep", "quiz", "bank"] + (["race"] if await _race_on() else [])
+    keys = ["ranks", "rich", "marr", "rep", "quiz", "bank"] + (["race", "rec"] if await _race_on() else [])
     btns = [(f"{TITLES[k][0]} {TITLES[k][1]}", f"tp:{k}:c") for k in keys]
     return [btns[i:i + 2] for i in range(0, len(btns), 2)]
 
@@ -84,6 +84,11 @@ async def render(kind: str, chat_id: int, scope: str) -> tuple[str, object]:
             from bot.cars import store as cars_store
             rows = await cars_store.racers_top(cid)
             lines = [f"{mention(r['user_id'], clean_name(r['name']))} · <b>{r['wins']}</b> из {r['races']}" for r in rows]
+        elif kind == "rec":
+            from bot.cars import store as cars_store
+            rows = await cars_store.records_top(cid)
+            lines = [f"{mention(r['user_id'], clean_name(r['name']))} · <b>{int(r['best'] // 60)}:{r['best'] % 60:04.1f}</b> · "
+                     f"{esc(r['car'])}" for r in rows]
         text = title + "\n\n" + ("\n".join(f"{MEDALS[i] if i < 3 else f'{i + 1}.'} {x}" for i, x in enumerate(lines))
                                  if lines else "Пока пусто")
     markup = kb([[("💬 Этот чат", f"tp:{kind}:c", "primary" if here else ""),
