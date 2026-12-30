@@ -274,6 +274,12 @@ async def sell_house(user_id: int) -> str | int:
         rest = catalog.HOUSES.get(sw["house"])
         if len(await store.couple_kids(user_id, m["spouse"])) > (rest["kids"] if rest else 0):
             return "Нельзя: детям будет негде жить. Сначала купи дом побольше"
+    try:   # 🚘 машины не влезут в гараж без дома
+        from bot.cars import logic as cars
+        if await cars.over_slots(user_id, ""):
+            return "Нельзя: машинам будет негде стоять. Сначала продай лишние машины"
+    except ImportError:
+        pass
     back = catalog.sell_price(w["house_price"])
     await store.update_wallet(user_id, house="", house_price=0)
     await store.add_coins(user_id, back)

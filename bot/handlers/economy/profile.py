@@ -60,6 +60,7 @@ async def shop_screen(user: User) -> tuple[str, object]:
             "<i>     жирный ник и премиум-эмодзи везде, где бот тебя упоминает</i>\n"
             f"🖼 Стикер профиля · <b>{catalog.short_money(catalog.STICKER_PRICE)}</b>\n"
             "<i>     его видят все, когда пишешь профиль или /me</i>\n"
+            + await _salon_line(user.id) +
             f"🏠 Дома · от <b>{catalog.short_money(cheapest_house)}</b>\n"
             f"🐾 Питомцы · от <b>{catalog.short_money(cheapest_pet)}</b>\n"
             "💳 Монеты · звёздами или криптой")
@@ -67,7 +68,21 @@ async def shop_screen(user: User) -> tuple[str, object]:
              ("🖼 Стикер", "pf:stk")],
             [("🏠 Дома", f"lf:{user.id}:houses:s"), ("🐾 Питомцы", f"lf:{user.id}:pets:s")],
             [("💳 Монеты", "pf:top", "success"), BACK]]
+    if await _salon_line(user.id):   # 🚘 машины: Автосалон и гараж
+        rows.insert(0, [("🚘 Автосалон", f"car:{user.id}:salon", "primary"), ("🅿️ Гараж", f"car:{user.id}:g")])
     return text, kb(rows)
+
+
+async def _salon_line(user_id: int) -> str:
+    try:
+        from bot.cars import logic as cars
+        from bot.cars import store as cars_store
+    except ImportError:
+        return ""
+    if not await cars.allowed(user_id):
+        return ""
+    prices = [c["price"] for c in await cars_store.cars(on_sale_only=True)]
+    return f"🚘 Автосалон · от <b>{catalog.short_money(min(prices))}</b>\n" if prices else ""
 
 
 async def topup_screen() -> tuple[str, object]:

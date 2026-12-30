@@ -32,6 +32,15 @@ def _contest_routers() -> list:
         return []
 
 
+def _cars_routers() -> list:
+    """🚘 Машины и гонки (bot/cars). Нет папки: их нет, остальное работает."""
+    try:
+        from bot.cars import handlers as cars
+        return [cars.router]
+    except ImportError:
+        return []
+
+
 def _from_human(message) -> bool:
     return not (message.from_user and message.from_user.is_bot)
 
@@ -55,7 +64,7 @@ def setup() -> Router:
     full = not config.LITE   # облегчённая версия «для актива»: без денег, игр и гороскопа
     early, mod = _guard_routers()
     routers = [bottom.router, *early, admin.router, members.router, *mod, owner_chat.router, voicetext.router,
-               economy.router if full else None, weather.router if full else None, horo.router if full else None,
+               economy.router if full else None, *(_cars_routers() if full else []), weather.router if full else None, horo.router if full else None,
                commands.router, extras.router, itogi.router if full else None, *_contest_routers(),
                *seasonal.routers(), rand.router if full else None, dossier.router,
                fun.router, games.router if full else None, group.router, stars.router, adshop.router,

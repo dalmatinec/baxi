@@ -75,6 +75,18 @@ def _family_short(fam, single: str = "Не в браке") -> list[str]:
     return out
 
 
+async def _car_line(user_id: int) -> list[str]:
+    """🚘 Главная машина в профиле (если машины включены для этого человека)."""
+    try:
+        from bot.cars import logic as cars
+    except ImportError:
+        return []
+    if not await cars.allowed(user_id):
+        return []
+    car = await cars.main_car(user_id)
+    return [f"{car['emoji']} {esc(car['name'])}"] if car else []
+
+
 async def chat_ranks_lines(user_id: int) -> list[str]:
     """Ранги человека в чатах, где он пишет: для профиля."""
     rows = await store.my_chat_ranks(user_id, limit=3)
@@ -99,7 +111,7 @@ async def profile_values(user: User, chat_id: int = 0) -> dict:
             "прогресс": f"{bar(w['xp'] - lo, hi - lo, 8)} {w['xp'] - lo}/{hi - lo}",
             "бонус": (f"можно забрать 🎁 (+{catalog.money(service.next_bonus(w['streak'] if w['bonus_day'] else 0, lvl))})"
                       if service.bonus_ready(w) else f"забран ✅, серия {w['streak']} дн."),
-            "семья": "\n".join(_family_short(fam)),
+            "семья": "\n".join(_family_short(fam) + await _car_line(user.id)),
             "банк": await _bank_line(user.id),   # брак один на все чаты: в чате и в личке одно и то же
             "плюшки": catalog.perks_text(catalog.perks_for(lvl)),
             "ранги": "\n".join(await chat_ranks_lines(user.id)),

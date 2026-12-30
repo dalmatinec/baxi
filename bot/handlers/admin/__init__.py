@@ -10,6 +10,11 @@ router = Router(name="admin")
 _owner = F.from_user.id.in_(config.OWNER_IDS)
 router.message.filter(F.chat.type == "private", _owner)
 router.callback_query.filter(_owner)
+try:   # 🚘 машины и дома (bot/cars): ввод стикера и цифр раньше других разделов
+    from bot.cars import admin as cars_admin
+    router.include_router(cars_admin.router)
+except ImportError:
+    pass
 try:   # 🎁 конкурсы (bot/contest): первым, чтобы ввод приза и номера не перехватили другие разделы
     from bot.contest import admin as contest_admin
     router.include_router(contest_admin.router)

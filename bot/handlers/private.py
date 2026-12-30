@@ -46,6 +46,9 @@ async def cmd_start(message: Message, bot: Bot, state: FSMContext, command: Comm
     if args in ("profile", "shop") or args.startswith("coins"):  # ссылки из чатов: профиль и магазин в личке
         from bot.handlers.economy.profile import open_profile, open_shop
         return await (open_shop(message) if args == "shop" else open_profile(message))
+    if args == "cars":  # 🚘 кнопка Автосалон из чата
+        from bot.cars.handlers import open_salon
+        return await open_salon(message)
     if args == "nick":  # купил ник в чате: сразу экран настройки
         from bot.handlers.stars import look_screen
         return await look_screen(message, message.from_user)

@@ -114,6 +114,13 @@ async def houses_screen(owner: int, in_chat: bool = False) -> tuple[str, list]:
     for key in catalog.HOUSE_SALE:
         h = catalog.HOUSES[key]
         extra = f" · +{h['bonus']}%" if h["bonus"] else ""
+        try:   # 🚘 места в гараже от дома
+            from bot.cars import catalog as cars_cat
+            from bot.cars import logic as cars
+            if await cars.allowed(owner):
+                extra = f", 🅿️ {cars_cat.BASE_SLOTS + cars_cat.HOUSE_SLOTS.get(key, 0)}" + extra
+        except ImportError:
+            pass
         lines.append(f"{h['emoji']} {h['name']} · <b>{catalog.short_money(h['price'])}</b>\n"
                      f"     {_places(h['kids'], True)}, {_places(h['pets'], False)}{extra}")
         mine = w["house"] and catalog.HOUSE_ORDER.index(w["house"]) >= catalog.HOUSE_ORDER.index(key)

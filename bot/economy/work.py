@@ -48,6 +48,11 @@ async def shift(user_id: int, name: str = "") -> dict | str:
     base = random.randint(*job["pay"])
     senior = seniority_pct(w["job_shifts"])
     pay = base * (100 + senior) / 100 * await life.income_mult(user_id)
+    try:   # 🚘 лучшая машина в гараже: +% к зарплате
+        from bot.cars import logic as cars
+        pay = pay * (100 + await cars.work_bonus(user_id)) / 100
+    except ImportError:
+        pass
     event = ""
     roll = random.uniform(0, 100)
     acc = 0

@@ -127,6 +127,11 @@ async def init() -> None:
     await conn().commit()
     from bot.economy import bank
     await bank.init()   # 🏦 банк: хранение, вклады, кредиты
+    try:   # 🚘 машины и гонки (bot/cars)
+        from bot.cars import store as cars_store
+        await cars_store.init()
+    except ImportError:
+        pass
     await relevel()
 
 
