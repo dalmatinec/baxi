@@ -91,7 +91,7 @@ def lobby_kb(r: Race):
 
 async def _take(user, stake: int) -> str:
     """Проверить и списать ставку: машина, деньги, не просрочен кредит."""
-    if not await logic.allowed(user.id):
+    if not await logic.race_allowed(user.id):
         return "Гонки скоро 🏁"
     car = await logic.main_car(user.id)
     if not car:
@@ -129,12 +129,12 @@ async def race_filter(message: Message, chat_row=None) -> dict | bool:
     if RX_TEST.match(t) and message.from_user.id in config.OWNER_IDS:
         return {"race_amount": -1}
     if RX_HELP.match(t):
-        return {"race_amount": 0} if await logic.allowed(message.from_user.id) else False
+        return {"race_amount": 0} if await logic.race_allowed(message.from_user.id) else False
     m = RX.match(t)
     if not m:
         return False
     amount = bets.parse_amount(m.group(1))
-    if not amount or not await logic.allowed(message.from_user.id):
+    if not amount or not await logic.race_allowed(message.from_user.id):
         return False
     return {"race_amount": amount}
 

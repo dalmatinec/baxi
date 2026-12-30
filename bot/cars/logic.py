@@ -26,6 +26,28 @@ async def allowed(user_id: int) -> bool:
     return user_id in config.OWNER_IDS or await is_public()
 
 
+RACE_KEY = "race_public"   # kv: "1" гонки для всех (вместе с машинами), иначе гоняет только владелец
+_race: bool | None = None
+
+
+async def race_public() -> bool:
+    global _race
+    if _race is None:
+        _race = await db.kv_get(RACE_KEY, "") == "1"
+    return _race
+
+
+async def set_race_public(on: bool) -> None:
+    global _race
+    _race = on
+    await db.kv_set(RACE_KEY, "1" if on else "")
+
+
+async def race_allowed(user_id: int) -> bool:
+    """🏁 Гонки отдельно от машин: можно открыть машины всем, а гонки оставить себе на проверку."""
+    return user_id in config.OWNER_IDS or (await is_public() and await race_public())
+
+
 def short_name(name: str) -> str:
     """Короткое имя для кнопки: Hyundai Solaris → Solaris, Land Cruiser 300 → Land Cruiser."""
     words = name.split()

@@ -42,7 +42,7 @@ CARS_TIPS = [
              "Покажи свою: <b>авто</b>, весь гараж: <b>гараж</b>",
      "buttons": [[["🚘 Автосалон", "https://t.me/{bot}?start=cars", "success"]]], "eco": True, "cars": True},
     {"html": "🏁 Гонки на монеты: напиши <b>гонка 10к</b>, до 6 человек. Ответом на сообщение: дуэль. "
-             "В игре рулишь сам, от первого лица", "buttons": [], "eco": True, "cars": True},
+             "В игре рулишь сам, от первого лица", "buttons": [], "eco": True, "cars": True, "race": True},
     {"html": "💎 Хочешь машину или дом, каких больше нет ни у кого? Своё название и свой стикер: "
              "Автосалон → 💎 Своя машина",
      "buttons": [[["💎 Своя машина", "https://t.me/{bot}?start=cars", "success"]]], "eco": True, "cars": True},
@@ -109,6 +109,17 @@ async def load() -> list[dict]:
                              ensure_ascii=False)
             await db.kv_set("tips", raw)
             await db.kv_set("tip_cars", "1")
+        except ValueError:
+            pass
+    if raw and "<b>гонка 10к</b>" in raw and await db.kv_get("tip_race_flag") != "1":   # 30.12: гонки отдельным тумблером
+        try:
+            items = json.loads(raw)
+            for t in items:
+                if "<b>гонка 10к</b>" in t.get("html", ""):
+                    t["race"] = True
+            raw = json.dumps(items, ensure_ascii=False)
+            await db.kv_set("tips", raw)
+            await db.kv_set("tip_race_flag", "1")
         except ValueError:
             pass
     if raw and "<b>переведи</b>" not in raw and await db.kv_get("tip_translate") != "1":   # 28.12: 🌐 переводчик
@@ -192,8 +203,9 @@ async def tick(bot: Bot) -> None:
     try:   # 🚘 подсказки про машины только когда машины включены для всех
         from bot.cars import logic as cars_logic
         cars_on = await cars_logic.is_public()
+        race_on = cars_on and await cars_logic.race_public()
     except ImportError:
-        cars_on = False
+        cars_on = race_on = False
     for chat in await db.list_chats():
         if not chat["approved"] or (only and chat["chat_id"] not in only):
             continue
@@ -213,7 +225,8 @@ async def tick(bot: Bot) -> None:
                 and (not (t.get("draw") or t.get("vision")) or ai.gate is None or ai.gate(chat))
                 and (not t.get("draw") or (draw_on and chat["draw"])) and (not t.get("vision") or vision_on)
                 and (not t.get("main") or (config.IS_MAIN and not config.LITE))
-                and (not t.get("eco") or eco_on) and (not t.get("cars") or cars_on)]
+                and (not t.get("eco") or eco_on) and (not t.get("cars") or cars_on)
+                and (not t.get("race") or race_on)]
         if not pool:
             continue
         idx = int(await db.kv_get(f"tips_idx_{chat['chat_id']}", "0") or 0)

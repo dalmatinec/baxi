@@ -56,11 +56,15 @@ async def _menu(target) -> None:
     text = ("🚘 <b>Машины и дома</b>\n\n"
             f"🚗 Машин: <b>{len(cars)}</b>" + (f" · ⚠️ без стикера {no_car}" if no_car else " · стикеры у всех ✅") + "\n"
             f"🏠 Домов: <b>{len(eco.HOUSE_SALE)}</b>" + (f" · ⚠️ без стикера {no_house}" if no_house else " · стикеры у всех ✅")
-            + "\n\n" + ("🌍 Машины и гонки <b>видят все</b>" if public else
-                        "🧪 <b>Режим проверки:</b> машины и гонки видишь только ты. Проверь и включи для всех"))
+            + "\n\n" + ("🌍 Машины <b>видят все</b>" if public else
+                        "🧪 <b>Режим проверки:</b> машины и гонки видишь только ты. Проверь и включи для всех")
+            + ("\n🏁 Гонки: <b>для всех</b>" if public and await logic.race_public() else
+               "\n🏁 Гонки: <b>только ты</b> (проверить: гонка тест)" if public else ""))
+    race_on = await logic.race_public()
     rows = [[("🚗 Машины", "cra:cars", "primary"), ("🏠 Стикеры домов", "cra:houses")],
             [("💎 Свои машины и дома", "cra:own")],
             [("🧪 Спрятать, только я", "cra:pub:0") if public else ("🌍 Включить для всех", "cra:pub:1", "success")],
+            [("🏁 Гонки: для всех" if race_on else "🏁 Гонки: только я", "cra:race")],
             [("⬅️ Деньги", "sec:money"), BACK_MENU]]
     await show(target, text, kb(rows))
 
@@ -139,6 +143,14 @@ async def cb_public(cb: CallbackQuery) -> None:
     on = cb.data.endswith("1")
     await logic.set_public(on)
     await cb.answer("🌍 Машины и гонки включены для всех" if on else "🧪 Теперь видишь только ты", show_alert=True)
+    await _menu(cb)
+
+
+@router.callback_query(F.data == "cra:race")
+async def cb_race(cb: CallbackQuery) -> None:
+    on = not await logic.race_public()
+    await logic.set_race_public(on)
+    await cb.answer("🏁 Гонки для всех" if on else "🏁 Гонки только у тебя", show_alert=True)
     await _menu(cb)
 
 
