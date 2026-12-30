@@ -248,7 +248,7 @@ async def on_button(cb: CallbackQuery, bot: Bot) -> None:
 
 async def _button(cb: CallbackQuery, bot: Bot, uid: int, action: str, arg: str) -> None:
     name = name_of(cb.from_user)
-    if action != "v":
+    if action not in ("v", "b"):   # купил: стикер остаётся над покупкой
         await _drop_sticker(bot, uid)
     if action == "salon":
         await cb.answer()
@@ -270,6 +270,7 @@ async def _button(cb: CallbackQuery, bot: Bot, uid: int, action: str, arg: str) 
         res = await logic.buy(uid, arg)
         if isinstance(res, str):
             return await cb.answer(res, show_alert=True)
+        _STK.pop(uid, None)
         c = await store.car(arg)
         await cb.answer()
         w = await eco_store.wallet(uid)

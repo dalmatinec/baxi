@@ -422,8 +422,30 @@ async def _edit(cb: CallbackQuery, text: str, rows: list | None = None) -> None:
         await cb.message.answer(text, parse_mode="HTML", reply_markup=markup)
 
 
+_STK: dict[int, tuple[int, int]] = {}   # стикер дома над карточкой покупки (чат, сообщение), убираем при переходе
+
+
+async def _drop_sticker(bot: Bot, uid: int) -> None:
+    got = _STK.pop(uid, None)
+    if got:
+        try:
+            await bot.delete_message(*got)
+        except Exception:
+            pass
+
+
+async def _house_sticker(key: str) -> str:
+    try:   # 🖼 стикеры домов ставит владелец в админке (bot/cars)
+        from bot.cars import store as cars_store
+        return (await cars_store.house_stickers()).get(key, "")
+    except ImportError:
+        return ""
+
+
 async def _button(cb: CallbackQuery, bot: Bot, user: User, action: str, arg: str, in_chat: bool) -> None:
     uid, name, chat_id = user.id, name_of(user), cb.message.chat.id
+    if action != "hk":   # купил: стикер остаётся над покупкой
+        await _drop_sticker(bot, uid)
     if action == "x":
         await cb.answer()
         try:
@@ -449,14 +471,27 @@ async def _button(cb: CallbackQuery, bot: Bot, user: User, action: str, arg: str
         w = await store.wallet(uid)
         back = catalog.sell_price(w["house_price"]) if w["house"] else 0
         note = f"\nСтарый дом продастся с минусом {100 - catalog.SELL_SHARE}%, вернётся {catalog.money(back)}" if back else ""
-        await _edit(cb, f"{h['emoji']} <b>{h['name']}</b> за <b>{catalog.money(h['price'])}</b>?\n"
-                        f"{_places(h['kids'], True)}, {_places(h['pets'], False)}{note}\n"
-                        f"У тебя: {catalog.money(w['coins'])}",
-                    [[("✅ Купить", _cb(uid, "hk", arg), "success"), ("⬅️ Назад", _cb(uid, "houses"))]])
+        text = (f"{h['emoji']} <b>{h['name']}</b> за <b>{catalog.money(h['price'])}</b>?\n"
+                f"{_places(h['kids'], True)}, {_places(h['pets'], False)}{note}\n"
+                f"У тебя: {catalog.money(w['coins'])}")
+        rows = [[("✅ Купить", _cb(uid, "hk", arg), "success"), ("⬅️ Назад", _cb(uid, "houses"))]]
+        sticker = await _house_sticker(arg)
+        if sticker:   # как выглядит дом: стикер над карточкой, карточку шлём заново под ним
+            try:
+                await cb.answer()
+                s = await bot.send_sticker(chat_id, sticker, message_thread_id=cb.message.message_thread_id
+                                           if cb.message.is_topic_message else None)
+                _STK[uid] = (chat_id, s.message_id)
+                await cb.message.delete()
+                return await cb.message.answer(text, parse_mode="HTML", reply_markup=kb(rows))
+            except Exception as exc:
+                log.info("Дома: стикер не отправился: %s", exc)
+        await _edit(cb, text, rows)
     elif action == "hk":
         res = await life.buy_house(uid, arg)
         if isinstance(res, str):
             return await cb.answer(res, show_alert=True)
+        _STK.pop(uid, None)
         h = catalog.HOUSES[arg]
         await _edit(cb, *await houses_screen(uid, in_chat))
         await say(bot, chat_id, await texts.render("life_house", эмодзи=h["emoji"], кто=mention(uid, name),
