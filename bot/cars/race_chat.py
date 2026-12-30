@@ -9,6 +9,7 @@
 
 import asyncio
 import logging
+import random
 import re
 import time
 from dataclasses import dataclass, field
@@ -30,6 +31,8 @@ router = Router(name="cars-race")
 
 RX = re.compile(r"^\s*(?:/race|гонка)(?:@\w+)?\s+(\d[\d\s.,]*(?:к|кк|k|млн)?)\s*$", re.I)
 RX_HELP = re.compile(r"^\s*/race(?:@\w+)?\s*$", re.I)
+RX_TEST = re.compile(r"^\s*(?:/race|гонка)(?:@\w+)?\s+тест\s*$", re.I)   # 🧪 владелец: гонка с ботами, без ставки
+TEST_BOTS = [("Бот Кексик", "vaz2107"), ("Бот Ворон", "m5"), ("Бот Тапок", "lc300")]
 LOBBY_SEC, TACTIC_SEC, DUEL_SEC, FRAME_SEC = 60, 20, 60, 2.5
 MAX_RACERS = 6
 _MEDAL = {1: "🥇", 2: "🥈", 3: "🥉"}
@@ -122,6 +125,9 @@ async def race_filter(message: Message, chat_row=None) -> dict | bool:
     if not message.from_user or not hooks.enabled(chat_row):
         return False
     t = message.text or ""
+    from bot import config
+    if RX_TEST.match(t) and message.from_user.id in config.OWNER_IDS:
+        return {"race_amount": -1}
     if RX_HELP.match(t):
         return {"race_amount": 0} if await logic.allowed(message.from_user.id) else False
     m = RX.match(t)
@@ -140,6 +146,8 @@ async def on_race(message: Message, bot: Bot, race_amount: int) -> None:
         return await say(bot, chat_id, help_text(), reply_to=message)
     if chat_id in RACES:
         return await say(bot, chat_id, "🏁 В чате уже идёт гонка, дождись финиша", reply_to=message)
+    if race_amount == -1:
+        return await _test_race(bot, message)
     rt = message.reply_to_message
     target = rt.from_user if rt and rt.from_user and not rt.from_user.is_bot and not rt.forum_topic_created else None
     if target and target.id == user.id:
@@ -165,6 +173,22 @@ async def on_race(message: Message, bot: Bot, race_amount: int) -> None:
         sent = await say(bot, chat_id, lobby_text(r), reply_to=message, markup=lobby_kb(r))
     r.msg_id = sent.message_id
     r.task = asyncio.create_task(_wait_start(bot, r))
+
+
+async def _test_race(bot: Bot, message: Message) -> None:
+    """🧪 Гонка владельца с тремя ботами, без ставки и без записи в топ: проверить заезд и игру."""
+    user = message.from_user
+    car = await logic.main_car(user.id) or await store.car("gclass")
+    r = Race(message.chat.id, 0, user.id, thread_of(message), race.pick_track(), rid=f"{abs(message.chat.id)}_{int(time.time())}")
+    r.racers.append(race.Racer(user.id, clean_name(name_of(user)), dict(car)))
+    for i, (name, key) in enumerate(TEST_BOTS):
+        bot_car = await store.car(key)
+        if bot_car:
+            r.racers.append(race.Racer(-(i + 1), name, dict(bot_car), tactic=random.choice(list(race.TACTICS))))
+    RACES[r.chat_id] = r
+    sent = await say(bot, r.chat_id, "🧪 <b>Тестовая гонка</b> с ботами, без ставки\n" + _track_line(r), reply_to=message)
+    r.msg_id = sent.message_id
+    r.task = asyncio.create_task(_start(bot, r))
 
 
 async def _wait_start(bot: Bot, r: Race) -> None:
@@ -238,8 +262,10 @@ async def _finish(bot: Bot, r: Race, order: list) -> None:
     pot = r.stake * len(order)
     await eco_store.add_coins(winner.uid, pot)
     await escrow.release(*(f"r:{r.chat_id}:{x.uid}" for x in order))
-    under = race.underdog(winner, order)
+    under = race.underdog(winner, order) and r.stake > 0
     for x in order:
+        if r.stake <= 0 or x.uid < 0:   # 🧪 тест и боты в топ не идут
+            continue
         await store.race_result(x.uid, x.name, x is winner, pot - r.stake if x is winner else 0,
                                 race.UNDERDOG_XP if (x is winner and under) else 0)
     lines = [f"🏆 <b>{esc(winner.name)} победил!</b>"]
@@ -248,12 +274,16 @@ async def _finish(bot: Bot, r: Race, order: list) -> None:
         lines.append(esc(sub))
     lines.append("")
     for i, x in enumerate(order, 1):
-        tail = f" · <b>+{eco.money(pot - r.stake)}</b>" if x is winner else f" · {x.total:.1f} сек"
+        tail = (f" · <b>+{eco.money(pot - r.stake)}</b>" if x is winner and r.stake else f" · {x.total:.1f} сек")
         game = " 🎮" if x.web_time is not None else ""
-        lines.append(f"{_MEDAL.get(i, f'{i}.')} {mention(x.uid, x.name)}{game}{tail}")
+        who = mention(x.uid, x.name) if x.uid > 0 else esc(x.name)
+        lines.append(f"{_MEDAL.get(i, f'{i}.')} {who}{game}{tail}")
     if under:
         lines += ["", f"🔥 Аутсайдер: <b>+{race.UNDERDOG_XP} XP</b> гонщика"]
     RACES.pop(r.chat_id, None)
+    if not r.stake:
+        lines += ["", "🧪 Тест: без ставки, в топ не идёт. Ещё раз: гонка тест"]
+        return await _edit(bot, r, "\n".join(lines))
     await _edit(bot, r, "\n".join(lines),
                 kb([[("🔁 Реванш", f"rc:again:{r.stake}", "primary"), ("🏆 Топ гонщиков", "rc:top")]]))
 
