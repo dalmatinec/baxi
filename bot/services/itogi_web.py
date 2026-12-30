@@ -4,6 +4,7 @@
 Кто открыл мини-апп, узнаём по initData: Telegram подписывает его токеном бота, подделать нельзя.
 Человек видит только свои итоги и только в чате, из которого открыл (start_param = c<номер чата>)."""
 
+import asyncio
 import hashlib
 import hmac
 import json
@@ -93,6 +94,49 @@ async def api_itogi(request: web.Request) -> web.Response:
                              headers={"Cache-Control": "no-store"})
 
 
+_chats_cache: dict[int, tuple[float, list]] = {}
+
+
+async def api_chats(request: web.Request) -> web.Response:
+    """Мини-апп открыли без чата (кнопка в профиле бота): список чатов, где человек сейчас состоит
+    и писал в этом году. Состоит ли, спрашиваем у Telegram, чужие чаты не показываем."""
+    data = check_init(request.headers.get("X-Init-Data", ""), config.BOT_TOKEN)
+    if not data:
+        return web.json_response({"error": "auth"}, status=403)
+    u = data["user"]
+    uid = int(u["id"])
+    name = (u.get("first_name") or u.get("username") or "друг").split()[0]
+    bot: Bot = request.app["bot"]
+    me = (await bot.me()).username
+    hit = _chats_cache.get(uid)
+    if hit and time.time() - hit[0] < 600:
+        return web.json_response({"name": name, "bot": me, "chats": hit[1]}, headers={"Cache-Control": "no-store"})
+    rows = await db.fetch_all(
+        "SELECT s.chat_id, SUM(s.msgs) AS n, c.title FROM daily_stats s JOIN chats c ON c.chat_id = s.chat_id "
+        "WHERE s.user_id = ? AND s.day >= ? AND s.day < ? AND s.chat_id < 0 AND c.active = 1 "
+        "GROUP BY s.chat_id ORDER BY n DESC LIMIT 15", (uid, itogi.START, itogi.END))
+
+    async def member(chat_id: int) -> bool:
+        try:
+            m = await bot.get_chat_member(chat_id, uid)
+            return m.status not in ("left", "kicked")
+        except Exception:
+            return False
+
+    ok = await asyncio.gather(*(member(r["chat_id"]) for r in rows))
+    out = []
+    for r, yes in zip(rows, ok, strict=True):
+        if not yes or not r["n"]:
+            continue
+        place = await db.fetch_all(
+            "SELECT COUNT(*) AS k FROM (SELECT user_id, SUM(msgs) AS n FROM daily_stats WHERE chat_id = ? "
+            "AND day >= ? AND day < ? GROUP BY user_id HAVING n > ?)", (r["chat_id"], itogi.START, itogi.END, r["n"]))
+        out.append({"c": f"c{abs(r['chat_id'])}", "title": r["title"] or "Чат", "msgs": r["n"],
+                    "place": (place[0]["k"] if place else 0) + 1})
+    _chats_cache[uid] = (time.time(), out)
+    return web.json_response({"name": name, "bot": me, "chats": out}, headers={"Cache-Control": "no-store"})
+
+
 async def api_portrait(request: web.Request) -> web.StreamResponse:
     try:
         chat, user, sig = request.match_info["key"].split("_")
@@ -152,6 +196,7 @@ def make_app(bot: Bot) -> web.Application:
     app = web.Application(client_max_size=64 * 1024)
     app["bot"] = bot
     app.router.add_get("/api/itogi", api_itogi)
+    app.router.add_get("/api/itogi/chats", api_chats)
     app.router.add_post("/api/itogi/share", api_share)
     app.router.add_get("/api/itogi/p/{key}.jpg", api_portrait)
     from bot import seasonal

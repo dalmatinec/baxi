@@ -7,7 +7,7 @@
 <meta name="robots" content="noindex">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&family=Unbounded:wght@600;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&family=Unbounded:wght@600;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:#070a1c;color:#fff;font-family:Manrope,system-ui,sans-serif;overflow:hidden;user-select:none}
@@ -63,6 +63,18 @@ html,body{margin:0;height:100%;background:#070a1c;color:#fff;font-family:Manrope
 .nav{position:absolute;top:0;bottom:0;z-index:5;background:transparent;border:0;padding:0}
 .foot{position:absolute;left:24px;right:24px;bottom:calc(16px + var(--tg-safe-area-inset-bottom,0px));margin:0;text-align:center;font-size:11px;line-height:1.4;opacity:.6;z-index:6}
 .msg{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:32px;text-align:center;font-size:18px;line-height:1.5;z-index:9}
+.pick{position:absolute;inset:0;z-index:8;overflow-y:auto;padding:calc(24px + var(--tg-content-safe-area-inset-top,0px)) 22px 30px}
+.pick .lamps{justify-content:flex-start;margin-bottom:18px}
+.pick h1{margin:8px 0 10px;font-family:Unbounded,sans-serif;font-size:min(10vw,38px);line-height:1.05;font-weight:800}
+.pick .lead{margin:0 0 22px;color:#c9d3ff;font-size:16px;line-height:1.45}
+.chat{display:flex;align-items:center;gap:12px;width:100%;margin:0 0 10px;padding:12px 14px;border:1px solid rgba(255,255,255,.14);border-radius:18px;background:rgba(255,255,255,.08);color:#fff;text-align:left;font:inherit;cursor:pointer}
+.chat:active{transform:scale(.98)}
+.chat .av{flex:none;width:46px;height:46px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#070a1c;font-weight:800;font-size:19px}
+.chat b{display:block;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:56vw}
+.chat small{color:#aeb8e0;font-size:13px}
+.chat .go{margin-left:auto;color:#ffd166;font-size:24px}
+.pick .note2{margin:14px 0 0;text-align:center;color:#7f89b5;font-size:12.5px}
+.pick .add{display:block;margin:20px 0 0;padding:15px;border-radius:16px;background:#ffd166;color:#070a1c;text-align:center;font-weight:800;font-size:16px;text-decoration:none}
 .spin{width:42px;height:42px;border-radius:50%;border:4px solid rgba(255,255,255,.2);border-top-color:#ffd166;animation:spin 1s linear infinite;margin-bottom:18px}
 </style>
 </head>
@@ -100,9 +112,11 @@ html,body{margin:0;height:100%;background:#070a1c;color:#fff;font-family:Manrope
   function fail(text) { msg.style.display = 'flex'; msg.innerHTML = esc(text); }
 
   var init = tg ? tg.initData : '';
-  if (!init) { fail('Открой итоги через кнопку 🎁 Мои итоги в чате с Бакси'); return; }
-  var param = (tg.initDataUnsafe && tg.initDataUnsafe.start_param) || '';
+  var param = (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) || '';
   if (param.charAt(0) === 'b') { location.replace('/bag/' + location.search + location.hash); return; }   // 🎁 мешок Деда Мороза
+  // с 1 января 2027 (полночь по Алматы) итоги закрыты: кнопка открывает сайт Бакси
+  if (Date.now() >= Date.UTC(2026, 11, 31, 19, 0)) { location.replace('/baxi'); return; }
+  if (!init) { fail('Открой итоги через кнопку 🎁 Мои итоги в чате с Бакси'); return; }
   var api = '/api/itogi?c=' + encodeURIComponent(param);
 
   function load(cb) {
@@ -251,7 +265,45 @@ html,body{margin:0;height:100%;background:#070a1c;color:#fff;font-family:Manrope
     };
   }
 
-  load(start);
+  var COLORS = ['#ef476f', '#06d6a0', '#ffd166', '#4cc9f0', '#b388ff', '#ff9f1c'];
+  function lamps() { return '<div class="lamps">' + ['#ffd166', '#ef476f', '#06d6a0', '#4cc9f0', '#ffd166', '#ef476f'].map(function (c, i) {
+    return '<i style="background:' + c + ';animation-delay:' + (i * .3) + 's"></i>'; }).join('') + '</div>'; }
+  // открыли без чата (кнопка в профиле бота): выбрать чат из тех, где человек состоит
+  function picker() {
+    fetch('/api/itogi/chats', {headers: {'X-Init-Data': init}, cache: 'no-store'}).then(function (r) {
+      if (r.status === 403) throw 'auth';
+      if (!r.ok) throw 'down';
+      return r.json();
+    }).then(function (d) {
+      msg.style.display = 'none';
+      var bl = document.querySelectorAll('.blob'), pp = PAL[3];
+      for (var q = 0; q < 3; q++) bl[q].style.background = pp[q];
+      var box = document.createElement('div'); box.className = 'pick';
+      if (!d.chats.length) {
+        box.style.cssText = 'display:flex;flex-direction:column;justify-content:center;text-align:center';
+        box.innerHTML = lamps().replace('class="lamps"', 'class="lamps" style="justify-content:center"') + '<h1>Пока пусто</h1>' +
+          '<p class="lead">Добавь Бакси в свой чат, и в следующем году тут будут твои итоги</p>' +
+          '<a class="add" href="https://t.me/' + esc(d.bot) + '?startgroup=add">➕ Добавить в чат</a>';
+      } else {
+        box.innerHTML = lamps() + '<h1>Твой 2026<br>в чатах</h1><p class="lead">' + esc(d.name) +
+          ', выбери чат, и Бакси покажет, каким был твой год там 🎁</p>' + d.chats.map(function (c, i) {
+            return '<button class="chat" data-c="' + esc(c.c) + '"><span class="av" style="background:' + COLORS[i % COLORS.length] + '">' +
+              esc((c.title.replace(/[^\p{L}\p{N}]/gu, '').charAt(0) || '★').toUpperCase()) + '</span><span><b>' + esc(c.title) + '</b><small>' +
+              num(c.msgs) + ' ' + plural(c.msgs, 'сообщение', 'сообщения', 'сообщений') + ' · ' + c.place + ' место</small></span><span class="go">›</span></button>';
+          }).join('') + '<p class="note2">Только чаты, где ты есть и писал в этом году</p>';
+      }
+      app.appendChild(box);
+      [].forEach.call(box.querySelectorAll('.chat'), function (b) {
+        b.onclick = function () {
+          param = b.getAttribute('data-c'); api = '/api/itogi?c=' + encodeURIComponent(param);
+          box.remove(); msg.style.display = 'flex'; msg.innerHTML = '<div class="spin"></div>Бакси считает твой год...';
+          load(start);
+        };
+      });
+    }).catch(function (e) { fail(e === 'auth' ? 'Открой заново через кнопку бота' : 'Итоги сейчас недоступны, попробуй чуть позже'); });
+  }
+
+  if (param) load(start); else picker();
 })();
 </script>
 </body>
