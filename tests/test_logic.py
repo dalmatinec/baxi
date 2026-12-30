@@ -505,13 +505,13 @@ def test_rates_parse():
 
 def test_dice_duel():
     bets = pytest.importorskip("bot.economy.bets")
-    assert bets.duel("cube", 5, 3) == (1.8, "5 против 3")
+    assert bets.duel("cube", 5, 3) == (1.8, "5, у Бакси 3")
     assert bets.duel("cube", 2, 6)[0] == 0
     assert bets.duel("darts", 4, 4)[0] == 1
-    assert bets.duel("ball", 5, 2) == (1.8, "попал против мимо")
+    assert bets.duel("ball", 5, 2) == (1.8, "попал, у Бакси мимо")
     assert bets.duel("ball", 4, 5)[0] == 1          # оба попали: ничья
     assert bets.duel("goal", 1, 2)[0] == 1          # оба мимо: ничья
-    assert bets.duel("goal", 2, 3) == (0, "мимо против гол")
+    assert bets.duel("goal", 2, 3) == (0, "мимо, у Бакси гол")
     # в среднем назад меньше ставки, но не грабёж
     for game, sides in (("cube", 6), ("darts", 6), ("bowl", 6), ("ball", 5), ("goal", 5)):
         ev = sum(bets.duel(game, a, b)[0] for a in range(1, sides + 1) for b in range(1, sides + 1)) / sides ** 2

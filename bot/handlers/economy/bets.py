@@ -1,7 +1,7 @@
 """Ставки в чате командами: /slot 1000 (слот 1000), /cube (кубик), /darts (дартс), /bowl (боулинг),
 /ball (баскет), /goal (футбол). Сумма от 100 до 1 000 000, можно «5к», «1млн». Без суммы: правила игры.
-Слоты бот крутит сам. Остальные против Бакси: бот присылает нужный кубик (жмёшь и «Отправить»), после броска
-человека Бакси кидает свой, у кого больше: x1.8, ничья: ставка назад. Считается один свежий бросок этого
+Слоты бот крутит сам. Остальные против Бакси: Бакси кидает первым (его бросок и есть нужный кубик: жмёшь
+и «Отправить»), потом кидает человек, у кого больше: x1.8, ничья: ставка назад. Бакси кидает один раз. Считается один свежий бросок этого
 человека за 60 секунд, иначе ставка возвращается. Бакси комментирует
 игры фразой от ИИ так же часто, как влезает в разговор в чате (на 777 всегда). На 777 Бакси
 комментирует (ИИ). Служебные ответы (не хватает, пауза, лимит) сами удаляются через 30 секунд.
@@ -77,15 +77,18 @@ async def on_bet(message: Message, bot: Bot, bet: tuple[str, str], chat_row) -> 
     if why:
         return await temp(bot, chat_id, why, message)
     from bot.economy import escrow
-    if game != "slot":   # кидает сам человек: бот даёт нужный кубик, чтобы не искать
-        bets.wait_throw(chat_id, user.id, game, amount)
-        await escrow.hold(f"b:{chat_id}:{user.id}", chat_id, user.id, amount)   # ♻️ переживёт перезапуск
-        await say(bot, chat_id, f"{emoji} Ставка <b>{catalog.money(amount)}</b> принята\nКидай, потом брошу я",
+    if game != "slot":   # против Бакси: он кидает первым, его кубик и есть подсказка, чем кидать
+        await say(bot, chat_id, f"{emoji} Ставка <b>{catalog.money(amount)}</b> принята\nКидаю первым, потом ты",
                   reply_to=message)
         try:
-            await bot.send_dice(chat_id, emoji=emoji)   # нужный кубик под рукой: нажал и отправил свой
-        except Exception:
-            pass
+            first = await bot.send_dice(chat_id, emoji=emoji)
+        except Exception as exc:   # не удалось кинуть: возвращаем ставку
+            from bot.economy import store
+            await store.add_coins(user.id, amount)
+            log.info("Бросок Бакси не кинулся в %s: %s", chat_id, exc)
+            return
+        bets.wait_throw(chat_id, user.id, game, amount, first.dice.value)
+        await escrow.hold(f"b:{chat_id}:{user.id}", chat_id, user.id, amount)   # ♻️ переживёт перезапуск
         return
     key = f"s:{chat_id}:{user.id}:{message.message_id}"
     await escrow.hold(key, chat_id, user.id, amount)   # ♻️ слоты крутятся: если бот перезапустится, ставка вернётся
@@ -167,17 +170,9 @@ async def throw_filter(message: Message) -> dict | bool:
 
 
 @router.message(F.chat.type.in_(GROUPS), F.dice, throw_filter)
-async def on_throw(message: Message, bot: Bot, throw: tuple[str, int]) -> None:
-    """Человек кинул, ждём его анимацию, потом кидает Бакси, ждём и сравниваем."""
-    game, amount = throw
-    chat_id, mine = message.chat.id, message.dice.value
+async def on_throw(message: Message, bot: Bot, throw: tuple[str, int, int]) -> None:
+    """Бакси уже кинул первым, теперь бросок человека: ждём его анимацию и сравниваем."""
+    game, amount, theirs = throw
     await asyncio.sleep(WAIT[game])
-    try:
-        answer = await bot.send_dice(chat_id, emoji=bets.GAMES[game][0], reply_parameters=reply_params(message))
-        theirs = answer.dice.value
-    except Exception as exc:   # Бакси не смог кинуть: считаем ничьей, ставка назад
-        log.info("Ответный бросок не кинулся в %s: %s", chat_id, exc)
-        answer, theirs = message, mine
-    await asyncio.sleep(WAIT[game])
-    await _result(bot, chat_id, message.from_user.id, name_of(message.from_user), game, amount, mine, answer,
-                  bot_value=theirs)
+    await _result(bot, message.chat.id, message.from_user.id, name_of(message.from_user), game, amount,
+                  message.dice.value, message, bot_value=theirs)

@@ -1,7 +1,7 @@
 """Ставки на игры Telegram без самого Telegram: проверки, списание, расчёт выигрыша по выпавшему значению.
 
-Слоты крутит сам бот. Остальные игры против Бакси: после ставки бот присылает нужный кубик, человек жмёт на него
-и «Отправить», потом Бакси кидает свой. У кого больше, тот выиграл: x1.8, ничья: ставка назад. В баскетболе и
+Слоты крутит сам бот. Остальные игры против Бакси: после ставки Бакси кидает первым (это и есть его бросок,
+жмёшь на него и «Отправить», чтобы кинуть свой), потом кидает человек. У кого больше, тот выиграл: x1.8, ничья: ставка назад. В баскетболе и
 футболе сравнивается попал или мимо. Считается только свежий бросок этого человека тем же эмодзи (не пересланный,
 не через бота), в течение 60 секунд, иначе ставка возвращается. Слоты без паузы и лимитов, у бросков не больше 6 в минуту.
 Ставка списывается сразу, одним запросом, до броска. Лимиты: от 100 до 1 000 000, пауза 10 секунд,
@@ -113,32 +113,32 @@ def duel(game: str, mine: int, bots: int) -> tuple[float, str]:
     a, wa = duel_score(game, mine)
     b, wb = duel_score(game, bots)
     mult = DUEL_WIN if a > b else 1 if a == b else 0
-    return mult, f"{wa} против {wb}"
+    return mult, f"{wa}, у Бакси {wb}"
 
 
-# ставки, где кидает сам человек (всё, кроме слотов): (чат, человек) → (игра, сумма, когда)
-PENDING: dict[tuple[int, int], tuple[str, int, float]] = {}
+# ставки против Бакси (всё, кроме слотов): (чат, человек) → (игра, сумма, когда, бросок Бакси)
+PENDING: dict[tuple[int, int], tuple[str, int, float, int]] = {}
 CHAT_MAX = 10                    # не больше 10 бросков в ожидании в чате одновременно (слоты без лимита)
 
 
 def chat_busy(chat_id: int) -> bool:
     now = time.time()
-    waiting = sum(1 for (c, _), (_, _, ts) in PENDING.items() if c == chat_id and now - ts <= THROW_TTL)
+    waiting = sum(1 for (c, _), item in PENDING.items() if c == chat_id and now - item[2] <= THROW_TTL)
     return waiting >= CHAT_MAX
 THROW_TTL = 60   # столько ждём бросок, потом ставку возвращаем
 
 
-def wait_throw(chat_id: int, user_id: int, game: str, amount: int) -> None:
-    PENDING[(chat_id, user_id)] = (game, amount, time.time())
+def wait_throw(chat_id: int, user_id: int, game: str, amount: int, bot_value: int) -> None:
+    PENDING[(chat_id, user_id)] = (game, amount, time.time(), bot_value)
 
 
-def take_throw(chat_id: int, user_id: int, emoji: str) -> tuple[str, int] | None:
-    """Бросок человека: если он ждал этот бросок, отдаём (игра, сумма) и снимаем ожидание."""
+def take_throw(chat_id: int, user_id: int, emoji: str) -> tuple[str, int, int] | None:
+    """Бросок человека: если он ждал этот бросок, отдаём (игра, сумма, бросок Бакси) и снимаем ожидание."""
     item = PENDING.get((chat_id, user_id))
     if not item or GAMES[item[0]][0] != emoji or time.time() - item[2] > THROW_TTL:
         return None
     PENDING.pop((chat_id, user_id), None)
-    return item[0], item[1]
+    return item[0], item[1], item[3]
 
 
 def has_throw(chat_id: int, user_id: int) -> bool:
@@ -149,7 +149,7 @@ def has_throw(chat_id: int, user_id: int) -> bool:
 async def refund_expired() -> list[tuple[int, int, int]]:
     """Не кинул за 60 секунд: возвращаем ставку. [(чат, человек, сумма)]."""
     out = []
-    for (chat_id, user_id), (_game, amount, ts) in list(PENDING.items()):
+    for (chat_id, user_id), (_game, amount, ts, _bv) in list(PENDING.items()):
         if time.time() - ts > THROW_TTL:
             PENDING.pop((chat_id, user_id), None)
             await store.add_coins(user_id, amount)
