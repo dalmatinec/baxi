@@ -157,6 +157,24 @@ async def cb_check(cb: CallbackQuery, bot: Bot) -> None:
         await cb.answer("✅ Оплата найдена!")
 
 
+@router.callback_query(F.data.startswith("ord:st:"))
+async def cb_stars(cb: CallbackQuery, bot: Bot) -> None:
+    """⭐ Оплатить заказ звёздами: счёт Telegram, после оплаты заказ как оплаченный USDT (stars.apply → mark_paid)."""
+    from aiogram.types import LabeledPrice
+    oid = int(cb.data.split(":")[2])
+    order = await db.get_order(oid)
+    if not order or order["user_id"] != cb.from_user.id:
+        return await cb.answer()
+    if order["status"] != "awaiting":
+        return await cb.answer("Этот заказ уже оплачен или закрыт", show_alert=True)
+    stars = adorders.stars_for(order)
+    if not stars:
+        return await cb.answer("Звёздами этот заказ не оплатить", show_alert=True)
+    await cb.answer()
+    await bot.send_invoice(cb.from_user.id, title=f"Заказ #{oid}"[:32], description=(order["title"] or "Заказ")[:255],
+                           payload=f"o{oid}", currency="XTR", prices=[LabeledPrice(label=f"Заказ #{oid}", amount=stars)])
+
+
 @router.callback_query(F.data.startswith("ord:x:"))
 async def cb_cancel(cb: CallbackQuery) -> None:
     """✖️ Отменить счёт: неоплаченный заказ закрываем, сообщение со счётом убираем, назад в меню."""

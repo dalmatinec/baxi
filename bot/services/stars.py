@@ -104,6 +104,10 @@ async def check(bot: Bot, raw_payload: str, buyer_id: int) -> str | None:
     p = parse_payload(raw_payload)
     if p["item"] in ("own_car", "own_house"):   # 💎 своя машина или дом звёздами
         return None
+    if p["item"].startswith("o") and p["item"][1:].isdigit():   # 🧾 заказ (аренда, реклама, свой бот) звёздами
+        from bot import db
+        order = await db.get_order(int(p["item"][1:]))
+        return None if order and order["status"] == "awaiting" else "Этот счёт уже оплачен или закрыт"
     if p["item"].startswith("pc") and p["item"][2:].isdigit():   # 💳 монеты: пакет или своя сумма
         from bot.pay import logic as pay
         coins = int(p["item"][2:])
@@ -122,6 +126,10 @@ async def apply(bot: Bot, raw_payload: str, buyer_id: int, buyer_name: str) -> s
     """Выполняет покупку. Возвращает, что ответить покупателю в личке."""
     p = parse_payload(raw_payload)
     item = p["item"]
+    if item.startswith("o") and item[1:].isdigit():   # 🧾 заказ звёздами: дальше как оплаченный USDT
+        from bot.services import adorders
+        await adorders.mark_paid(bot, int(item[1:]), "stars")
+        return "⭐ Оплата звёздами получена"
     if item in ("own_car", "own_house"):   # 💎 своя машина или дом: заявка владельцу
         from bot.pay.handlers import start_own
         return (await start_own(bot, buyer_id, buyer_name, item, "звёздами"))[0]

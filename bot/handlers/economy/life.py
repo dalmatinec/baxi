@@ -101,6 +101,8 @@ async def home_screen(owner: int, name: str, in_chat: bool, chat_id: int = 0) ->
 
 
 def _places(n: int, kids: bool) -> str:
+    if kids and n == 0:
+        return "без детей"
     if kids:
         return f"{n} {'ребёнок' if n == 1 else 'детей' if n >= 5 else 'ребёнка'}"
     return f"{n} {'питомец' if n == 1 else 'питомцев' if n >= 5 else 'питомца'}"

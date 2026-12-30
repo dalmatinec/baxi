@@ -45,8 +45,8 @@ async def init() -> None:
 
 
 async def create(user_id: int, name: str, kind: str, via: str) -> int:
-    cur = await conn().execute("INSERT INTO own_items (user_id, name, kind, via, created) VALUES (?, ?, ?, ?, ?)",
-                               (user_id, name, kind, via, time.time()))
+    cur = await conn().execute("INSERT INTO own_items (user_id, name, kind, via, base, created) VALUES (?, ?, ?, ?, ?, ?)",
+                               (user_id, name, kind, via, "private", time.time()))
     await conn().commit()
     WISH_WAIT[user_id] = cur.lastrowid
     return cur.lastrowid

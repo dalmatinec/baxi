@@ -90,11 +90,29 @@ def pay_text(order) -> str:
         lines += ["🔺 TRC20:", f"<code>{config.PAY_TRON_ADDRESS}</code>", ""]
     lines.append(f"⚠️ USDT только в сети выбранного адреса. Проверяю сам, на оплату {PAY_HOURS} ч. "
                  "Возврата после выдачи нет.")
+    if stars_for(order):
+        lines.append(f"⭐ Или звёздами Telegram: {stars_for(order)} ⭐, это на 30% дороже (доля Telegram), зато сразу.")
     return "\n".join(lines)
 
 
+def stars_for(order) -> int:
+    """⭐ Цена заказа звёздами: доллары по курсу (bot/pay) плюс 30%. 0: звёздами нельзя (монеты и товары платятся отдельно)."""
+    if order["kind"] in ("coins", "item"):
+        return 0
+    try:
+        import math
+
+        from bot.pay import logic as pay
+        return math.ceil(float(order["price"]) / pay.CFG["usd_per_star"] * (100 + pay.STARS_MARKUP) / 100)
+    except ImportError:
+        return 0
+
+
 def pay_kb(order) -> InlineKeyboardMarkup:
+    stars = stars_for(order)
     return InlineKeyboardMarkup(inline_keyboard=[
+        *([[InlineKeyboardButton(text=f"⭐ Звёздами · {stars}", callback_data=f"ord:st:{order['id']}",
+                                 style="primary")]] if stars else []),
         [InlineKeyboardButton(text="🔄 Я оплатил, проверить", callback_data=f"ord:chk:{order['id']}",
                               style="success")],
         [InlineKeyboardButton(text="📜 Правила", callback_data="sc:terms"),

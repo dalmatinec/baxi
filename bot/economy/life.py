@@ -181,8 +181,10 @@ async def propose_baby(chat_id: int, a: int, a_name: str) -> str | Offer:
         return "Дети только в браке: сначала /marry"
     if not fam.house:
         return "👶 Детям нужен дом\nКупить: /family → 🏠 Дома"
+    if fam.kids_max == 0:
+        return f"{fam.house['emoji']} В доме {fam.house['name']} детям нет места. Нужен дом побольше: /house"
     if len(fam.kids) >= fam.kids_max:
-        return (f"В доме «{fam.house['name']}» места на {fam.kids_max} "
+        return (f"{fam.house['emoji']} В доме {fam.house['name']} места на {fam.kids_max} "
                 f"{'ребёнка' if fam.kids_max == 1 else 'детей'}. Нужен дом побольше")
     if await store.birth_pair(a, fam.spouse["user_id"]):
         return "🤰 Вы уже ждёте ребёнка"

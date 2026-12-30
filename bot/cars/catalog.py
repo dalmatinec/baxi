@@ -18,7 +18,7 @@ CARS = [
 
 SELL_SHARE = 70          # продать машину: 70% цены покупки, как дом
 BASE_SLOTS = 1           # место в гараже есть у всех, даже без дома
-HOUSE_SLOTS = {"room": 0, "flat": 1, "town": 2, "cottage": 3, "villa": 4, "mansion": 5}   # + к местам от дома
+HOUSE_SLOTS = {"room": 0, "rv": 1, "flat": 1, "town": 2, "private": 2, "cottage": 3, "villa": 4, "mansion": 5}   # + к местам
 
 STATS = [("acc", "⚡", "Разгон"), ("spd", "🏁", "Скорость"), ("hand", "🎯", "Руль"), ("dirt", "🪨", "Грязь")]
 
