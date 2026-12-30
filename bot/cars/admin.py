@@ -52,6 +52,7 @@ async def _menu(target) -> None:
             + "\n\n" + ("🌍 Машины и гонки <b>видят все</b>" if public else
                         "🧪 <b>Режим проверки:</b> машины и гонки видишь только ты. Проверь и включи для всех"))
     rows = [[("🚗 Машины", "cra:cars", "primary"), ("🏠 Стикеры домов", "cra:houses")],
+            [("💎 Свои машины и дома", "cra:own")],
             [("🧪 Спрятать, только я", "cra:pub:0") if public else ("🌍 Включить для всех", "cra:pub:1", "success")],
             [("⬅️ Деньги", "sec:money"), BACK_MENU]]
     await show(target, text, kb(rows))

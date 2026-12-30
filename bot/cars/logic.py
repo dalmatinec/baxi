@@ -55,7 +55,7 @@ async def buy(user_id: int, key: str) -> str | int:
     mine = await store.garage(user_id)
     if any(c["car"] == key for c in mine):
         return "Такая машина уже есть в гараже"
-    if len(mine) >= await slots(user_id):
+    if parked(mine) >= await slots(user_id):
         return "🅿️ Нет места в гараже. Продай машину или купи дом побольше"
     if not await eco_store.spend(user_id, car["price"]):
         w = await eco_store.wallet(user_id)
@@ -63,11 +63,19 @@ async def buy(user_id: int, key: str) -> str | int:
     return await store.add_owned(user_id, key, car["price"], main=not mine)
 
 
+def parked(cars) -> int:
+    """Сколько мест в гараже занято: 💎 свои машины место не занимают."""
+    return sum(1 for c in cars if not c["owner_uid"])
+
+
 async def sell(user_id: int, row_id: int) -> str | int:
     """Продать машину за 70% цены покупки. Главной стала проданная: главной станет самая дорогая из оставшихся."""
     row = await store.owned(row_id)
     if not row or row["user_id"] != user_id:
         return "Этой машины у тебя нет"
+    car = await store.car(row["car"])
+    if car and car["owner_uid"]:
+        return "💎 Свою машину продать нельзя, она навсегда"
     back = sell_price(row["price"])
     await store.remove_owned(row_id)
     await eco_store.add_coins(user_id, back)
@@ -96,4 +104,4 @@ async def garage_value(user_id: int) -> int:
 
 async def over_slots(user_id: int, house_key: str) -> bool:
     """Продаёт дом или меняет на меньший: машины не влезут в новый гараж."""
-    return len(await store.garage(user_id)) > slots_for(house_key)
+    return parked(await store.garage(user_id)) > slots_for(house_key)

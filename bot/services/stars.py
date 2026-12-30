@@ -102,6 +102,11 @@ def parse_payload(p: str) -> dict:
 async def check(bot: Bot, raw_payload: str, buyer_id: int) -> str | None:
     """Проверка перед оплатой. Строка: почему нельзя купить. None: можно."""
     p = parse_payload(raw_payload)
+    if p["item"].startswith("pc") and p["item"][2:].isdigit():   # 💳 монеты: пакет или своя сумма
+        from bot.pay import logic as pay
+        coins = int(p["item"][2:])
+        ok = coins in pay.CFG["packs"] or pay.CFG["min_coins"] <= coins <= pay.CFG["max_coins"]
+        return None if ok else "Такой суммы больше нет"
     if p["item"].startswith("p") and p["item"][1:].isdigit():   # 🛒 товар владельца
         from bot.services import products
         prod = await products.get(int(p["item"][1:]))
@@ -115,6 +120,9 @@ async def apply(bot: Bot, raw_payload: str, buyer_id: int, buyer_name: str) -> s
     """Выполняет покупку. Возвращает, что ответить покупателю в личке."""
     p = parse_payload(raw_payload)
     item = p["item"]
+    if item.startswith("pc") and item[2:].isdigit():   # 💳 монеты: пакет или своя сумма
+        from bot.economy import hooks
+        return await hooks.paid_coins(bot, buyer_id, buyer_name, int(item[2:]))
     if item.startswith("p") and item[1:].isdigit():
         from bot.services import products
         prod = await products.get(int(item[1:]))

@@ -59,7 +59,7 @@ async def garage_text(uid: int, name: str, in_chat: bool) -> str:
     w = await eco_store.wallet(uid)
     cars = await store.garage(uid)
     lines = [f"🚘 <b>Гараж</b> · {mention(uid, name) if in_chat else esc(name)}",
-             f"🅿️ Мест: <b>{len(cars)} из {logic.slots_for(w['house'])}</b> · {house_slots_text(w['house'])}", ""]
+             f"🅿️ Мест: <b>{logic.parked(cars)} из {logic.slots_for(w['house'])}</b> · {house_slots_text(w['house'])}", ""]
     if not cars:
         lines.append("Пока пусто. Машины в Автосалоне, в личке бота: Магазин → 🚘 Автосалон")
     for c in cars:
@@ -74,9 +74,10 @@ async def garage_text(uid: int, name: str, in_chat: bool) -> str:
 
 async def salon_screen(uid: int) -> tuple[str, list]:
     w = await eco_store.wallet(uid)
-    mine = {c["car"] for c in await store.garage(uid)}
+    owned = await store.garage(uid)
+    mine = {c["car"] for c in owned}
     cars = await store.cars(on_sale_only=True)
-    lines = ["🚘 <b>Автосалон</b>", f"🅿️ Гараж: <b>{len(mine)} из {logic.slots_for(w['house'])}</b> · "
+    lines = ["🚘 <b>Автосалон</b>", f"🅿️ Гараж: <b>{logic.parked(owned)} из {logic.slots_for(w['house'])}</b> · "
              f"{house_slots_text(w['house'])}", f"👛 На руках: <b>{eco.money(w['coins'])}</b>", ""]
     buttons = []
     for c in cars:
@@ -85,6 +86,10 @@ async def salon_screen(uid: int) -> tuple[str, list]:
     if mine:
         lines += ["", "<i>✅ уже в гараже</i>"]
     rows = [buttons[i:i + 2] for i in range(0, len(buttons), 2)]
+    from bot.pay import logic as pay
+    if pay.manual_on():   # 💎 своя машина и дом за USDT: только если в админке есть кошелёк
+        lines += ["", "💎 <b>Своя машина</b> и <b>свой дом</b> · только у тебя"]
+        rows.append([("💎 Своя машина", "pay:own:own_car", "primary"), ("🏠 Свой дом", "pay:own:own_house", "primary")])
     rows.append([("🚘 Мой гараж", _cb(uid, "g")), ("⬅️ Магазин", "pf:shop")])
     return "\n".join(lines), rows
 
@@ -94,7 +99,7 @@ async def card_screen(uid: int, key: str) -> tuple[str, list, str]:
     w = await eco_store.wallet(uid)
     mine = await store.garage(uid)
     have = any(m["car"] == key for m in mine)
-    free = len(mine) < logic.slots_for(w["house"])
+    free = logic.parked(mine) < logic.slots_for(w["house"])
     lines = [f"{c['emoji']} <b>{esc(c['name'])}</b>", f"💵 Цена: <b>{eco.money(c['price'])}</b>"]
     if c["bonus"]:
         lines.append(f"📈 К работе: <b>+{c['bonus']}%</b>")
@@ -119,7 +124,7 @@ async def garage_screen(uid: int, name: str) -> tuple[str, list]:
 
 
 async def sell_screen(uid: int) -> tuple[str, list]:
-    cars = await store.garage(uid)
+    cars = [c for c in await store.garage(uid) if not c["owner_uid"]]
     lines = ["💸 <b>Продать машину</b>", f"<i>Вернётся {catalog.SELL_SHARE}% от цены покупки</i>", ""]
     btns = []
     for c in cars:
@@ -168,6 +173,8 @@ async def on_cars(message: Message, bot: Bot, carcmd: str) -> None:
             await _sticker(bot, message, car["sticker"])
             rest = len(await store.garage(uid)) - 1
             lines = [f"{car['emoji']} <b>{esc(car['name'])}</b> · {mention(uid, name)}"]
+            if car["owner_uid"]:
+                lines.append("✨ Эксклюзив, одна такая")
             if car["bonus"]:
                 lines.append(f"📈 +{car['bonus']}% к работе")
             if rest:
@@ -178,15 +185,16 @@ async def on_cars(message: Message, bot: Bot, carcmd: str) -> None:
                       markup=salon_btn if uid == message.from_user.id else None)
         elif carcmd == "home":
             w = await eco_store.wallet(uid)
-            h = eco.HOUSES.get(w["house"])
+            from bot.cars import own
+            h = await own.house_view(uid, w["house"])
             if not h:
                 return await say(bot, message.chat.id, f"🏠 У {mention(uid, name)} пока нет дома\n<i>Дома: /house</i>",
                                  reply_to=message)
-            await _sticker(bot, message, (await store.house_stickers()).get(w["house"], ""))
+            await _sticker(bot, message, h["sticker"])
             kids = len(await eco_store.kids_of(uid))
             pets = len(await eco_store.animals_of(uid))
-            cars = len(await store.garage(uid))
-            lines = [f"{h['emoji']} <b>{h['name']}</b> · {mention(uid, name)}",
+            cars = logic.parked(await store.garage(uid))
+            lines = [f"{h['emoji']} <b>{esc(h['name'])}</b> · {mention(uid, name)}"] + (["✨ Эксклюзив, один такой"] if h["own"] else []) + [
                      f"👶 Дети: {kids} из {h['kids']}", f"🐾 Питомцы: {pets} из {h['pets']}",
                      f"🅿️ Гараж: {cars} из {logic.slots_for(w['house'])}"]
             if h["bonus"]:
@@ -267,7 +275,7 @@ async def _button(cb: CallbackQuery, bot: Bot, uid: int, action: str, arg: str) 
         c = await store.car(arg)
         await cb.answer()
         w = await eco_store.wallet(uid)
-        n = len(await store.garage(uid))
+        n = logic.parked(await store.garage(uid))
         await _edit(cb, f"🎉 <b>{esc(c['name'])}</b> теперь твой!\n🅿️ Гараж: <b>{n} из {logic.slots_for(w['house'])}</b>\n\n"
                         "<i>Покажи в чате: авто</i>",
                     [[("🚘 Мой гараж", _cb(uid, "g")), ("⬅️ Автосалон", _cb(uid, "salon"))]])

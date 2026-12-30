@@ -12,7 +12,9 @@ router.message.filter(F.chat.type == "private", _owner)
 router.callback_query.filter(_owner)
 try:   # 🚘 машины и дома (bot/cars): ввод стикера и цифр раньше других разделов
     from bot.cars import admin as cars_admin
-    router.include_router(cars_admin.router)
+    from bot.cars import own_admin
+    from bot.pay import admin as pay_admin
+    router.include_routers(cars_admin.router, own_admin.router, pay_admin.router)
 except ImportError:
     pass
 try:   # 🎁 конкурсы (bot/contest): первым, чтобы ввод приза и номера не перехватили другие разделы

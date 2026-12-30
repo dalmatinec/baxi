@@ -85,12 +85,14 @@ async def _salon_line(user_id: int) -> str:
     return f"🚘 Автосалон · от <b>{catalog.short_money(min(prices))}</b>\n" if prices else ""
 
 
-async def topup_screen() -> tuple[str, object]:
-    """🛒 Товары владельца: у каждого кнопки звёздами и/или кошельком."""
+async def topup_screen(skip_coins: bool = False) -> tuple[str, object]:
+    """🛒 Товары владельца: у каждого кнопки звёздами и/или кошельком. skip_coins: без пакетов монет (они в 💳 Монеты)."""
     from bot.services import products
     rows, lines = [], []
     wallet = adorders.can_pay()
     for p in await products.listing(enabled_only=True):
+        if skip_coins and p["kind"] == "coins":
+            continue
         btns = []
         if p["stars"]:
             btns.append((f"{short(p['title'], 16)} · {p['stars']} ⭐", f"pf:pst:{p['id']}"))
@@ -105,7 +107,7 @@ async def topup_screen() -> tuple[str, object]:
     if rows:
         text += ("\n\n⭐ звёзды Telegram, $ USDT на кошелёк. 💵 игровые: их нельзя вывести или обменять, "
                  "возврата после выдачи нет.")
-    return text, kb(rows + [[("📜 Правила", "sc:terms"), BACK]])
+    return text, kb(rows + [[("📜 Правила", "sc:terms"), ("⬅️ Монеты", "pf:top") if skip_coins else BACK]])
 
 
 async def about_screen(bot: Bot) -> tuple[str, object]:
@@ -241,7 +243,14 @@ async def _button(cb: CallbackQuery, bot: Bot, state: FSMContext, user: User, ac
         await cb.answer("стикер убран")
         await show(cb, *await look_menu(user))
     elif action == "top":
-        await show(cb, *await topup_screen())
+        try:   # 💳 новые цены монет и своя сумма (bot/pay)
+            from bot.pay.handlers import coins_screen
+            text, rows = await coins_screen(user.id)
+            return await show(cb, text, kb(rows))
+        except ImportError:
+            await show(cb, *await topup_screen())
+    elif action == "prod":
+        await show(cb, *await topup_screen(skip_coins=True))
     elif action == "st":
         item = (await stars.items_map()).get(parts[2])
         if not item:

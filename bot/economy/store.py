@@ -132,6 +132,11 @@ async def init() -> None:
         await cars_store.init()
     except ImportError:
         pass
+    try:   # 💳 покупки за деньги: цены, курс, заявки USDT (bot/pay)
+        from bot.pay import logic as pay
+        await pay.init()
+    except ImportError:
+        pass
     await relevel()
 
 

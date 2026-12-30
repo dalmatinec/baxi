@@ -46,10 +46,14 @@ class Family:
     kids: list = field(default_factory=list)
     animals: list = field(default_factory=list)
     chat_id: int = 0
+    own_title: str = ""             # 💎 свой дом (bot/cars/own.py): своё название вместо обычного
 
     @property
     def house(self) -> dict | None:
-        return catalog.HOUSES.get(self.home)
+        h = catalog.HOUSES.get(self.home)
+        if h and self.own_title:
+            return {**h, "name": self.own_title, "emoji": "💎"}
+        return h
 
     @property
     def kids_max(self) -> int:
@@ -72,7 +76,18 @@ async def family(user_id: int, chat_id: int = 0, name: str = "") -> Family:
     spouse = await store.wallet(m["spouse"]) if m else None
     kids = await store.couple_kids(user_id, m["spouse"]) if m else []
     animals = await store.animals_of(user_id, m["spouse"] if m else 0)
-    return Family(me, spouse, m["since"] if m else 0, best_home(me, spouse), kids, animals, m["chat_id"] if m else 0)
+    home = best_home(me, spouse)
+    own_title = ""
+    try:   # 💎 свой дом у кого-то из пары, и он же дом семьи
+        from bot.cars import own
+        for w in (me, spouse):
+            mine = await own.own_house(w["user_id"]) if w is not None else None
+            if mine and mine["base"] == home and w["house"] == home:
+                own_title = mine["title"]
+                break
+    except ImportError:
+        pass
+    return Family(me, spouse, m["since"] if m else 0, home, kids, animals, m["chat_id"] if m else 0, own_title)
 
 
 def married_word(spouse_name: str) -> str:
@@ -245,6 +260,8 @@ async def buy_house(user_id: int, key: str) -> str | int:
     house = catalog.HOUSES.get(key)
     if not house or house.get("old"):
         return "Такого дома нет"
+    if await _has_own_house(user_id):
+        return "💎 У тебя свой дом, его не заменить"
     w = await store.wallet(user_id)
     old = w["house"]
     if old and catalog.HOUSE_ORDER.index(old) >= catalog.HOUSE_ORDER.index(key):
@@ -263,7 +280,17 @@ async def buy_house(user_id: int, key: str) -> str | int:
     return back
 
 
+async def _has_own_house(user_id: int) -> bool:
+    try:
+        from bot.cars import own
+        return bool(await own.own_house(user_id))
+    except ImportError:
+        return False
+
+
 async def sell_house(user_id: int) -> str | int:
+    if await _has_own_house(user_id):
+        return "💎 Свой дом продать нельзя, он навсегда"
     w = await store.wallet(user_id)
     if not w["house"]:
         return "У тебя нет своего дома"

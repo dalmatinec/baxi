@@ -47,6 +47,8 @@ CREATE TABLE IF NOT EXISTS race_stats (
 
 async def init() -> None:
     await conn().executescript(SCHEMA)
+    from bot.cars import own
+    await own.init()   # 💎 свои машины и дома (колонка owner_uid в каталоге)
     for i, (key, name, emoji, price, bonus, acc, spd, hand, dirt) in enumerate(catalog.CARS):
         await conn().execute("INSERT OR IGNORE INTO cars_catalog (key, name, emoji, price, bonus, acc, spd, hand, dirt, pos) "
                              "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", (key, name, emoji, price, bonus, acc, spd, hand, dirt, i))
@@ -56,7 +58,8 @@ async def init() -> None:
 # ---------- каталог ----------
 
 async def cars(on_sale_only: bool = False) -> list[aiosqlite.Row]:
-    sql = "SELECT * FROM cars_catalog" + (" WHERE on_sale = 1" if on_sale_only else "") + " ORDER BY price, pos"
+    sql = ("SELECT * FROM cars_catalog WHERE owner_uid = 0" + (" AND on_sale = 1" if on_sale_only else "")
+           + " ORDER BY price, pos")
     async with conn().execute(sql) as cur:
         return await cur.fetchall()
 
