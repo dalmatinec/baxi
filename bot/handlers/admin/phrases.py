@@ -34,6 +34,8 @@ async def _menu(target) -> None:
             for i in range(0, len(items), 2)]
     rows.append([(f"🖼 Стикеры · {n.get('sticker', 0)}", "ph:v:sticker:0"), (f"🎞 Гифки · {n.get('gif', 0)}", "ph:v:gif:0")])
     rows.append([("➕ Добавить стикеры и гифки", "ph:add:media")])
+    if not config.LITE:   # 🚘 стикеры машин и домов (bot/cars/admin.py)
+        rows.append([("🚘 Машины", "cra:cars:ph"), ("🏠 Дома", "cra:houses:ph")])
     from bot.handlers.admin.library import load as lib_load
     rows.append([(f"📁 Заготовки · {len(await lib_load())}", "lib:menu")])
     back = back_for(target.from_user.id, "ph", BACK_MENU)

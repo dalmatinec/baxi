@@ -24,6 +24,13 @@ router.message.filter(F.from_user.id.in_(config.OWNER_IDS))
 router.callback_query.filter(F.from_user.id.in_(config.OWNER_IDS))
 
 
+_FROM: dict[int, str] = {}   # откуда пришли в машины и дома: ph (Фразы и стикеры) или меню машин
+
+
+def _back_btn(uid: int) -> tuple:
+    return ("⬅️ Фразы, стикеры", "ph:menu") if _FROM.get(uid) == "ph" else ("⬅️ Назад", "cra:menu")
+
+
 class CarsEdit(StatesGroup):
     value = State()     # число или текст для поля машины
     sticker = State()   # стикер или картинка
@@ -59,6 +66,7 @@ async def _menu(target) -> None:
 
 
 async def _cars(target) -> None:
+    uid = target.from_user.id
     cars = await store.cars()
     lines = [f"🚗 <b>Машины</b> · {len(cars)}", ""]
     btns = []
@@ -69,7 +77,7 @@ async def _cars(target) -> None:
         btns.append((f"{c['emoji']} {_short(c['name'])}" + ("" if c["sticker"] else " ⚠️"), f"cra:c:{c['key']}"))
     lines += ["", "<i>🖼 стикер есть · ⚠️ нет стикера</i>"]
     rows = [btns[i:i + 2] for i in range(0, len(btns), 2)]
-    rows.append([("➕ Новая машина", "cra:e:new:-", "success"), ("⬅️ Назад", "cra:menu")])
+    rows.append([("➕ Новая машина", "cra:e:new:-", "success"), _back_btn(uid)])
     await show(target, "\n".join(lines), kb(rows))
 
 
@@ -99,25 +107,30 @@ async def _houses(target) -> None:
         lines.append(f"{h['emoji']} {h['name']} · " + ("🖼" if k in stk else "⚠️ нет стикера"))
         btns.append((f"{h['emoji']} {h['name']}" + ("" if k in stk else " ⚠️"), f"cra:s:h_{k}"))
     rows = [btns[i:i + 2] for i in range(0, len(btns), 2)]
-    rows.append([("⬅️ Назад", "cra:menu")])
+    rows.append([_back_btn(target.from_user.id)])
     await show(target, "\n".join(lines), kb(rows))
 
 
 @router.callback_query(F.data == "cra:menu")
 async def cb_menu(cb: CallbackQuery, state: FSMContext) -> None:
     await state.clear()
+    _FROM.pop(cb.from_user.id, None)
     await _menu(cb)
 
 
-@router.callback_query(F.data == "cra:cars")
+@router.callback_query(F.data.in_({"cra:cars", "cra:cars:ph"}))
 async def cb_cars(cb: CallbackQuery, state: FSMContext) -> None:
     await state.clear()
+    if cb.data.endswith(":ph"):
+        _FROM[cb.from_user.id] = "ph"
     await _cars(cb)
 
 
-@router.callback_query(F.data == "cra:houses")
+@router.callback_query(F.data.in_({"cra:houses", "cra:houses:ph"}))
 async def cb_houses(cb: CallbackQuery, state: FSMContext) -> None:
     await state.clear()
+    if cb.data.endswith(":ph"):
+        _FROM[cb.from_user.id] = "ph"
     await _houses(cb)
 
 

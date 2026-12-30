@@ -73,24 +73,30 @@ async def method_screen(bot: Bot, coins: int) -> tuple[str, list]:
                               [("⬅️ Монеты", "pay:coins")]]
 
 
-def own_screen(kind: str) -> tuple[str, list]:
+async def own_screen(bot: Bot, kind: str) -> tuple[str, list]:
     usd = logic.CFG["own_car_usd" if kind == "own_car" else "own_house_usd"]
+    stars = logic.own_stars(kind)
+    label = "Своя машина" if kind == "own_car" else "Свой дом"
+    link = await bot.create_invoice_link(title=f"💎 {label}", description=f"💎 {label} в Бакси: своё название и стикер",
+                                         payload=kind, currency="XTR", prices=[LabeledPrice(label=label, amount=stars)])
+    price = (f"💲 USDT: <b>{logic.usd_text(usd)} $</b>\n" if logic.manual_on() else "") + \
+        f"⭐ Звёздами: <b>{stars} ⭐</b> <i>(на {logic.STARS_MARKUP}% дороже, это доля Telegram)</i>"
     if kind == "own_car":
         text = ("💎 <b>Своя машина</b>\n\nМашина, которой больше ни у кого нет:\n✏️ Своё название\n🖼 Свой стикер\n"
                 "🏁 Характеристики как у топовых\n📈 +5% к работе\n🅿️ Места в гараже не занимает\n"
                 "💎 Значок эксклюзива в профиле и в гонках\n\n"
                 "После оплаты напишешь, какую хочешь: марку, цвет, как назвать. Название и стикер сделает владелец бота, "
-                "обычно в течение суток\n\n"
-                f"💲 Цена: <b>{logic.usd_text(usd)} USDT</b>\n"
+                "обычно в течение суток\n\n" + price + "\n\n"
                 "<i>Делается под тебя, поэтому возврата нет после подтверждения оплаты</i>")
     else:
         text = ("🏠 <b>Свой дом</b>\n\nДом, которого больше ни у кого нет:\n✏️ Своё название\n🖼 Свой стикер\n"
                 "👶 Места для детей, питомцев и машин как у большого дома\n💎 Значок эксклюзива\n\n"
                 "После оплаты напишешь, какой хочешь. Название и стикер сделает владелец бота, обычно в течение суток\n\n"
-                f"💲 Цена: <b>{logic.usd_text(usd)} USDT</b>\n"
-                "<i>Делается под тебя, поэтому возврата нет после подтверждения оплаты</i>")
-    return text, [[(f"💲 Оплатить {logic.usd_text(usd)} USDT", f"pay:u:{kind}:0", "success")],
-                  [("📜 Правила", "pay:terms"), ("⬅️ Автосалон", "pay:salon")]]
+                + price + "\n\n<i>Делается под тебя, поэтому возврата нет после подтверждения оплаты</i>")
+    row = [(f"⭐ {stars}", link, "success")]
+    if logic.manual_on():
+        row.append((f"💲 {logic.usd_text(usd)} USDT", f"pay:u:{kind}:0"))
+    return text, [row, [("📜 Правила", "pay:terms"), ("⬅️ Автосалон", "pay:salon")]]
 
 
 def bill_text(req) -> str:
@@ -151,9 +157,9 @@ async def on_button(cb: CallbackQuery, bot: Bot) -> None:
             from bot.cars.handlers import salon_screen
             return await _show(cb, *await salon_screen(user.id))
         if action == "own":
-            if not logic.manual_on():
-                return await cb.answer("Скоро 💎", show_alert=True)
-            return await _show(cb, *own_screen(parts[2]))
+            if parts[2] not in ("own_car", "own_house"):
+                return await cb.answer()
+            return await _show(cb, *await own_screen(bot, parts[2]))
         if action == "u":
             return await _usdt(cb, bot, parts[2], int(parts[3]))
         if action == "sent":
@@ -246,16 +252,20 @@ async def deliver(bot: Bot, req) -> None:
         from bot.economy import hooks
         text = await hooks.paid_coins(bot, uid, req["name"], req["amount"])
         return await _tell(bot, uid, f"✅ Оплата по заявке #{req['id']} подтверждена!\n\n" + text)
-    from bot.cars import own
-    kind = "car" if req["kind"] == "own_car" else "house"
-    item = await own.create(uid, req["name"], kind, f"USDT, заявка #{req['id']}")
-    what = "какую машину" if kind == "car" else "какой дом"
-    await _tell(bot, uid, f"✅ <b>Оплата подтверждена!</b>\n\nНапиши одним сообщением, {what} хочешь: "
-                          + ("марку, цвет, как назвать." if kind == "car" else "какой он, как назвать.")
-                          + "\nНазвание и стикер сделает владелец бота, потом всё появится у тебя",
-                kb([[("✍️ Написать пожелание", f"own:w:{item}")]]))
-    from bot.cars import own_admin
+    text, item = await start_own(bot, uid, req["name"], req["kind"], f"USDT, заявка #{req['id']}")
+    await _tell(bot, uid, text, kb([[("✍️ Пожелание", f"own:w:{item}")]]))
+
+
+async def start_own(bot: Bot, uid: int, name: str, kind: str, via: str) -> tuple[str, int]:
+    """Оплачено (USDT или звёзды): заявка владельцу, покупателю текст «напиши пожелание»."""
+    from bot.cars import own, own_admin
+    k = "car" if kind == "own_car" else "house"
+    item = await own.create(uid, name, k, via)
     await own_admin.notify_new(bot, item)
+    what = "какую машину" if k == "car" else "какой дом"
+    return (f"✅ <b>Оплата подтверждена!</b>\n\nНапиши одним сообщением, {what} хочешь: "
+            + ("марку, цвет, как назвать." if k == "car" else "какой он, как назвать.")
+            + "\nНазвание и стикер сделает владелец бота, обычно в течение суток"), item
 
 
 async def _tell(bot: Bot, uid: int, text: str, markup=None) -> None:

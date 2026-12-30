@@ -88,26 +88,26 @@ async def _salon_line(user_id: int) -> str:
 async def topup_screen(skip_coins: bool = False) -> tuple[str, object]:
     """🛒 Товары владельца: у каждого кнопки звёздами и/или кошельком. skip_coins: без пакетов монет (они в 💳 Монеты)."""
     from bot.services import products
-    rows, lines = [], []
+    rows, lines, btns = [], [], []
     wallet = adorders.can_pay()
     for p in await products.listing(enabled_only=True):
         if skip_coins and p["kind"] == "coins":
             continue
-        btns = []
-        if p["stars"]:
-            btns.append((f"{short(p['title'], 16)} · {p['stars']} ⭐", f"pf:pst:{p['id']}"))
-        if p["usd"] and wallet:
-            btns.append((f"{short(p['title'], 16)} · {p['usd']:g}$", f"pf:pcx:{p['id']}"))
-        if btns:
-            rows.append(btns)
-            if p["descr"]:   # описание только у тех, где оно есть: пакеты монет понятны по кнопке
-                lines.append(f"• <b>{esc(p['title'])}</b>: {esc(p['descr'])}")
+        if p["stars"] or (p["usd"] and wallet):   # короткая кнопка с названием, цены внутри карточки
+            btns.append((short(p["title"], 30), f"pf:pc:{p['id']}"))
+            lines.append(f"• <b>{esc(p['title'])}</b> · {products.price_text(p) if wallet else str(p['stars']) + ' ⭐'}"
+                         + (f"\n   <i>{esc(p['descr'])}</i>" if p["descr"] else ""))
+    for b in btns:   # короткие по 2 в ряд, длинное название отдельным рядом, чтобы не обрезалось
+        if len(b[0]) <= 16 and rows and len(rows[-1]) == 1 and len(rows[-1][0][0]) <= 16:
+            rows[-1].append(b)
+        else:
+            rows.append([b])
     text = "🛒 <b>Товары</b>\n\n" + ("\n".join(lines) if lines else "Выбирай ниже 👇" if rows
                                      else "Пока ничего нет, загляни позже.")
     if rows:
         text += ("\n\n⭐ звёзды Telegram, $ USDT на кошелёк. 💵 игровые: их нельзя вывести или обменять, "
                  "возврата после выдачи нет.")
-    return text, kb(rows + [[("📜 Правила", "sc:terms"), ("⬅️ Монеты", "pf:top") if skip_coins else BACK]])
+    return text, kb(rows + [[("📜 Правила", "pay:terms"), ("⬅️ Монеты", "pf:top") if skip_coins else BACK]])
 
 
 async def about_screen(bot: Bot) -> tuple[str, object]:
@@ -259,6 +259,21 @@ async def _button(cb: CallbackQuery, bot: Bot, state: FSMContext, user: User, ac
         await bot.send_invoice(user.id, title=item["title"][:32], description=stars.item_text(parts[2])[:255],
                                payload=parts[2], currency="XTR",
                                prices=[LabeledPrice(label=item["title"][:32], amount=item["stars"])])
+    elif action == "pc":   # 🛒 карточка товара: оплата звёздами или USDT короткими кнопками
+        from bot.services import products
+        p = await products.get(int(parts[2])) if parts[2].isdigit() else None
+        if not p or not p["enabled"]:
+            return await cb.answer("Товар больше не продаётся", show_alert=True)
+        row = []
+        if p["stars"]:
+            link = await bot.create_invoice_link(title=p["title"][:32], description=products.invoice_text(p),
+                                                 payload=f"p{p['id']}", currency="XTR",
+                                                 prices=[LabeledPrice(label=p["title"][:32], amount=p["stars"])])
+            row.append((f"⭐ {p['stars']}", link, "success"))
+        if p["usd"] and adorders.can_pay():
+            row.append((f"💲 {p['usd']:g} USDT", f"pf:pcx:{p['id']}"))
+        await show(cb, products.card_text(p, products.price_text(p)),
+                   kb([row, [("📜 Правила", "pay:terms"), ("⬅️ Назад", "pf:prod")]]))
     elif action in ("pst", "pcx"):   # 🛒 товар владельца: звёздами или кошельком
         from bot.services import products
         p = await products.get(int(parts[2])) if parts[2].isdigit() else None

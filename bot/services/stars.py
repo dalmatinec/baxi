@@ -102,6 +102,8 @@ def parse_payload(p: str) -> dict:
 async def check(bot: Bot, raw_payload: str, buyer_id: int) -> str | None:
     """Проверка перед оплатой. Строка: почему нельзя купить. None: можно."""
     p = parse_payload(raw_payload)
+    if p["item"] in ("own_car", "own_house"):   # 💎 своя машина или дом звёздами
+        return None
     if p["item"].startswith("pc") and p["item"][2:].isdigit():   # 💳 монеты: пакет или своя сумма
         from bot.pay import logic as pay
         coins = int(p["item"][2:])
@@ -120,6 +122,9 @@ async def apply(bot: Bot, raw_payload: str, buyer_id: int, buyer_name: str) -> s
     """Выполняет покупку. Возвращает, что ответить покупателю в личке."""
     p = parse_payload(raw_payload)
     item = p["item"]
+    if item in ("own_car", "own_house"):   # 💎 своя машина или дом: заявка владельцу
+        from bot.pay.handlers import start_own
+        return (await start_own(bot, buyer_id, buyer_name, item, "звёздами"))[0]
     if item.startswith("pc") and item[2:].isdigit():   # 💳 монеты: пакет или своя сумма
         from bot.economy import hooks
         return await hooks.paid_coins(bot, buyer_id, buyer_name, int(item[2:]))

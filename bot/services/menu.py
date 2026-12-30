@@ -58,9 +58,9 @@ async def load(key: str) -> dict:
             text = row["text_html"].replace(anchor, anchor + "• ответь на сообщение: <b>переведи</b> или <b>транслит</b>\n", 1)
             await db.save_screen("help", text, row["photo"], json.loads(row["buttons"]))
             row = await db.get_screen(key)
-    if key == "terms" and row and await db.kv_get("terms_v2") != "1":   # 30.12: новые правила оплаты, один раз
+    if key == "terms" and row and await db.kv_get("terms_v3") != "1":   # 30.12: новые правила оплаты, один раз
         await db.save_screen("terms", screens.defaults()["terms"]["text"], row["photo"], json.loads(row["buttons"]))
-        await db.kv_set("terms_v2", "1")
+        await db.kv_set("terms_v3", "1")
         row = await db.get_screen(key)
     if row:
         from bot.textutil import typed_tags

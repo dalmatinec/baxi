@@ -52,6 +52,15 @@ async def save_cfg(**fields) -> None:
     await db.kv_set("pay_cfg", json.dumps({k: CFG[k] for k in DEFAULTS}))
 
 
+STARS_MARKUP = 30   # 💎 своё звёздами на 30% дороже, чем USDT (Telegram берёт свою долю)
+
+
+def own_stars(kind: str) -> int:
+    """Цена своей машины или дома в звёздах: цена в USDT по курсу плюс 30%."""
+    usd = float(CFG["own_car_usd" if kind == "own_car" else "own_house_usd"])
+    return math.ceil(usd / CFG["usd_per_star"] * (100 + STARS_MARKUP) / 100)
+
+
 def manual_on() -> bool:
     return bool(CFG["tron"] or CFG["ton"])
 

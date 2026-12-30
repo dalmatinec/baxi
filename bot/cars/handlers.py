@@ -86,10 +86,8 @@ async def salon_screen(uid: int) -> tuple[str, list]:
     if mine:
         lines += ["", "<i>✅ уже в гараже</i>"]
     rows = [buttons[i:i + 2] for i in range(0, len(buttons), 2)]
-    from bot.pay import logic as pay
-    if pay.manual_on():   # 💎 своя машина и дом за USDT: только если в админке есть кошелёк
-        lines += ["", "💎 <b>Своя машина</b> и <b>свой дом</b> · только у тебя"]
-        rows.append([("💎 Своя машина", "pay:own:own_car", "primary"), ("🏠 Свой дом", "pay:own:own_house", "primary")])
+    lines += ["", "💎 <b>Своя машина</b> и <b>свой дом</b> · только у тебя"]   # 💎 за звёзды или USDT (bot/pay)
+    rows.append([("💎 Своя машина", "pay:own:own_car", "primary"), ("🏠 Свой дом", "pay:own:own_house", "primary")])
     rows.append([("🚘 Мой гараж", _cb(uid, "g")), ("⬅️ Магазин", "pf:shop")])
     return "\n".join(lines), rows
 

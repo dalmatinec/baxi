@@ -86,9 +86,9 @@ def card_text(p, price: str) -> str:
     """Карточка товара перед оплатой: жирным и по строкам."""
     if p["kind"] == "coins" and p["coins"]:
         from bot.economy import catalog
-        what, note = f"{catalog.num(p['coins'])} монет", "Монеты игровые: без вывода и обмена"
+        what, note = f"{catalog.num(p['coins'])} монет", "Монеты игровые: без вывода и обмена. Возврата нет"
     else:
-        what, note = esc(p["descr"] or p["title"]), "Выдам после оплаты"
+        what, note = esc(p["descr"] or p["title"]), "Выдам после оплаты. Возврата после выдачи нет"
     return f"🛒 <b>{esc(p['title'])}</b>\n\n<b>Покупка:</b> {what}\n<b>Цена:</b> {price}\n\n<i>{note}</i>"
 
 
