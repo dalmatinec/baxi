@@ -3,7 +3,8 @@
   переведи / перевод / /translate   ответом на сообщение или голосовое: перевод на русский
   переведи на английский            на указанный язык
   переведи <текст>                  без ответа: переводит сам текст
-  транслит / /translit              казахский без казахских букв («салем калайсын») → «сәлем қалайсың»
+Одна команда на всё: казахский без казахских букв («салем калайсын») переводит и в карточке показывает его
+правильными буквами («сәлем қалайсың»). Старое слово «транслит» и /translit работают так же, как «переведи».
 Понимает казахский, написанный русскими или латинскими буквами. Только в чатах с тарифом."""
 
 import re
@@ -24,11 +25,11 @@ MAX_IN = 3000
 
 
 def parse(text: str) -> tuple[str, str, str] | None:
-    """('tr' | 'tl', язык или '', текст после команды) или None."""
+    """('tr', язык или '', текст после команды) или None. «транслит» по старой памяти тоже перевод."""
     t = (text or "").strip()
     m = TRANSLIT.match(t)
     if m:
-        return "tl", "", m.group("text").strip()
+        return "tr", "", m.group("text").strip()
     m = ASK.match(t) or ASK_SHORT.match(t)
     if m:
         return "tr", (m.group("lang") or "").strip(), (m.groupdict().get("text") or "").strip()
@@ -55,21 +56,15 @@ async def translate(text: str, lang: str = "") -> dict | None:
     return await ai.chat_json_as("translate", msgs, max_tokens=1200, temperature=0.2)
 
 
-async def translit(text: str) -> str | None:
-    msgs = [{"role": "system", "content": (
-        "Перепиши текст пользователя правильными буквами его языка, ничего не переводя. Казахский, написанный "
-        "русскими или латинскими буквами без казахских, перепиши кириллицей с казахскими буквами (ә, ғ, қ, ң, ө, ұ, ү, "
-        "һ, і): салем калайсын → сәлем қалайсың. Выбирай самое вероятное слово, в том числе грубое (котыннен → көтіңнен), "
-        "ничего не смягчай. Русские слова оставь как есть. Ответь только переписанным текстом.")},
-        {"role": "user", "content": text[:MAX_IN]}]
-    out = await ai.chat_as("translate", msgs, max_tokens=1200, temperature=0.1)
-    return (out or "").strip() or None
+def _plain(t: str) -> str:
+    return re.sub(r"[^\w]+", " ", (t or "").lower()).strip()
 
 
-def card(res: dict) -> str:
+def card(res: dict, original: str = "") -> str:
+    """Перевод; если исходник был казахским без казахских букв, сверху он же правильными буквами."""
     src, dst = (res.get("src") or "?").lower(), (res.get("dst") or "русский").lower()
-    return f"🌐 <b>Перевод</b> · {esc(src)} → {esc(dst)}\n\n{esc(res.get('text') or '')}"
-
-
-def translit_card(src: str, out: str) -> str:
-    return f"🔤 <b>Транслит</b>\n\n{esc(out)}"
+    out = f"🌐 <b>Перевод</b> · {esc(src)} → {esc(dst)}\n\n"
+    fixed = (res.get("fixed") or "").strip()
+    if fixed and "казах" in src and _plain(fixed) != _plain(original):
+        out += f"🔤 {esc(fixed)}\n\n"
+    return out + esc(res.get("text") or "")

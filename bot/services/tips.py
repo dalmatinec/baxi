@@ -21,7 +21,7 @@ log = logging.getLogger(__name__)
 REF_TIP = {"html": "💸 Зарабатывай с Бакси: <b>30%</b> с каждой оплаты по твоей ссылке. Ссылка в личке у бота",
            "buttons": [[["💸 Получить ссылку", "https://t.me/{bot}?start=ref", "success"]]], "main": True}
 TR_TIP = {"html": "🌐 Не понял сообщение? Ответь на него словом <b>переведи</b>, и я переведу на русский. "
-                  "Можно и <b>переведи на английский</b>, а <b>транслит</b> исправит казахский без казахских букв",
+                  "Можно и <b>переведи на английский</b>. Казахский без казахских букв тоже пойму и покажу правильными буквами",
           "buttons": [], "paid": True}
 # 29.12: семья, дома, дуэль и топ пар (eco: только где включены Монеты и Жизнь)
 FAMILY_TIPS = [
@@ -122,6 +122,10 @@ async def load() -> list[dict]:
             await db.kv_set("tip_race_flag", "1")
         except ValueError:
             pass
+    if raw and "<b>транслит</b>" in raw and await db.kv_get("tip_translit_gone") != "1":   # 31.12: транслит слит с «переведи»
+        raw = raw.replace("Можно и <b>переведи на английский</b>, а <b>транслит</b> исправит казахский без казахских букв", "Можно и <b>переведи на английский</b>. Казахский без казахских букв тоже пойму и покажу правильными буквами")
+        await db.kv_set("tips", raw)
+        await db.kv_set("tip_translit_gone", "1")
     if raw and "<b>переведи</b>" not in raw and await db.kv_get("tip_translate") != "1":   # 28.12: 🌐 переводчик
         try:
             raw = json.dumps(json.loads(raw) + [dict(TR_TIP)], ensure_ascii=False)

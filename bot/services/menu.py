@@ -55,7 +55,13 @@ async def load(key: str) -> dict:
         await db.kv_set("help_tr", "1")
         anchor = "<b>Бакси, загугли ...</b>\n"
         if "переведи" not in row["text_html"] and anchor in row["text_html"]:
-            text = row["text_html"].replace(anchor, anchor + "• ответь на сообщение: <b>переведи</b> или <b>транслит</b>\n", 1)
+            text = row["text_html"].replace(anchor, anchor + "• ответь на сообщение: <b>переведи</b>\n", 1)
+            await db.save_screen("help", text, row["photo"], json.loads(row["buttons"]))
+            row = await db.get_screen(key)
+    if key == "help" and row and await db.kv_get("help_tl") != "1":   # 31.12: транслит слит с «переведи»
+        await db.kv_set("help_tl", "1")
+        if " или <b>транслит</b>" in row["text_html"]:
+            text = row["text_html"].replace(" или <b>транслит</b>", "")
             await db.save_screen("help", text, row["photo"], json.loads(row["buttons"]))
             row = await db.get_screen(key)
     if key == "terms" and row and await db.kv_get("terms_v3") != "1":   # 30.12: новые правила оплаты, один раз
