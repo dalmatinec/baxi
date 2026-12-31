@@ -56,6 +56,25 @@ def button_icons(rows: list, message) -> list:
     return out
 
 
+def post_buttons(message: Message) -> list:
+    """Кнопки-ссылки из присланного или пересланного поста (например, карточка итогов с 🎁 Мои итоги).
+    Ссылка на итоги конкретного чата становится общей: в каждом чате человек сам выберет свой чат."""
+    import re
+    rm = getattr(message, "reply_markup", None)
+    rows = []
+    for row in (getattr(rm, "inline_keyboard", None) or []):
+        new = []
+        for b in row:
+            url = getattr(b, "url", None)
+            if not url:
+                continue
+            url = re.sub(r"(\?startapp)=c-?\d+$", r"\1", url)
+            new.append([b.text, url, getattr(b, "style", None) or ""])
+        if new:
+            rows.append(new)
+    return rows
+
+
 def extract_post(message: Message) -> tuple[str, str, str] | str:
     """(тип медиа, file_id, html-текст) или строка с ошибкой."""
     if message.photo:

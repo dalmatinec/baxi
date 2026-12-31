@@ -388,6 +388,11 @@ async def on_broadcast_post(message: Message, state: FSMContext) -> None:
     from bot.services import emoji
     await state.update_data(media_kind=post[0], file_id=post[1], html=emoji.decorate(post[2]))
     await state.set_state(Broadcast.buttons)
+    from bot.services.ads import post_buttons
+    keep = post_buttons(message)
+    if keep:   # переслал пост с кнопками: берём их, сразу предпросмотр
+        await state.update_data(buttons=keep)
+        return await _broadcast_preview(message.bot, message.chat.id, state)
     await message.answer("🔘 Кнопки?\n\n" + BUTTONS_HINT + "\n\nПремиум-эмодзи в начале подписи кнопки станет её значком.",
                          parse_mode="HTML",
                          reply_markup=kb([[("Без кнопок", "bc:nob")], [("Отмена", "bc:new")]]))

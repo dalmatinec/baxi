@@ -267,9 +267,12 @@ async def on_edit_post(message: Message, state: FSMContext) -> None:
         return await message.answer(post)
     kind, file_id, html = post
     ad_id = (await state.get_data())["ad_id"]
-    await db.update_ad(ad_id, media_kind=kind, file_id=file_id, text_html=html, title=_title(message, kind))
+    from bot.services.ads import post_buttons
+    keep = post_buttons(message)   # у присланного поста свои кнопки (переслал карточку итогов): берём их
+    extra = {"buttons": keep} if keep else {}
+    await db.update_ad(ad_id, media_kind=kind, file_id=file_id, text_html=html, title=_title(message, kind), **extra)
     await state.clear()
-    await message.answer("✅ Пост заменён.")
+    await message.answer("✅ Пост заменён" + (", кнопки взял из поста" if keep else ""))
     await _card(message, ad_id)
 
 
