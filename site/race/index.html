@@ -88,7 +88,7 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
     S = d;
     if (!d.in_race) return screen('<p class="big">👀</p><h1>Ты не в этом заезде</h1><p>Чтобы ехать, жми 🏎 Участвую в чате, пока идёт сбор</p>' + closeBtn());
     if (!d.can_drive) return screen('<p class="big">🏁</p><h1>' + (d.stage === 'lobby' || d.stage === 'duel' ? 'Сбор ещё идёт' : 'Заезд уже идёт') + '</h1><p>' +
-      (d.stage === 'lobby' || d.stage === 'duel' ? 'Открой игру, когда в чате появится выбор тактики' : 'Смотри результат в чате') + '</p>' + closeBtn());
+      (d.stage === 'lobby' || d.stage === 'duel' ? 'Открой игру, когда в чате будет старт' : 'Смотри результат в чате') + '</p>' + closeBtn());
     lobby(d);
   }).catch(function (e) { screen('<p class="big">🏁</p><h1>' + (e === 'gone' ? 'Заезд закончился' : 'Не загрузилось') + '</h1><p>' +
     (e === 'gone' ? 'Итоги в чате' : 'Попробуй открыть ещё раз') + '</p>' + closeBtn()); });
@@ -275,9 +275,9 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
       (S.record ? '<br>🏆 Рекорд чата: <b>' + fmt(S.record.time) + '</b> · ' + esc(S.record.name) : '') + '</div>' +
       '<p id="fs" class="hint">Отправляю результат...</p>' + closeBtn('blue'));
     api('finish', {time: time}).then(function (r) { return r.json(); }).then(function (d) {
-      $('fs').textContent = d.ok ? 'Результат принят ✅ Места в чате посчитаются, когда доедут все' : 'Результат не принят, за тебя доедет автопилот';
+      $('fs').textContent = d.ok ? 'Результат принят ✅ Места в чате посчитаются, когда доедут все' : 'Результат не принят, в этом заезде ты выбыл';
       if (!d.ok) $('rec').style.display = 'none';
-    }).catch(function () { $('fs').textContent = 'Не отправилось, за тебя доедет автопилот'; });
+    }).catch(function () { $('fs').textContent = 'Не отправилось, в этом заезде ты выбыл'; });
   }
 
   // ---------- рисование ----------

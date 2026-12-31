@@ -5,7 +5,7 @@
   GET  /api/race/state   что за гонка: трасса, моя машина, соперники, этап
   POST /api/race/start   загорелся зелёный: запоминаем время старта на сервере
   POST /api/race/finish  доехал: время проверяем (не быстрее, чем может машина, и не быстрее настоящего времени)
-Проверенное время идёт в заезд вместо расчёта (race.Racer.web_time)."""
+Проверенное время и есть результат заезда (race.Racer.web_time), без игры результата нет."""
 
 import asyncio
 import json
@@ -72,7 +72,7 @@ async def api_state(request: web.Request) -> web.Response:
     out = {"stage": r.stage, "track": r.track, "track_name": t["name"], "track_emoji": t["emoji"], "hint": t["hint"],
             "laps": race.LAPS, "lap_len": LAP_LEN, "max_speed": MAX_SPEED, "seed": abs(hash(r.rid)) % 100000,
             "stake": r.stake, "racers": racers, "me": uid, "in_race": bool(me),
-            "can_drive": bool(me) and r.stage == "tactic" and (r.rid, uid) not in _started}
+            "can_drive": bool(me) and r.stage == "drive" and (r.rid, uid) not in _started}
     if out["can_drive"]:
         _opened[(r.rid, uid)] = time.time()
     if me:
@@ -91,13 +91,11 @@ async def api_start(request: web.Request) -> web.Response:
     r = _find(rid) if uid else None
     me = next((x for x in r.racers if x.uid == uid), None) if r else None
     opened = time.time() - _opened.get((rid, uid), 0) < OPEN_WAIT
-    if not me or (r.stage != "tactic" and not (r.stage == "wait" and opened)) or (rid, uid) in _started:
+    if not me or (r.stage != "drive" and not (r.stage == "wait" and opened)) or (rid, uid) in _started:
         return web.json_response({"error": "late"}, status=409)
     _started[(rid, uid)] = time.time()
     _opened.pop((rid, uid), None)
-    me.tactic = me.tactic or "even"   # если игра сломается, поедет на автопилоте
-    driving = {x.uid for x in r.racers if (rid, x.uid) in _started or (rid, x.uid) in _opened}
-    ghosts = race.fix_ghosts(r.racers, r.track, driving)   # соперники в игре едут так же, как потом в чате
+    ghosts = race.fix_ghosts(r.racers, r.track, {x.uid for x in r.racers if x.uid > 0})   # 🧪 боты теста: их время известно
     return web.json_response({"ok": True, "ghosts": {str(k): v for k, v in ghosts.items()}})
 
 
@@ -123,6 +121,11 @@ async def api_finish(request: web.Request) -> web.Response:
     return web.json_response({"ok": ok})
 
 
+def started(r, uid: int) -> bool:
+    """Уже стартовал в игре (загорелся зелёный)."""
+    return (r.rid, uid) in _started
+
+
 def add_routes(app: web.Application) -> None:
     app.router.add_get("/api/race/state", api_state)
     app.router.add_post("/api/race/start", api_start)
@@ -130,7 +133,7 @@ def add_routes(app: web.Application) -> None:
 
 
 async def play_button(bot, r) -> tuple | None:
-    """Кнопка «🎮 В игре» под выбором тактики. Нужен главный мини-апп бота (он же итоги) и сайт."""
+    """Кнопка «🎮 Ехать в игре» на старте. Нужен главный мини-апп бота (он же итоги) и сайт."""
     if not config.SITE_URL:
         return None
     me = await bot.me()
@@ -138,7 +141,7 @@ async def play_button(bot, r) -> tuple | None:
 
 
 async def wait_drivers(r) -> None:
-    """После выбора тактики: кто начал ехать в игре и ещё не доехал, того ждём (до DRIVE_WAIT секунд от старта)."""
+    """После старта: кто начал ехать в игре и ещё не доехал, того ждём (до DRIVE_WAIT секунд от старта)."""
     while True:
         now = time.time()
         busy = [x for x in r.racers if ((r.rid, x.uid) in _started and (r.rid, x.uid) not in _done

@@ -2,14 +2,14 @@
 
 гонка 10к или /race 10к: заезд до 6 человек, минута на сбор (кнопка 🏎 Участвую, создатель может стартовать раньше).
 Ответом на сообщение: дуэль, второй принимает или отказывается.
-Перед стартом 15 секунд на тактику (🚀 Рывок, ⚖️ Ровно, 🔥 Финиш) или «🎮 Ехать в игре» (веб-игра, web.py).
-Потом сообщение обновляется: машины едут 3 круга, в конце победитель забирает весь банк.
+После сбора (или 🚦 Старт) кнопка «🎮 Ехать в игре» (веб-игра, web.py): DRIVE_SEC секунд, чтобы стартовать.
+Результат только из игры: кто быстрее проехал 3 круга, тот забирает весь банк. Кто не поехал или результат
+не принят, тот выбыл, его ставка остаётся в банке. Никто не поехал: ставки назад. Тактик и автопилота нет.
 Ставки лежат в escrow (r:<чат>:<человек>): перезапуск бота посреди гонки их вернёт.
 Кнопки rc:<действие>[:<что>]."""
 
 import asyncio
 import logging
-import random
 import re
 import time
 from dataclasses import dataclass, field
@@ -33,7 +33,7 @@ RX = re.compile(r"^\s*(?:/race|гонка)(?:@\w+)?\s+(\d[\d\s.,]*(?:к|кк|k|�
 RX_HELP = re.compile(r"^\s*(?:/race|гонка|гонки)(?:@\w+)?\s*[!?.]*\s*$", re.I)   # без суммы: как играть
 RX_TEST = re.compile(r"^\s*(?:/race|гонка)(?:@\w+)?\s+тест\s*$", re.I)   # 🧪 владелец: гонка с ботами, без ставки
 TEST_BOTS = [("Бот Кексик", "vaz2107"), ("Бот Ворон", "m5"), ("Бот Тапок", "lc300")]
-LOBBY_SEC, TACTIC_SEC, DUEL_SEC, FRAME_SEC = 60, 20, 60, 2.5
+LOBBY_SEC, DRIVE_SEC, DUEL_SEC = 60, 45, 60
 STUCK_SEC = 6 * 60   # дольше гонка идти не может: значит, зависла
 MAX_RACERS = 6
 _MEDAL = {1: "🥇", 2: "🥈", 3: "🥉"}
@@ -48,12 +48,13 @@ class Race:
     track: str
     racers: list = field(default_factory=list)   # race.Racer
     msg_id: int = 0
-    stage: str = "lobby"                         # lobby, duel, tactic, run, done
+    stage: str = "lobby"                         # lobby, duel, drive (жмут Ехать в игре), wait (доезжают), done
     duel_with: int = 0
     deadline: float = 0
     task: asyncio.Task | None = None
     rid: str = ""                                 # номер для веб-игры
     born: float = field(default_factory=time.time)
+    drove: set = field(default_factory=set)       # кто стартовал в игре (для «не доехал» и «не поехал»)
 
     def has(self, uid: int) -> bool:
         return any(r.uid == uid for r in self.racers)
@@ -66,8 +67,9 @@ def help_text() -> str:
     return ("🏁 <b>Гонки</b>\n\n<code>гонка 10к</code> заезд до 6 человек\n"
             "<code>гонка 10к</code> ответом: дуэль один на один\n\n"
             "🗺 Трасса каждый раз своя: в городе важен руль, на бездорожье проходимость\n"
-            "🚦 Перед стартом тактика: 🚀 Рывок бьёт ⚖️ Ровно, Ровно бьёт 🔥 Финиш, Финиш бьёт Рывок\n"
-            "🏆 Победитель забирает весь банк")
+            f"🎮 На старте жми <b>Ехать в игре</b>, на это {DRIVE_SEC} секунд\n"
+            "🏆 Быстрее всех проехал 3 круга: забираешь весь банк\n"
+            "🚶 Не поехал: выбыл, ставка остаётся в банке")
 
 
 def _track_line(r: Race) -> str:
@@ -189,7 +191,7 @@ async def _test_race(bot: Bot, message: Message) -> None:
     for i, (name, key) in enumerate(TEST_BOTS):
         bot_car = await store.car(key)
         if bot_car:
-            r.racers.append(race.Racer(-(i + 1), name, dict(bot_car), tactic=random.choice(list(race.TACTICS))))
+            r.racers.append(race.Racer(-(i + 1), name, dict(bot_car)))
     RACES[r.chat_id] = r
     sent = await say(bot, r.chat_id, "🧪 <b>Тестовая гонка</b> с ботами, без ставки\n" + _track_line(r), reply_to=message)
     r.msg_id = sent.message_id
@@ -242,76 +244,70 @@ async def _wait_start(bot: Bot, r: Race) -> None:
 
 
 async def _start(bot: Bot, r: Race) -> None:
-    r.stage = "tactic"
-    r.deadline = time.time() + TACTIC_SEC
-    lines = [f"🚦 <b>Выбери тактику</b>, {TACTIC_SEC} секунд", _track_line(r), ""]
-    lines += [f"{e} <b>{n}</b> · {d}" for e, n, d in race.TACTICS.values()]
-    lines += ["", "<i>Рывок бьёт Ровно, Ровно бьёт Финиш, Финиш бьёт Рывок</i>", "",
-              " · ".join(f"{x.car['emoji']} {esc(x.name)}" for x in r.racers)]
-    rows = [[(f"{e} {n}", f"rc:t:{k}") for k, (e, n, _) in list(race.TACTICS.items())[:2]],
-            [(f"{race.TACTICS['finish'][0]} {race.TACTICS['finish'][1]}", "rc:t:finish")]]
-    try:
-        from bot.cars import web
-        btn = await web.play_button(bot, r)
-        if btn:
-            rows[1].append(btn)
-    except ImportError:
-        pass
-    await _edit(bot, r, "\n".join(lines), kb(rows))
-    while time.time() < r.deadline and not all(x.tactic or x.web_time is not None for x in r.racers):
+    """Старт: только кнопка 🎮 Ехать в игре. Ждём, пока все стартуют (или выйдет время), и пока доедут."""
+    from bot.cars import web
+    btn = await web.play_button(bot, r)
+    if not btn:   # без сайта игры нет: ставки назад
+        return await _drop(bot, r, "🏁 Игра сейчас недоступна, ставки вернул")
+    race.fix_ghosts(r.racers, r.track, {x.uid for x in r.racers if x.uid > 0})   # 🧪 боты теста едут сами
+    r.stage = "drive"
+    r.deadline = time.time() + DRIVE_SEC
+    lines = [f"🚦 <b>Старт!</b> · ставка <b>{eco.money(r.stake)}</b>" if r.stake else "🚦 <b>Старт!</b> · тест",
+             _track_line(r), "",
+             "🎮 Жми <b>Ехать в игре</b>: 3 круга, лучшее время забирает банк",
+             f"⏳ На старт {DRIVE_SEC} секунд, кто не поехал, тот выбыл", "",
+             " · ".join(f"{x.car['emoji']} {esc(x.name)}" for x in r.racers)]
+    await _edit(bot, r, "\n".join(lines), kb([[btn]]))
+    humans = [x for x in r.racers if x.uid > 0]
+    while time.time() < r.deadline and not all(web.started(r, x.uid) for x in humans):
         await asyncio.sleep(1)
-    r.stage = "wait"   # новые в игру уже не заходят
-    try:   # кто открыл веб-игру, но ещё едет: даём доехать (до 80 секунд)
-        from bot.cars import web
-        await web.wait_drivers(r)
-    except ImportError:
-        pass
-    await _run(bot, r)
+    r.stage = "wait"   # новые в игру уже не заходят, кто едет, того ждём
+    await _edit(bot, r, "\n".join(lines[:3] + ["🏎 Едут, ждём финиша"]))
+    r.drove = {x.uid for x in humans if web.started(r, x.uid)}
+    await web.wait_drivers(r)
+    await _finish(bot, r)
 
 
-async def _run(bot: Bot, r: Race) -> None:
-    r.stage = "run"
-    order = race.simulate(r.racers, r.track)
-    t = catalog.TRACKS[r.track]
-    for lap, prog, event in race.checkpoints(order):
-        lines = [f"🏁 <b>Круг {lap} из {race.LAPS}</b> · {t['emoji']} {t['name']}", ""]
-        for x in sorted(order, key=lambda z: -prog[z.uid]):
-            filled = round(prog[x.uid] * 10)
-            lines.append(f"{x.car['emoji']} {'▰' * filled}{'▱' * (10 - filled)} {esc(x.name)}")
-        if event:
-            lines += ["", f"💥 {esc(event)}" if "вылет" in event or "развернуло" in event or "бордюр" in event
-                      or "не вписался" in event else f"💨 {esc(event)}"]
-        await _edit(bot, r, "\n".join(lines))
-        await asyncio.sleep(FRAME_SEC)
-    await _finish(bot, r, order)
-
-
-async def _finish(bot: Bot, r: Race, order: list) -> None:
+async def _finish(bot: Bot, r: Race) -> None:
+    """Места только по времени из игры. Не поехал: выбыл, ставка в банке. Никто не поехал: всё назад."""
     r.stage = "done"
-    winner = order[0]
-    pot = r.stake * len(order)
+    for x in r.racers:
+        if x.web_time is None and x.fixed:   # 🧪 бот теста
+            x.laps = list(x.fixed)
+    done = sorted([x for x in r.racers if x.web_time is not None or (x.uid < 0 and x.fixed)], key=lambda z: z.total)
+    out = [x for x in r.racers if x not in done]
+    RACES.pop(r.chat_id, None)
+    if not done:
+        for x in r.racers:
+            if x.uid > 0 and r.stake > 0:
+                await eco_store.add_coins(x.uid, r.stake)
+        await escrow.release(*(f"r:{r.chat_id}:{x.uid}" for x in r.racers))
+        return await _edit(bot, r, "🏁 Никто не поехал в игре\n💵 Ставки вернулись")
+    winner = done[0]
+    pot = r.stake * len(r.racers)
     if winner.uid > 0 and pot:
         await eco_store.add_coins(winner.uid, pot)
-    await escrow.release(*(f"r:{r.chat_id}:{x.uid}" for x in order))
-    under = race.underdog(winner, order) and r.stake > 0
-    for x in order:
+    await escrow.release(*(f"r:{r.chat_id}:{x.uid}" for x in r.racers))
+    under = race.underdog(winner, done) and r.stake > 0
+    for x in r.racers:
         if r.stake <= 0 or x.uid < 0:   # 🧪 тест и боты в топ не идут
             continue
         await store.race_result(x.uid, x.name, x is winner, pot - r.stake if x is winner else 0,
                                 race.UNDERDOG_XP if (x is winner and under) else 0)
     lines = [f"🏆 <b>{esc(winner.name)} победил!</b>"]
-    sub = race.finish_line(winner, order)
+    sub = race.finish_line(winner, done)
     if sub:
         lines.append(esc(sub))
     lines.append("")
-    for i, x in enumerate(order, 1):
-        tail = (f" · <b>+{eco.money(pot - r.stake)}</b>" if x is winner and r.stake else f" · {x.total:.1f} сек")
-        game = " 🎮" if x.web_time is not None else ""
+    for i, x in enumerate(done, 1):
+        tail = f" · {x.total:.1f} сек" + (f" · <b>+{eco.money(pot - r.stake)}</b>" if x is winner and r.stake else "")
         who = mention(x.uid, x.name) if x.uid > 0 else esc(x.name)
-        lines.append(f"{_MEDAL.get(i, f'{i}.')} {who}{game}{tail}")
+        lines.append(f"{_MEDAL.get(i, f'{i}.')} {who}{tail}")
+    for x in out:
+        lines.append(f"🚶 {mention(x.uid, x.name) if x.uid > 0 else esc(x.name)} · "
+                     + ("не доехал" if x.uid in r.drove else "не поехал"))
     if under:
         lines += ["", f"🔥 Аутсайдер: <b>+{race.UNDERDOG_XP} XP</b> гонщика"]
-    RACES.pop(r.chat_id, None)
     if not r.stake:
         lines += ["", "🧪 Тест: без ставки, в топ не идёт. Ещё раз: гонка тест"]
         return await _edit(bot, r, "\n".join(lines))
@@ -387,13 +383,8 @@ async def on_button(cb: CallbackQuery, bot: Bot) -> None:
             await cb.answer("🏁 Погнали!")
             r.stage = "lobby"
             r.deadline = time.time()
-        elif action == "t":
-            x = next((x for x in r.racers if x.uid == user.id), None)
-            if not x or r.stage != "tactic":
-                return await cb.answer("Ты не в этом заезде" if not x else "Уже едем")
-            x.tactic = parts[2] if parts[2] in race.TACTICS else ""
-            e, n, _ = race.TACTICS.get(x.tactic, ("", "", ""))
-            await cb.answer(f"{e} {n}: принято. Соперники не видят")
+        elif action == "t":   # старые кнопки тактики: тактик больше нет
+            await cb.answer("🎮 Жми Ехать в игре")
     except Exception:
         log.exception("Гонка: кнопка %s", cb.data)
         await cb.answer("Что-то пошло не так", show_alert=True)
