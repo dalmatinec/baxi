@@ -31,8 +31,14 @@ async def on_mine(message: Message, bot: Bot, chat_row=None) -> None:
         return
     _last[chat_id] = time.time()
     me = await bot.me()
-    await say(bot, chat_id, f"🎁 <b>Итоги {itogi.YEAR}</b>\n\nЖми кнопку: у каждого откроются свои итоги в этом чате. "
-                            "Цифры обновляются каждый день до 31 декабря.",
+    from datetime import datetime
+
+    from bot import config
+    now = datetime.now(config.TZ)
+    tail = ("⏳ <b>Сегодня последний день</b>, в полночь итоги закроются" if (now.month, now.day) == (12, 31)
+            else "Цифры обновляются каждый день до 31 декабря.")
+    await say(bot, chat_id, f"🎁 <b>Итоги {itogi.YEAR}</b>\n\nЖми кнопку: у каждого откроются свои итоги в этом чате.\n"
+                            + tail,
               reply_to=message, markup=button(me.username, chat_id))
 
 
