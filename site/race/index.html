@@ -155,7 +155,7 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
          total: S.laps * trackLen, penalty: 0, keys: {L: 0, R: 0}, lap: 1, shake: 0, drift: 0, smoke: [],
          me: S.racers.find(function (x) { return x.uid === S.me; }) || {color: '#3a8bff', name: ''},
          rivals: S.racers.filter(function (x) { return x.uid !== S.me; }).map(function (x, i) {
-           return {name: x.name, color: x.color, body: x.body || 'sedan', pos: (i % 2 ? 1 : -1) * SEG * 2.5 * (1 + Math.floor(i / 2)),
+           return {uid: x.uid, name: x.name, color: x.color, body: x.body || 'sedan', pos: (i % 2 ? 1 : -1) * SEG * 2.5 * (1 + Math.floor(i / 2)),
                    x: [.5, -.5, -.5, .5, 0][i % 5], v: 0, vmax: S.max_speed * x.speed * (.9 + Math.random() * .05), sx: 0}; })};
     ['top', 'hSpd', 'ctl'].forEach(function (id) { $(id).style.display = ''; });
     $('hTrack').innerHTML = esc(S.track_emoji + ' ' + S.track_name) + '<small id="hLap">Круг 1/' + S.laps + '</small>';
@@ -170,7 +170,12 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
       clearInterval(t);
       setTimeout(function () {
         for (var k = 0; k < 3; k++) dots[k].className = 'g';
-        G.run = true; haptic('heavy'); api('start', {}).catch(function () {});
+        G.run = true; haptic('heavy');
+        api('start', {}).then(function (r) { return r.json(); }).then(function (d) {   // соперники едут так же, как потом в чате
+          var gh = (d && d.ghosts) || {};
+          G.rivals.forEach(function (r) { var laps = gh[String(r.uid)]; if (!laps || !laps.length) return;
+            r.T = laps.reduce(function (a, b) { return a + b; }, 0); r.pos0 = r.pos; });
+        }).catch(function () {});
         if (early) { G.penalty = 1; toast('⚠️ Фальстарт +1 сек'); }
         setTimeout(function () { L.style.display = 'none'; }, 900);
       }, 500 + Math.random() * 900);
@@ -226,7 +231,11 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
     G.shake = Math.max(0, G.shake - dt);
     G.x = Math.max(-2.3, Math.min(2.3, G.x));
     G.rivals.forEach(function (r) {
-      r.v = Math.min(r.vmax, r.v + G.acc * .9 * dt); r.pos += r.v * dt;
+      if (r.T) {   // время соперника известно с сервера: доезжает ровно к нему (разгон первые 3 сек)
+        var s = G.t < 3 ? G.t * G.t / 6 : G.t - 1.5, p = Math.min(1, s / Math.max(1, r.T - 1.5));
+        var np = r.pos0 * (1 - p) + G.total * p; r.v = Math.max(0, (np - r.pos) / Math.max(dt, .001)); r.pos = np;
+      } else { r.v = Math.min(r.vmax, r.v + G.acc * .9 * dt); r.pos += r.v * dt; }
+      if (r.ft == null && r.pos >= G.total) r.ft = r.T || G.t;   // доехал: запоминаем его время
       var gap = r.pos - G.pos;
       if (gap > 0 && gap < SEG * .9 && Math.abs(r.x - G.x) < .42) { G.v = Math.min(G.v, r.v * .85); G.pos = r.pos - SEG * .9; G.x += (G.x > r.x ? .12 : -.12); G.shake = .4; haptic('medium'); toast('💥 Удар!'); }
     });
@@ -252,12 +261,14 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
     G.done = true; G.sent = true; haptic('heavy');
     var time = Math.round((G.t + G.penalty) * 100) / 100;
     var all = [{name: G.me.name, car: S.car.name, t: time, me: true}].concat(G.rivals.map(function (r) {
+      if (r.ft != null) return {name: r.name, t: r.ft, exact: !!r.T};
+      if (r.T) return {name: r.name, t: r.T, exact: true};
       var left = Math.max(0, G.total - r.pos); return {name: r.name, t: time + left / Math.max(1, r.vmax)}; }));
-    all.sort(function (a, b) { return a.t - b.t; });
+    all.sort(function (a, b) { return a.t - b.t || (a.me ? 1 : -1); });   // равное время: кто доехал раньше, тот выше
     var place = all.findIndex(function (x) { return x.me; }) + 1, medals = ['🥇', '🥈', '🥉'];
     ['top', 'hSpd', 'ctl'].forEach(function (id) { $(id).style.display = 'none'; });
     var rows = all.map(function (x, i) { return '<div class="ln' + (x.me ? ' me' : '') + '"><span>' + (medals[i] || (i + 1)) + ' <b>' + esc(x.name) + '</b>' +
-      (x.me ? ' 🎮' : '') + '</span><em>' + (x.me ? '' : '~') + fmt(x.t) + '</em></div>'; }).join('');
+      (x.me ? ' 🎮' : '') + '</span><em>' + (x.me || x.exact ? '' : '~') + fmt(x.t) + '</em></div>'; }).join('');
     var isBest = !best || time < best;
     screen('<p class="big">' + (place === 1 ? '🏆' : '🏁') + '</p><h1>' + place + ' место</h1><p>' + esc(S.track_emoji + ' ' + S.track_name) + ' · твоё время <b>' + fmt(time) + '</b></p>' + rows +
       '<div class="rec" id="rec">' + (isBest ? '⭐ <b>Новый личный рекорд!</b> ' + fmt(time) : '⏱ Твой рекорд: <b>' + fmt(best) + '</b>') +

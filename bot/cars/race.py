@@ -34,6 +34,7 @@ class Racer:
     car: dict                      # строка каталога: name, emoji, price, acc, spd, hand, dirt
     tactic: str = ""
     web_time: float | None = None  # время из веб-игры, секунд (уже проверено)
+    fixed: list[float] | None = None   # круги автопилота, заранее посчитанные для веб-игры (соперник в игре едет так же)
     laps: list[float] = field(default_factory=list)
     crashes: list[int] = field(default_factory=list)
 
@@ -64,23 +65,44 @@ def simulate(racers: list[Racer], track: str, rng: random.Random | None = None) 
         if r.web_time is not None:
             r.laps = [r.web_time / LAPS] * LAPS
             continue
-        sp = speed(r.car, track)
-        rps = 1.0
-        for o in racers:
-            if o is r or not r.tactic or not o.tactic:
-                continue
-            if BEATS.get(r.tactic) == o.tactic:
-                rps *= 0.99
-            elif BEATS.get(o.tactic) == r.tactic:
-                rps *= 1.01
-        r.laps, r.crashes = [], []
-        for lap in range(LAPS):
-            t = LAP_BASE / sp * rng.gauss(1, NOISE) * TACTIC_LAP.get(r.tactic, TACTIC_LAP[""])[lap] * rps
-            if rng.random() < CRASH.get(r.tactic, CRASH[""]):
-                t += CRASH_LOSS
-                r.crashes.append(lap)
-            r.laps.append(round(t, 2))
+        if r.fixed:   # уже показали его в веб-игре: едет ровно так же
+            r.laps = list(r.fixed)
+            continue
+        _auto(r, racers, track, rng)
     return sorted(racers, key=lambda x: x.total)
+
+
+def fix_ghosts(racers: list[Racer], track: str, skip: set[int], rng: random.Random | None = None) -> dict[int, list[float]]:
+    """Перед веб-игрой: круги автопилота для тех, кто не едет в игре сам. В чате они потом едут ровно так же."""
+    rng = rng or random.Random()
+    out = {}
+    for r in racers:
+        if r.web_time is not None or r.uid in skip:
+            continue
+        if not r.fixed:
+            _auto(r, racers, track, rng)
+            r.fixed = list(r.laps)
+        out[r.uid] = r.fixed
+    return out
+
+
+def _auto(r: Racer, racers: list[Racer], track: str, rng: random.Random) -> None:
+    sp = speed(r.car, track)
+    rps = 1.0
+    for o in racers:
+        if o is r or not r.tactic or not o.tactic:
+            continue
+        if BEATS.get(r.tactic) == o.tactic:
+            rps *= 0.99
+        elif BEATS.get(o.tactic) == r.tactic:
+            rps *= 1.01
+    r.laps, r.crashes = [], []
+    for lap in range(LAPS):
+        t = LAP_BASE / sp * rng.gauss(1, NOISE) * TACTIC_LAP.get(r.tactic, TACTIC_LAP[""])[lap] * rps
+        if rng.random() < CRASH.get(r.tactic, CRASH[""]):
+            t += CRASH_LOSS
+            r.crashes.append(lap)
+        r.laps.append(round(t, 2))
 
 
 def checkpoints(racers: list[Racer], parts: int = 2):

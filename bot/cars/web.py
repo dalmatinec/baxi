@@ -24,6 +24,8 @@ COLORS = ["#ef476f", "#06d6a0", "#ffd166", "#4cc9f0", "#b388ff", "#ff9f1c"]
 
 _started: dict[tuple[str, int], float] = {}   # (гонка, человек) → когда загорелся зелёный (по серверу)
 _done: set[tuple[str, int]] = set()            # уже прислал результат: второй раз не принимаем
+_opened: dict[tuple[str, int], float] = {}     # открыл игру и смотрит на светофор: заезд его ждёт, старт примем
+OPEN_WAIT = 25                                 # столько ждём от открытия игры до зелёного
 
 
 def _find(rid: str):
@@ -71,6 +73,8 @@ async def api_state(request: web.Request) -> web.Response:
             "laps": race.LAPS, "lap_len": LAP_LEN, "max_speed": MAX_SPEED, "seed": abs(hash(r.rid)) % 100000,
             "stake": r.stake, "racers": racers, "me": uid, "in_race": bool(me),
             "can_drive": bool(me) and r.stage == "tactic" and (r.rid, uid) not in _started}
+    if out["can_drive"]:
+        _opened[(r.rid, uid)] = time.time()
     if me:
         out["car"] = {k: me.car[k] for k in ("name", "emoji", "acc", "spd", "hand", "dirt")}
         out["speed"] = round(race.speed(me.car, r.track), 4)
@@ -86,11 +90,15 @@ async def api_start(request: web.Request) -> web.Response:
     uid, rid = _who(request)
     r = _find(rid) if uid else None
     me = next((x for x in r.racers if x.uid == uid), None) if r else None
-    if not me or r.stage != "tactic" or (rid, uid) in _started:
+    opened = time.time() - _opened.get((rid, uid), 0) < OPEN_WAIT
+    if not me or (r.stage != "tactic" and not (r.stage == "wait" and opened)) or (rid, uid) in _started:
         return web.json_response({"error": "late"}, status=409)
     _started[(rid, uid)] = time.time()
+    _opened.pop((rid, uid), None)
     me.tactic = me.tactic or "even"   # если игра сломается, поедет на автопилоте
-    return web.json_response({"ok": True})
+    driving = {x.uid for x in r.racers if (rid, x.uid) in _started or (rid, x.uid) in _opened}
+    ghosts = race.fix_ghosts(r.racers, r.track, driving)   # соперники в игре едут так же, как потом в чате
+    return web.json_response({"ok": True, "ghosts": {str(k): v for k, v in ghosts.items()}})
 
 
 async def api_finish(request: web.Request) -> web.Response:
@@ -132,11 +140,14 @@ async def play_button(bot, r) -> tuple | None:
 async def wait_drivers(r) -> None:
     """После выбора тактики: кто начал ехать в игре и ещё не доехал, того ждём (до DRIVE_WAIT секунд от старта)."""
     while True:
-        busy = [x for x in r.racers if (r.rid, x.uid) in _started and (r.rid, x.uid) not in _done
-                and time.time() - _started[(r.rid, x.uid)] < DRIVE_WAIT]
+        now = time.time()
+        busy = [x for x in r.racers if ((r.rid, x.uid) in _started and (r.rid, x.uid) not in _done
+                                        and now - _started[(r.rid, x.uid)] < DRIVE_WAIT)
+                or ((r.rid, x.uid) not in _started and now - _opened.get((r.rid, x.uid), 0) < OPEN_WAIT)]
         if not busy:
             break
         await asyncio.sleep(1)
     for x in r.racers:
         _started.pop((r.rid, x.uid), None)
+        _opened.pop((r.rid, x.uid), None)
         _done.discard((r.rid, x.uid))
