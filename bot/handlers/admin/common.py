@@ -169,6 +169,7 @@ SECTIONS = {
                (", твоя защита" if config.CREATOR_IDS else "") + ".", [
         [("💬 Чаты", "ch:list", "primary"), ("👥 Люди", "ppl:menu")],
         [("🔔 Заявки", "ap:list"), ("🆘 Поддержка", "su:list")],
+        [] if config.LITE else [("🎄 Итоги чатов", "ity:list")],
         ([("💼 Клиенты", "cl:list")] if config.IS_MAIN and not config.LITE else [])
         + ([("🛡 Моя защита", "cg:menu")] if config.CREATOR_IDS else []),
     ]),

@@ -29,7 +29,9 @@ from bot import seasonal  # noqa: E402
 
 from bot.handlers.admin import thanks  # noqa: E402
 
-router.include_routers(thanks.router, *seasonal.admin_routers())
+from bot.handlers.admin import itogi as itogi_admin  # noqa: E402
+
+router.include_routers(thanks.router, itogi_admin.router, *seasonal.admin_routers())
 if config.IS_MAIN:
     router.include_router(clients.router)
 
