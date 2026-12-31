@@ -52,6 +52,15 @@ def _pay_routers() -> list:
         return []
 
 
+def _rp_routers() -> list:
+    """🤗 Обнять, поцеловать... ответом (bot/rp). Нет папки: фишки нет."""
+    try:
+        from bot.rp import handlers as rp
+        return [rp.router]
+    except ImportError:
+        return []
+
+
 def _from_human(message) -> bool:
     return not (message.from_user and message.from_user.is_bot)
 
@@ -77,7 +86,7 @@ def setup() -> Router:
     routers = [*(_pay_routers() if full else []), bottom.router, *early, admin.router, members.router, *mod, owner_chat.router, voicetext.router,
                economy.router if full else None, *(_cars_routers() if full else []), weather.router if full else None, horo.router if full else None,
                commands.router, extras.router, itogi.router if full else None, *_contest_routers(),
-               *seasonal.routers(), rand.router if full else None, dossier.router,
+               *seasonal.routers(), rand.router if full else None, dossier.router, *_rp_routers(),
                fun.router, games.router if full else None, group.router, stars.router, adshop.router,
                chatadmin.router, chatwizard.router, private.router]
     for r in routers:

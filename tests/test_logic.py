@@ -516,3 +516,13 @@ def test_dice_duel():
     for game, sides in (("cube", 6), ("darts", 6), ("bowl", 6), ("ball", 5), ("goal", 5)):
         ev = sum(bets.duel(game, a, b)[0] for a in range(1, sides + 1) for b in range(1, sides + 1)) / sides ** 2
         assert 0.85 < ev < 1
+
+
+def test_rp_match():
+    rp = pytest.importorskip("bot.rp.handlers")
+    assert rp.match("обнять") == ("обнять", "")
+    assert rp.match("Обнять!") == ("обнять", "")
+    assert rp.match("погладить по голове") == ("погладить", "по голове")
+    assert rp.match("пожать руку") == ("пожать руку", "")
+    assert rp.match("обнимаю") is None and rp.match("дать 500") is None
+    assert rp.render("обнять", "A", "B", "крепко") == "🤗 A обнимает B крепко"
