@@ -107,9 +107,12 @@ async def tick(bot: Bot) -> None:
                 pass
     await migrate_once(bot)
     from bot.economy import bets
-    for chat_id, user_id, amount in await bets.refund_expired():   # не кинул за 90 секунд: ставку назад
+    for chat_id, user_id, amount, game in await bets.burn_expired():   # не кинул за минуту: ставка сгорела
         try:
-            await say(bot, chat_id, f"⏳ Бросок не дождался, вернул {catalog.money(amount)} {mention(user_id, 'игроку')}")
+            w = await store.wallet(user_id)
+            name = (w["name"] if w else "") or "Игрок"
+            await say(bot, chat_id, f"⌛ {mention(user_id, name)} не кинул {bets.GAMES[game][0]}\n"
+                                    f"Ставка <b>{catalog.money(amount)}</b> сгорела")
         except Exception:
             pass
     try:   # 🏦 банк: вклад созрел, кредит скоро или просрочен: в личку

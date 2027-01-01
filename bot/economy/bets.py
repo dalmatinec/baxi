@@ -3,7 +3,7 @@
 Слоты крутит сам бот. Остальные игры против Бакси: после ставки Бакси кидает первым (это и есть его бросок,
 жмёшь на него и «Отправить», чтобы кинуть свой), потом кидает человек. У кого больше, тот выиграл: x1.8, ничья: ставка назад. В баскетболе и
 футболе сравнивается попал или мимо. Считается только свежий бросок этого человека тем же эмодзи (не пересланный,
-не через бота), в течение 60 секунд, иначе ставка возвращается. Слоты без паузы и лимитов, у бросков не больше 6 в минуту.
+не через бота), в течение 60 секунд. Не кинул: ставка сгорает (иначе видели бросок Бакси и ждали возврата). Слоты без паузы и лимитов, у бросков не больше 6 в минуту.
 Ставка списывается сразу, одним запросом, до броска. Лимиты: от 100 до 1 000 000, пауза 10 секунд,
 не больше 6 ставок в минуту на человека. В среднем игрок получает назад около 90% ставок."""
 
@@ -125,7 +125,7 @@ def chat_busy(chat_id: int) -> bool:
     now = time.time()
     waiting = sum(1 for (c, _), item in PENDING.items() if c == chat_id and now - item[2] <= THROW_TTL)
     return waiting >= CHAT_MAX
-THROW_TTL = 60   # столько ждём бросок, потом ставку возвращаем
+THROW_TTL = 60   # столько ждём бросок, потом ставка сгорает
 
 
 def wait_throw(chat_id: int, user_id: int, game: str, amount: int, bot_value: int) -> None:
@@ -146,16 +146,16 @@ def has_throw(chat_id: int, user_id: int) -> bool:
     return bool(item and time.time() - item[2] <= THROW_TTL)
 
 
-async def refund_expired() -> list[tuple[int, int, int]]:
-    """Не кинул за 60 секунд: возвращаем ставку. [(чат, человек, сумма)]."""
+async def burn_expired() -> list[tuple[int, int, int, str]]:
+    """Не кинул за 60 секунд: ставка сгорает (Бакси уже кинул, ждать возврата нельзя). [(чат, человек, сумма, игра)].
+    При перезапуске бота ставки «в воздухе» возвращает escrow: это не вина игрока."""
     out = []
-    for (chat_id, user_id), (_game, amount, ts, _bv) in list(PENDING.items()):
+    for (chat_id, user_id), (game, amount, ts, _bv) in list(PENDING.items()):
         if time.time() - ts > THROW_TTL:
             PENDING.pop((chat_id, user_id), None)
-            await store.add_coins(user_id, amount)
             from bot.economy import escrow
             await escrow.release(f"b:{chat_id}:{user_id}")
-            out.append((chat_id, user_id, amount))
+            out.append((chat_id, user_id, amount, game))
     return out
 
 
