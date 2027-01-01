@@ -95,6 +95,19 @@ async def weekly(bot: Bot) -> None:
             log.info("Итоги недели в %s не ушли: %s", chat["chat_id"], exc)
 
 
+async def burn_throws(bot: Bot) -> None:
+    """Не кинул за 30 секунд после броска Бакси: ставка сгорела, пишем в чат."""
+    from bot.economy import bets
+    for chat_id, user_id, amount, game in await bets.burn_expired():
+        try:
+            w = await store.wallet(user_id)
+            name = (w["name"] if w else "") or "Игрок"
+            await say(bot, chat_id, f"⌛ {mention(user_id, name)} не кинул {bets.GAMES[game][0]}\n"
+                                    f"Ставка <b>{catalog.money(amount)}</b> сгорела")
+        except Exception:
+            pass
+
+
 async def tick(bot: Bot) -> None:
     """Раз в минуту: возврат ставок из брошенных костей, призы недели, один раз переход на Жизнь."""
     await weekly(bot)
@@ -106,15 +119,7 @@ async def tick(bot: Bot) -> None:
             except Exception:
                 pass
     await migrate_once(bot)
-    from bot.economy import bets
-    for chat_id, user_id, amount, game in await bets.burn_expired():   # не кинул за минуту: ставка сгорела
-        try:
-            w = await store.wallet(user_id)
-            name = (w["name"] if w else "") or "Игрок"
-            await say(bot, chat_id, f"⌛ {mention(user_id, name)} не кинул {bets.GAMES[game][0]}\n"
-                                    f"Ставка <b>{catalog.money(amount)}</b> сгорела")
-        except Exception:
-            pass
+    await burn_throws(bot)
     try:   # 🏦 банк: вклад созрел, кредит скоро или просрочен: в личку
         from bot.economy import bank
         for user_id, text in await bank.due_notices():

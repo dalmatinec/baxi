@@ -2,7 +2,7 @@
 /ball (баскет), /goal (футбол). Сумма от 100 до 1 000 000, можно «5к», «1млн». Без суммы: правила игры.
 Слоты бот крутит сам. Остальные против Бакси: Бакси кидает первым (его бросок и есть нужный кубик: жмёшь
 и «Отправить»), потом кидает человек, у кого больше: x1.8, ничья: ставка назад. Бакси кидает один раз. Считается один свежий бросок этого
-человека за 60 секунд, не кинул: ставка сгорает. Бакси комментирует
+человека за 30 секунд, не кинул: ставка сгорает (сообщение сразу, _burn_later). Бакси комментирует
 игры фразой от ИИ так же часто, как влезает в разговор в чате (на 777 всегда). На 777 Бакси
 комментирует (ИИ). Служебные ответы (не хватает, пауза, лимит) сами удаляются через 30 секунд.
 Выключается в настройках чата: Фишки → Ставки. Логика: bot/economy/bets.py."""
@@ -89,6 +89,7 @@ async def on_bet(message: Message, bot: Bot, bet: tuple[str, str], chat_row) -> 
             log.info("Бросок Бакси не кинулся в %s: %s", chat_id, exc)
             return
         bets.wait_throw(chat_id, user.id, game, amount, first.dice.value)
+        asyncio.create_task(_burn_later(bot))
         await escrow.hold(f"b:{chat_id}:{user.id}", chat_id, user.id, amount)   # ♻️ переживёт перезапуск
         return
     key = f"s:{chat_id}:{user.id}:{message.message_id}"
@@ -168,6 +169,13 @@ async def throw_filter(message: Message) -> dict | bool:
         return False
     found = bets.take_throw(message.chat.id, message.from_user.id, message.dice.emoji)
     return {"throw": found} if found else False
+
+
+async def _burn_later(bot: Bot) -> None:
+    """Через 30 секунд после броска Бакси: кто не кинул, у того ставка сгорает, сообщение сразу."""
+    await asyncio.sleep(bets.THROW_TTL + 1)
+    from bot.economy import hooks
+    await hooks.burn_throws(bot)
 
 
 @router.message(F.chat.type.in_(GROUPS), F.dice, throw_filter)
