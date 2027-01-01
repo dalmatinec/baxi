@@ -1,5 +1,6 @@
 """🎁 Итоги года в чате: «итоги года», «мои итоги» или /year дают кнопку в мини-апп со своими итогами.
-«итоги чата» (админы): новогодняя картинка с итогами всего чата. Сама она приходит 31 декабря."""
+«итоги чата» (админы): новогодняя картинка с итогами всего чата. Сама она приходит 31 декабря.
+С 1 января 2027 закрыто: на эти слова бот молчит (статистика копится дальше, itogi._keys)."""
 
 import re
 import time
@@ -24,7 +25,7 @@ def button(username: str, chat_id: int) -> InlineKeyboardMarkup:
 
 @router.message(F.chat.type.in_(GROUPS), F.text.regexp(_MINE))
 async def on_mine(message: Message, bot: Bot, chat_row=None) -> None:
-    if chat_row is None:
+    if chat_row is None or not itogi.year_open():
         return
     chat_id = message.chat.id
     if time.time() - _last.get(chat_id, 0) < 60:   # кнопка общая: не чаще раза в минуту на чат
@@ -44,7 +45,7 @@ async def on_mine(message: Message, bot: Bot, chat_row=None) -> None:
 
 @router.message(F.chat.type.in_(GROUPS), F.text.regexp(_CHAT))
 async def on_chat(message: Message, bot: Bot, chat_row=None) -> None:
-    if chat_row is None:
+    if chat_row is None or not itogi.year_open():
         return
     if not await perms.is_admin(bot, message):
         return await say(bot, message.chat.id, "Итоги чата подводят админы, а 31 декабря они придут сами",

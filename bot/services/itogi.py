@@ -37,8 +37,15 @@ _locks: dict[tuple[int, int], asyncio.Lock] = {}
 
 
 def year_open(now: datetime | None = None) -> bool:
-    """Копим счётчики только в 2026 году: с 1 января итоги застывают."""
+    """Итоги 2026 показываются только в 2026 году: с 1 января кнопки и команды молчат, мини-апп ведёт на сайт."""
     return (now or datetime.now(config.TZ)).year == YEAR
+
+
+def _keys(keys: list[str], now: datetime | None = None) -> list[str]:
+    """Счётчики копятся всегда. Ключи 2026 без приставки (их читают итоги 2026), следующие годы с приставкой
+    года: 2027:h5, 2027:re:123. Итоги следующего года читают свои ключи, старые не смешиваются."""
+    y = (now or datetime.now(config.TZ)).year
+    return keys if y == YEAR else [f"{y}:{k}" for k in keys]
 
 
 def day_text(day: str) -> str:
@@ -50,23 +57,19 @@ def day_text(day: str) -> str:
 
 async def track(message: Message, user_id: int, reply_user_id: int, bot_id: int) -> None:
     """Из GroupTracker на каждое сообщение человека: час, тип сообщения, кому ответил."""
-    if not year_open():
-        return
     keys = [f"h{datetime.now(config.TZ).hour}"]
     media = MEDIA.get(message.content_type)
     if media:
         keys.append(media)
     if reply_user_id and reply_user_id not in (user_id, bot_id):
         keys.append(f"re:{reply_user_id}")
-    await db.itogi_inc(message.chat.id, user_id, *keys)
+    await db.itogi_inc(message.chat.id, user_id, *_keys(keys))
 
 
 async def inc(chat_id: int, user_id: int, key: str) -> None:
     """Разговор с Бакси (baksi) или победа в игре (win). Ошибки не мешают основному делу."""
-    if not year_open():
-        return
     try:
-        await db.itogi_inc(chat_id, user_id, key)
+        await db.itogi_inc(chat_id, user_id, *_keys([key]))
     except Exception:
         log.exception("Итоги: счётчик %s", key)
 

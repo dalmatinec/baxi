@@ -210,8 +210,8 @@ async def send_all(bot: Bot) -> int:
 
 
 async def run_scheduler(bot: Bot) -> None:
-    """31 декабря в 20:00 итоги чата приходят во все чаты, один раз."""
-    if config.LITE:
+    """31 декабря в 20:00 итоги чата приходят во все чаты, один раз. После 2026 года не запускается."""
+    if config.LITE or not itogi.year_open():
         return
     while True:
         try:
