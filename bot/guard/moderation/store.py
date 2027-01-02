@@ -35,7 +35,7 @@ CREATE INDEX IF NOT EXISTS mod_actions_chat ON mod_actions (chat_id, ts);
 CREATE TABLE IF NOT EXISTS mod_people (
     chat_id     INTEGER NOT NULL,
     user_id     INTEGER NOT NULL,
-    kind        TEXT    NOT NULL,                 -- wl: белый список, fwd: можно пересылать
+    kind        TEXT    NOT NULL,                 -- fwd: разрешено всё (пересылки, автозащита не трогает)
     by_id       INTEGER NOT NULL DEFAULT 0,
     ts          REAL    NOT NULL,
     PRIMARY KEY (chat_id, user_id, kind)
@@ -91,6 +91,10 @@ async def init() -> None:
     await db.conn().executescript(SCHEMA)
     await db.conn().execute("DELETE FROM mod_actions WHERE ts < ?", (time.time() - JOURNAL_DAYS * 86400,))
     await db.conn().execute("DELETE FROM kv WHERE key = 'mod_cmds_on'")   # следы старой миграции
+    # 02.01.2027: белый список слит с разрешением на пересылку, одно разрешение на всё
+    await db.conn().execute("INSERT OR IGNORE INTO mod_people (chat_id, user_id, kind, by_id, ts) "
+                            "SELECT chat_id, user_id, 'fwd', by_id, ts FROM mod_people WHERE kind = 'wl'")
+    await db.conn().execute("DELETE FROM mod_people WHERE kind = 'wl'")
     if await db.kv_get("mod_notice_keep") != "1":   # 27.12: уведомления «удалено, причина» больше не исчезают
         async with db.conn().execute("SELECT chat_id, data FROM mod_settings") as cur:
             rows = await cur.fetchall()
@@ -211,7 +215,7 @@ async def log(chat_id: int, user_id: int, by_id: int, kind: str, until: float = 
         pass
 
 
-# ---------- белый список и разрешения на пересылку ----------
+# ---------- разрешение на всё (+пересылка) ----------
 
 async def people_add(chat_id: int, user_id: int, kind: str, by_id: int) -> None:
     await db.conn().execute("INSERT OR REPLACE INTO mod_people (chat_id, user_id, kind, by_id, ts) VALUES (?, ?, ?, ?, ?)",

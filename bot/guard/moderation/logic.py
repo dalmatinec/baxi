@@ -31,7 +31,7 @@ SLASH: dict[str, str] = {
     "ban": "ban", "unban": "unban", "kick": "kick", "del": "del",
     "pin": "pin", "unpin": "unpin",
     "id": "id", "chat": "chat", "ping": "ping",
-    "wl": "wl", "unwl": "unwl", "wls": "wls", "attack": "attack",
+    "wl": "fwd", "unwl": "unfwd", "wls": "fwds", "attack": "attack",   # белый список слит с пересылкой
     "fwd": "fwd", "unfwd": "unfwd", "fwds": "fwds",
     "tr": "tr", "deltr": "deltr", "trs": "trs", "addt": "tr", "delt": "deltr", "triggers": "trs",
     "wlist": "fwd", "dlist": "unfwd", "addadmin": "addadmin", "deladmin": "deladmin", "tag": "tag", "untag": "untag",
@@ -46,7 +46,7 @@ SLASH: dict[str, str] = {
 FREE_TEXT = {"mute", "warn", "ban", "dolg", "call", "callall", "addadmin", "tag"}
 TAKES_TEXT = FREE_TEXT | {"tr", "deltr", "rand", "attack", "pin"}
 # какие действия принимают цель (ответ, @username или ID)
-NEEDS_TARGET = {"mute", "unmute", "warn", "unwarn", "warns", "ban", "unban", "kick", "fwd", "unfwd", "wl", "unwl",
+NEEDS_TARGET = {"mute", "unmute", "warn", "unwarn", "warns", "ban", "unban", "kick", "fwd", "unfwd",
                 "dolg", "deldolg", "addtop", "deltop", "addadmin", "deladmin", "tag", "untag"}
 
 _SLASH_RE = re.compile(r"^/([a-z]+)(?:@\w+)?(?:\s+(.*))?$", re.I | re.S)

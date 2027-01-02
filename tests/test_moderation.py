@@ -99,3 +99,9 @@ def test_tag_commands():
     assert lg.parse_command("/tag Босс").action == "tag"
     assert lg.parse_command("/untag@baksi_robot").action == "untag"
     assert lg.parse_command("+т привет").action == "tr"
+
+
+def test_whitelist_is_forward():
+    from bot.guard.moderation import logic as lg
+    assert [lg.parse_command(x).action for x in ("/wl", "/unwl", "/wls", "+пересылка", "/wlist")] == \
+        ["fwd", "unfwd", "fwds", "fwd", "fwd"]

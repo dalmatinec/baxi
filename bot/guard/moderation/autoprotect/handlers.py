@@ -29,7 +29,7 @@ SERVICE = {"new_chat_members": "svc_join", "left_chat_member": "svc_left", "pinn
 
 
 async def exempt(bot: Bot, message: Message) -> bool:
-    """Кого автозащита не трогает: админы, владелец бота, белый список, анонимный админ, авто-пересылка
+    """Кого автозащита не трогает: админы, владелец бота, кому разрешено (+пересылка), анонимный админ, авто-пересылка
     постов привязанного канала, другие боты, сообщения от имени канала."""
     if message.is_automatic_forward or message.sender_chat:
         return True
@@ -38,7 +38,7 @@ async def exempt(bot: Bot, message: Message) -> bool:
         return True
     if rights.is_owner(u.id) or await rights.is_chat_admin(bot, message.chat.id, u.id):
         return True
-    return await store.people_has(message.chat.id, u.id, "wl")
+    return await store.people_has(message.chat.id, u.id, "fwd")
 
 
 NOTICE_GAP = mlogic.Cooldown(4)   # уведомление «удалено» в чате не чаще раза в 4 сек, удаление при этом идёт всегда

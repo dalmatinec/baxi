@@ -79,8 +79,8 @@ async def main(target, bot: Bot, cid: int) -> None:
         [(f"{ON(c['fwd_on'])} Пересылки", f"mm:s:{cid}:fwd"), (f"{ON(c['flood_on'])} Антифлуд", f"mm:s:{cid}:flood")],
         [(f"{ON(any(c[k] for k, _ in SVC))} Служебные", f"mm:s:{cid}:svc"),
          (f"{ON(c['attack_auto'] or float(c['attack_until']) > time.time())} Режим атаки", f"mm:s:{cid}:attack")],
-        [("⚠️ Предупреждения", f"mm:s:{cid}:warn"), ("📋 Белый список", f"mm:s:{cid}:wl")],
-        [("📜 Журнал", f"mm:s:{cid}:log"), ("⬅️ Управление", f"mc:s:{cid}:kit")],
+        [("⚠️ Предупреждения", f"mm:s:{cid}:warn"), ("📜 Журнал", f"mm:s:{cid}:log")],
+        [("⬅️ Управление", f"mc:s:{cid}:kit")],
     ]
     await _show(target, text, _kb(rows))
 
@@ -89,6 +89,8 @@ async def section(target, bot: Bot, cid: int, sec: str) -> None:
     c = await store.settings(cid)
     back = [("⬅️ Модерация", f"mm:o:{cid}")]
     t, cy = f"mm:t:{cid}:", f"mm:c:{cid}:"
+    if sec == "wl":
+        sec = "fwd"   # белый список слит с пересылкой (старые кнопки)
     if sec == "spam":
         domains = c.get("spam_domains", [])
         text = ("🧹 <b>Антиспам</b>\n\nУдаляю у всех, кроме админов и белого списка: приглашения, кнопки-ссылки, "
@@ -116,7 +118,8 @@ async def section(target, bot: Bot, cid: int, sec: str) -> None:
     elif sec == "fwd":
         people = await store.people_list(cid, "fwd")
         text = ("📨 <b>Пересылки</b>\n\nУдаляю любые пересылки: из избранного, групп, каналов, от ботов и людей. "
-                "Админов и тех, кому разрешено, не трогаю.\n"
+                "Админов и тех, кому разрешено, не трогаю.\nРазрешение одно на всё: таким людям можно пересылать, "
+                "ссылки, стоп-слова и антифлуд их тоже не трогают.\n"
                 f"На {c['fwd_limit']}-й пересылке за сутки мут на <b>{_secs(c['fwd_mute'])}</b>\n"
                 f"Разрешено: <b>{len(people)}</b> (в чате: +пересылка или /fwd ответом)")
         rows = [[(f"{ON(c['fwd_on'])} Включено", t + "fwd_on"), (f"🔢 Лимит: {c['fwd_limit']}", cy + "fwd_limit")],
@@ -146,11 +149,6 @@ async def section(target, bot: Bot, cid: int, sec: str) -> None:
         rows = [[(f"🔢 Лимит: {c['warn_limit']}", cy + "warn_limit"),
                  (f"⚡ {logic.WARN_ACTION_TEXT[c['warn_action']]}", cy + "warn_action")],
                 [(f"⏳ Сгорают: {ttl}", cy + "warn_ttl")], back]
-    elif sec == "wl":
-        people = await store.people_list(cid, "wl")
-        text = (f"📋 <b>Белый список</b> · {len(people)}\n\nАвтозащита этих людей не трогает. Добавить в чате: "
-                "/wl ответом, @username или ID. Нажми на человека, чтобы убрать.")
-        rows = await _people_rows(cid, "wl", people) + [back]
     elif sec == "log":
         async with db.conn().execute("SELECT * FROM mod_actions WHERE chat_id = ? ORDER BY ts DESC LIMIT 12",
                                      (cid,)) as cur:

@@ -24,8 +24,8 @@ STARTED = time.time()
 
 RIGHT = {"mute": RESTRICT, "unmute": RESTRICT, "warn": RESTRICT, "unwarn": RESTRICT, "ban": RESTRICT,
          "unban": RESTRICT, "kick": RESTRICT, "del": DELETE, "pin": PIN, "unpin": PIN, "attack": RESTRICT}
-# любой админ чата: белый список, разрешения на пересылку, триггеры, долги, топы, игры
-ANY_ADMIN = {"wl", "unwl", "wls", "fwd", "unfwd", "fwds", "tr", "deltr", "dolg", "deldolg", "addtop", "deltop", "rand"}
+# любой админ чата: разрешение на всё (+пересылка), триггеры, долги, топы, игры
+ANY_ADMIN = {"fwd", "unfwd", "fwds", "tr", "deltr", "dolg", "deldolg", "addtop", "deltop", "rand"}
 # игры с записью: админ с правом закреплять и удалять. Не админ на /games получает витрину больших игр (bot/play)
 GAME_ACTIONS = {"roul", "shoot", "sport", "close", "games", "endgame", "reopen"}
 PUBLIC = {"ping", "id", "trs", "dolgs", "tops", "fc"}
@@ -183,13 +183,12 @@ async def _admin_feature(message: Message, bot: Bot, action: str, args: logic.Ar
         if not await lobby.rand(message, bot, args.extra):
             raise SkipHandler   # игры нет: «рандом 30» как обычный рандом (bot/handlers/rand.py)
         return
-    if action in ("wls", "fwds"):
-        return await _people_list(message, bot, "wl" if action == "wls" else "fwd")
+    if action == "fwds":
+        return await _people_list(message, bot, "fwd")
     await _people_action(message, bot, action, args)
 
 
-PEOPLE = {"wl": ("wl", True, "mod_wl_added"), "unwl": ("wl", False, "mod_wl_removed"),
-          "fwd": ("fwd", True, "mod_fwd_allowed"), "unfwd": ("fwd", False, "mod_fwd_revoked")}
+PEOPLE = {"fwd": ("fwd", True, "mod_fwd_allowed"), "unfwd": ("fwd", False, "mod_fwd_revoked")}
 
 
 async def _people_action(message: Message, bot: Bot, action: str, args: logic.Args) -> None:
@@ -201,7 +200,7 @@ async def _people_action(message: Message, bot: Bot, action: str, args: logic.Ar
     if add:
         await store.people_add(message.chat.id, found.user_id, kind, _by(message))
     elif not await store.people_del(message.chat.id, found.user_id, kind):
-        return await actions.error(bot, message, "mod_wl_not" if kind == "wl" else "mod_fwd_not", кто=who)
+        return await actions.error(bot, message, "mod_fwd_not", кто=who)
     await say(bot, message.chat.id, await texts.render(key, кто=who), reply_to=message)
 
 
