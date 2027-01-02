@@ -65,15 +65,16 @@
   .tools{position:absolute;right:8px;top:74px;display:flex;flex-direction:column;gap:6px}
   .tools button{width:34px;height:34px;border-radius:10px;border:0;background:#0008;color:#fff;font-size:16px;pointer-events:auto}
   .pad{position:relative;flex:1;background:radial-gradient(120% 90% at 50% 0%,#1f1640,#0d0b1f);touch-action:none}
-  .joy{position:absolute;left:18px;top:50%;transform:translateY(-58%);width:140px;height:140px;border-radius:50%;background:radial-gradient(circle,#ffffff12,#ffffff06);border:2px solid #ffffff22}
+  .joy{position:absolute;left:18px;top:46%;transform:translateY(-50%);width:140px;height:140px;border-radius:50%;background:radial-gradient(circle,#ffffff12,#ffffff06);border:2px solid #ffffff22}
   .stick{position:absolute;left:41px;top:41px;width:58px;height:58px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#b9b5e6);box-shadow:0 6px 16px #0008}
   .joy b{position:absolute;color:#ffffff44;font-size:13px}
-  .btns{position:absolute;right:14px;top:50%;transform:translateY(-58%);width:176px;height:176px}
+  .btns{position:absolute;right:14px;top:46%;transform:translateY(-50%);width:176px;height:176px}
   .bt{position:absolute;width:70px;height:70px;border-radius:50%;border:0;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:24px;color:#fff;box-shadow:0 6px 0 #0007,inset 0 -4px 0 #0003}
   .bt small{font-size:9.5px;font-weight:800;margin-top:-1px}
   .bt.dn{transform:translateY(4px);box-shadow:0 2px 0 #0007}
-  #bA{left:53px;top:0;background:linear-gradient(#ff5a7a,#d61f4a)}#bB{left:106px;top:53px;background:linear-gradient(#ffd166,#f08a00)}
-  #bG{left:0;top:53px;background:linear-gradient(#4cc9f0,#1b78c4)}#bJ{left:53px;top:106px;background:linear-gradient(#5ef0a0,#1aa866)}
+  .bt{width:78px;height:78px;font-size:27px}
+  #bA{left:0;top:18px;background:linear-gradient(#ff5a7a,#d61f4a)}#bB{left:96px;top:0;background:linear-gradient(#ffd166,#f08a00)}
+  #bG{left:56px;top:96px;background:linear-gradient(#4cc9f0,#1b78c4)}
   #bS{position:absolute;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);width:200px;height:46px;border-radius:24px;border:0;color:#fff;font-weight:900;font-size:15px;background:#ffffff14}
   #bS.rdy{background:linear-gradient(90deg,#7b2ff7,#f107a3);box-shadow:0 0 22px #f107a388;animation:pulse 1s infinite}
   @keyframes pulse{50%{transform:translateX(-50%) scale(1.05)}}
@@ -92,7 +93,7 @@
   <button class="big b-blue" id="goFriend"><i>🤝</i><span>Бой с другом<small>Живой бой по коду комнаты</small></span></button>
   <button class="big b-dark" id="goQuick"><i>🥊</i><span>Быстрый бой<small>Против бота, без карьеры</small></span></button>
   <div class="row"><button class="big b-dark" id="goChar">🧍 Боец</button><button class="big b-dark" id="sndMenu">🔊 Звук</button><button class="big b-dark" id="musMenu">🎵 Музыка</button></div>
-  <div class="note">Тест: видишь только ты. Джойстик: ходить и прыгать<br>👊 быстрый удар · ⚔️ сильный · 🛡 блок · ⚡ супер, когда шкала полная</div>
+  <div class="note">Тест: видишь только ты. Джойстик: ходить, ▲ прыжок<br>▼ присесть: быстрый удар пройдёт выше · 👊 быстрый · ⚔️ сильный · 🛡 блок · ⚡ супер</div>
 </div>
 <!-- выбор бойца -->
 <div class="scr sel" id="sSel">
@@ -131,11 +132,23 @@
     <div class="tools"><button id="tSnd">🔊</button><button id="tMus">🎵</button><button id="tQuit">✖️</button></div>
   </div>
   <div class="pad" id="pad">
-    <div class="joy" id="joy"><div class="stick" id="stick"></div><b style="left:63px;top:6px">▲</b><b style="left:8px;top:60px">◀</b><b style="right:8px;top:60px">▶</b></div>
+    <div class="joy" id="joy"><div class="stick" id="stick"></div><b style="left:63px;top:6px">▲</b><b style="left:63px;bottom:6px">▼</b><b style="left:8px;top:60px">◀</b><b style="right:8px;top:60px">▶</b></div>
     <div class="btns"><button class="bt" id="bA">👊<small>УДАР</small></button><button class="bt" id="bB">⚔️<small>СИЛЬНЫЙ</small></button>
-      <button class="bt" id="bG">🛡<small>БЛОК</small></button><button class="bt" id="bJ">⤴<small>ПРЫЖОК</small></button></div>
+      <button class="bt" id="bG">🛡<small>БЛОК</small></button></div>
     <button id="bS">⚡ СУПЕРУДАР</button>
   </div>
+</div>
+<!-- подготовка к живому бою -->
+<div class="scr sel" id="sPrep" style="align-items:center">
+  <div class="ttl">🤝 Соперник найден</div><input type="hidden" id="prepMe" value="0">
+  <div style="display:flex;gap:10px;width:100%;max-width:360px;align-items:center">
+    <div class="ch on" style="flex:1"><div id="pv0"></div><b id="pn0"></b><small id="ps0"></small></div>
+    <div style="font-size:30px;font-weight:900;color:#ffd166">VS</div>
+    <div class="ch" style="flex:1"><div id="pv1" style="transform:scaleX(-1)"></div><b id="pn1"></b><small id="ps1"></small></div>
+  </div>
+  <div class="code" id="prepLeft" style="letter-spacing:2px">15</div>
+  <div class="note">Бой начнётся, когда оба нажмут Готов или через 15 секунд</div>
+  <button class="big b-red" id="prepGo" style="justify-content:center">✅ Готов</button>
 </div>
 <!-- итог -->
 <div class="scr res" id="sRes">

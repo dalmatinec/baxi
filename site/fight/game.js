@@ -36,12 +36,13 @@ function loadChars(done) {
     });
   });
 }
-function drawSprite(ctx, c, anim, frame, x, y, face, scale, alpha) {
+var FS = 400, UP = 4;   // кадры сглажены Scale2x дважды: 100 → 400 точек, края без ступенек
+function drawSprite(ctx, c, anim, frame, x, y, face, scale, alpha, squash) {
   var im = IMG[c][anim]; if (!im || !im.complete) return;
   var m = META[c]; frame = Math.max(0, Math.min(m.frames[anim] - 1, frame));
-  ctx.save(); ctx.imageSmoothingEnabled = false; ctx.globalAlpha = alpha == null ? 1 : alpha;
-  ctx.translate(x, y); ctx.scale(face * scale, scale);
-  ctx.drawImage(im, frame * 100, 0, 100, 100, -m.cx, -m.feet, 100, 100);
+  ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.globalAlpha = alpha == null ? 1 : alpha;
+  ctx.translate(x, y); ctx.scale(face * scale / UP, scale / UP * (squash || 1));
+  ctx.drawImage(im, frame * FS, 0, FS, FS, -m.cx * UP, -m.feet * UP, FS, FS);
   ctx.restore();
 }
 function miniCanvas(c, size) {   // анимированная иконка бойца для меню
@@ -100,7 +101,7 @@ function toggleSnd() { sfxOn = !sfxOn; store('fx_snd', sfxOn ? '1' : '0'); syncT
 function toggleMus() { musOn = !musOn; store('fx_mus', musOn ? '1' : '0'); syncToggles(); music(G && G.run); }
 
 // ---------- бой ----------
-var W = 400, H = 330, GROUND = 298, SPR = 3.1, G = null;
+var W = 400, H = 330, GROUND = 298, SPR = 3.1, G = null;   // H, GROUND и SPR пересчитывает resize()
 var FD = {a1: .075, a2: .1, sup: .12};   // длительность кадра атаки
 var DMG = {a1: 7, a2: 12, sup: 24};
 function fighter(c, x, face, name) {
@@ -158,6 +159,7 @@ function update(f, o, dt, i) {
     else if (inp.a1 && !pr.a1) { setSt(f, 'a1'); event(['s', 'whoosh']); }
     else if (inp.a2 && !pr.a2) { setSt(f, 'a2'); event(['s', 'whoosh']); }
     else if (blk) { if (f.st !== 'block') setSt(f, 'block'); f.vx = 0; }
+    else if (inp.dn && grounded) { if (f.st !== 'crouch') setSt(f, 'crouch'); f.vx = 0; }
     else {
       var dir = (inp.r ? 1 : 0) - (inp.l ? 1 : 0);
       f.vx = dir * 150 * s.spd;
@@ -174,6 +176,7 @@ function gravity(f, dt) { f.vy -= 1300 * dt; f.y += f.vy * dt; if (f.y <= 0) { f
 function tryHit(f, o, kind) {
   var s = CH[f.c], reach = s.reach + (kind === 'a2' ? 8 : kind === 'sup' ? 14 : 0), dx = (o.x - f.x) * f.face;
   if (dx < -6 || dx > reach || Math.abs(o.y - f.y) > 46 || o.st === 'dead') return;
+  if (o.st === 'crouch' && kind === 'a1') { event(['s', 'whoosh']); return; }   // присел: быстрый удар проходит выше
   var dmg = DMG[kind] * s.pow, blocked = o.st === 'block' && o.face === -f.face;
   var hx = (f.x + o.x) / 2 + f.face * 8, hy = GROUND - 54 - o.y;
   if (blocked) { dmg *= kind === 'sup' ? .5 : .18; o.vx = f.face * 110; event(['s', 'block']); event(['k', hx, hy, 0, 1]); }
@@ -210,7 +213,7 @@ function aiThink(f, o, dt) {
   var d = Math.abs(o.x - f.x), reach = CH[f.c].reach, towards = o.x > f.x ? 'r' : 'l', away = towards === 'r' ? 'l' : 'r';
   var attacking = o.st === 'a1' || o.st === 'a2' || o.st === 'sup';
   a.plan = {};
-  if (attacking && d < reach + 20 && Math.random() < a.blk) { f.inp = {blk: true}; a.hold = .35; return; }
+  if (attacking && d < reach + 20 && Math.random() < a.blk) { f.inp = o.st === 'a1' && Math.random() < .4 ? {dn: true} : {blk: true}; a.hold = .35; return; }
   if (f.meter >= 100 && d < reach + 30 && Math.random() < .6) { f.inp = {sup: true}; a.hold = .1; return; }
   if (d <= reach + 2) {
     if (Math.random() < a.aggr) { f.inp = Math.random() < .65 ? {a1: true} : {a2: true}; a.hold = .08; }
@@ -225,17 +228,18 @@ function aiThink(f, o, dt) {
 // ---------- рисунок ----------
 var cv = $('cv'), ctx = cv.getContext('2d'), SC = 1, DPR = Math.min(2, window.devicePixelRatio || 1);
 var BG = null;
-function resize() {
-  var w = window.innerWidth, h = Math.round(w * H / W);
-  $('arena').style.height = h + 'px'; cv.width = w * DPR; cv.height = h * DPR; SC = cv.width / W; BG = null;
+function resize() {   // арена почти две трети экрана, под ней кнопки
+  var w = window.innerWidth, h = Math.max(Math.round(w * .8), Math.round(window.innerHeight * .62));
+  $('arena').style.height = h + 'px'; cv.width = w * DPR; cv.height = h * DPR; SC = cv.width / W;
+  H = W * h / w; GROUND = H - 34; SPR = Math.min(4.2, H / 100); BG = null;
 }
 function background() {   // рисуем один раз: закат, луна, город, пол
   var c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height; var g = c.getContext('2d');
-  g.scale(SC, SC);
+  g.scale(SC, SC); var my = GROUND * .22;
   var sky = g.createLinearGradient(0, 0, 0, GROUND); sky.addColorStop(0, '#1b0f3a'); sky.addColorStop(.6, '#4a1a4f'); sky.addColorStop(1, '#ff7a45');
   g.fillStyle = sky; g.fillRect(0, 0, W, GROUND);
-  var mg = g.createRadialGradient(320, 60, 4, 320, 60, 34); mg.addColorStop(0, '#fff7d6'); mg.addColorStop(.6, '#ffd166'); mg.addColorStop(1, 'rgba(255,183,3,0)');
-  g.fillStyle = mg; g.beginPath(); g.arc(320, 60, 34, 0, 7); g.fill();
+  var mg = g.createRadialGradient(320, my, 4, 320, my, 34); mg.addColorStop(0, '#fff7d6'); mg.addColorStop(.6, '#ffd166'); mg.addColorStop(1, 'rgba(255,183,3,0)');
+  g.fillStyle = mg; g.beginPath(); g.arc(320, my, 34, 0, 7); g.fill();
   g.fillStyle = '#170b2acc'; var x = 0; var hs = [60, 90, 40, 110, 70, 130, 55, 95, 75, 120, 50, 85];
   for (var i = 0; x < W; i++) { var bw = 26 + (i * 13) % 20, bh = hs[i % hs.length]; g.fillRect(x, GROUND - 20 - bh, bw, bh + 20);
     g.fillStyle = '#ffd16655'; for (var yy = GROUND - bh; yy < GROUND - 24; yy += 12) for (var xx = x + 5; xx < x + bw - 5; xx += 9) if ((xx * yy) % 7 < 3) g.fillRect(xx, yy, 3, 4);
@@ -253,6 +257,7 @@ function frameOf(f) {
   if (st === 'run') return ['run', Math.floor(f.t / .08) % m.run];
   if (st === 'jump' || st === 'fall') return [st, Math.floor(f.t / .12) % 2];
   if (st === 'win') return ['idle', Math.floor(f.t / .1) % 4];
+  if (st === 'crouch') return ['idle', 0];
   return ['idle', Math.floor(f.t / .15) % 4];
 }
 function render() {
@@ -266,7 +271,7 @@ function render() {
   G.f.forEach(function (f, i) {
     var fr = frameOf(f), y = GROUND - f.y;
     if (f.st === 'sup') { ctx.save(); ctx.globalAlpha = .35; drawSprite(ctx, f.c, 'a2', fr[1], f.x - f.face * 16, y, f.face, SPR); ctx.restore(); }
-    drawSprite(ctx, f.c, fr[0], fr[1], f.x, y, f.face, SPR);
+    drawSprite(ctx, f.c, fr[0], fr[1], f.x, y, f.face, SPR, 1, f.st === 'crouch' ? .68 : 1);
     if (f.flash > 0) drawSprite(ctx, f.c, 'flash', fr[1], f.x, y, f.face, SPR, .85);
     if (f.st === 'block') { ctx.strokeStyle = 'rgba(76,201,240,.85)'; ctx.lineWidth = 3; ctx.beginPath();
       if (f.face > 0) ctx.arc(f.x + 12, y - 54, 36, -1.1, 1.1); else ctx.arc(f.x - 12, y - 54, 36, Math.PI - 1.1, Math.PI + 1.1); ctx.stroke(); }
@@ -315,11 +320,11 @@ function loop(now) {
 // ---------- управление ----------
 var K = {}, TOUCH = {};
 function readLocal(f) {
-  f.inp = {l: K.l || TOUCH.l, r: K.r || TOUCH.r, up: K.up || TOUCH.up, a1: K.a1 || TOUCH.a1, a2: K.a2 || TOUCH.a2, blk: K.blk || TOUCH.blk, sup: K.sup || TOUCH.sup};
+  f.inp = {l: K.l || TOUCH.l, r: K.r || TOUCH.r, up: K.up || TOUCH.up, dn: K.dn || TOUCH.dn, a1: K.a1 || TOUCH.a1, a2: K.a2 || TOUCH.a2, blk: K.blk || TOUCH.blk, sup: K.sup || TOUCH.sup};
   if (G.opts.mode === 'guest') return;
   var fl = f.face;   // зеркально не надо: джойстик всегда как на экране
 }
-var KEYS = {a: 'l', arrowleft: 'l', d: 'r', arrowright: 'r', w: 'up', arrowup: 'up', ' ': 'up', j: 'a1', k: 'a2', l: 'blk', s: 'blk', i: 'sup'};
+var KEYS = {a: 'l', arrowleft: 'l', d: 'r', arrowright: 'r', w: 'up', arrowup: 'up', ' ': 'up', s: 'dn', arrowdown: 'dn', j: 'a1', k: 'a2', l: 'blk', i: 'sup'};
 document.addEventListener('keydown', function (e) { var k = KEYS[e.key.toLowerCase()]; if (k) { K[k] = true; e.preventDefault(); } });
 document.addEventListener('keyup', function (e) { var k = KEYS[e.key.toLowerCase()]; if (k) K[k] = false; });
 function bindBtn(id, key) {
@@ -328,11 +333,11 @@ function bindBtn(id, key) {
   function off(e) { e.preventDefault(); TOUCH[key] = false; b.classList.remove('dn'); }
   b.addEventListener('pointerdown', on); b.addEventListener('pointerup', off); b.addEventListener('pointercancel', off); b.addEventListener('pointerleave', off);
 }
-bindBtn('bA', 'a1'); bindBtn('bB', 'a2'); bindBtn('bG', 'blk'); bindBtn('bJ', 'up'); bindBtn('bS', 'sup');
+bindBtn('bA', 'a1'); bindBtn('bB', 'a2'); bindBtn('bG', 'blk'); bindBtn('bS', 'sup');
 (function joystick() {
   var j = $('joy'), s = $('stick'), id = null, cx = 0, cy = 0;
   function set(dx, dy) { var d = Math.hypot(dx, dy), m = 44; if (d > m) { dx = dx / d * m; dy = dy / d * m; }
-    s.style.transform = 'translate(' + dx + 'px,' + dy + 'px)'; TOUCH.l = dx < -14; TOUCH.r = dx > 14; TOUCH.up = dy < -26; }
+    s.style.transform = 'translate(' + dx + 'px,' + dy + 'px)'; TOUCH.l = dx < -14; TOUCH.r = dx > 14; TOUCH.up = dy < -26; TOUCH.dn = dy > 26 && Math.abs(dx) < 30; }
   j.addEventListener('pointerdown', function (e) { e.preventDefault(); id = e.pointerId; var r = j.getBoundingClientRect(); cx = r.left + r.width / 2; cy = r.top + r.height / 2;
     j.setPointerCapture(id); set(e.clientX - cx, e.clientY - cy); ac(); });
   j.addEventListener('pointermove', function (e) { if (e.pointerId === id) set(e.clientX - cx, e.clientY - cy); });
@@ -352,7 +357,8 @@ function openWs(q, onMsg) {
   if (net.ws) try { net.ws.close(); } catch (e) {}
   var ws = new WebSocket(wsUrl(q)); net.ws = ws;
   ws.onmessage = function (m) { var d; try { d = JSON.parse(m.data); } catch (e) { return; } onMsg(d); };
-  ws.onclose = function () { if (G && G.run && G.opts.mode !== 'bot') { G.run = false; music(false); resultScreen('📡', 'Связь пропала', 'Соперник вышел или пропал интернет', false); } };
+  ws.onclose = function () { if (PRE) { clearInterval(preTimer); PRE = null; resultScreen('📡', 'Соперник вышел', 'Бой не начался', false); return; }
+    if (G && G.run && G.opts.mode !== 'bot') { G.run = false; music(false); resultScreen('📡', 'Связь пропала', 'Соперник вышел или пропал интернет', false); } };
   return ws;
 }
 function hostRoom() {
@@ -360,11 +366,8 @@ function hostRoom() {
   openWs('role=host&char=' + (ME.char + 1), function (d) {
     if (d.t === 'code') { $('roomCode').textContent = d.code; $('roomNote').textContent = 'Ждём соперника… Он вводит этот код у себя'; }
     if (d.t === 'err') $('roomNote').textContent = d.why;
-    if (d.t === 'join') {
-      var c1 = Math.max(0, Math.min(5, (+d.char || 1) - 1));
-      net.send({t: 'start', c0: ME.char, c1: c1, n0: ME.name, n1: d.name});
-      newMatch({c0: ME.char, c1: c1, n0: ME.name, n1: d.name, mode: 'host', onEnd: function (w) { net.send({t: 'end', w: w}); friendEnd(w, 0); }});
-    }
+    if (d.t === 'join') { PRE = {c0: ME.char, c1: Math.max(0, Math.min(5, (+d.char || 1) - 1)), n0: ME.name, n1: d.name, r: [false, false], left: PREP}; prepHost(); }
+    if (d.t === 'rdy' && PRE) { PRE.r[1] = true; }
     if (d.t === 'i' && G && G.opts.mode === 'host') G.f[1].inp = d.i;
     if (d.t === 'left' && G && G.run) { G.run = false; music(false); resultScreen('🏃', 'Соперник вышел', 'Победа засчитана тебе', true); }
   });
@@ -374,7 +377,8 @@ function joinRoom() {
   $('lobNote').textContent = 'Подключаюсь…';
   openWs('role=guest&code=' + code + '&char=' + (ME.char + 1), function (d) {
     if (d.t === 'err') $('lobNote').textContent = d.why;
-    if (d.t === 'start') newMatch({c0: d.c0, c1: d.c1, n0: d.n0, n1: d.n1, mode: 'guest'});
+    if (d.t === 'pre') { PRE = d.p; prepShow(1); }
+    if (d.t === 'start') { PRE = null; newMatch({c0: d.c0, c1: d.c1, n0: d.n0, n1: d.n1, mode: 'guest'}); }
     if (d.t === 's' && G) G.netF = d;
     if (d.t === 'end' && G) { G.run = false; music(false); friendEnd(d.w, 1); }
     if (d.t === 'left' && G && G.run) { G.run = false; music(false); resultScreen('🏃', 'Соперник вышел', 'Бой прерван', false); }
@@ -393,6 +397,34 @@ function guestFrame(dt) {
   (d.e || []).forEach(function (e) { if (e[0] === 'c') comboShow(e[1], e[2]); else playEvent(e); }); d.e = [];
   G.sparks.forEach(function (s) { s.t += dt; }); G.sparks = G.sparks.filter(function (s) { return s.t < .35; }); G.shake = Math.max(0, G.shake - dt * 30);
 }
+var PREP = 15, PRE = null, preTimer = null;
+function prepHost() {   // хозяин ведёт отсчёт: 15 секунд или пока оба не нажмут Готов
+  clearInterval(preTimer); prepShow(0); net.send({t: 'pre', p: PRE}); sfx('bell');
+  preTimer = setInterval(function () {
+    if (!PRE) return clearInterval(preTimer);
+    PRE.left--; net.send({t: 'pre', p: PRE}); prepShow(0);
+    if (PRE.left <= 0 || (PRE.r[0] && PRE.r[1])) {
+      clearInterval(preTimer); var p = PRE; PRE = null;
+      net.send({t: 'start', c0: p.c0, c1: p.c1, n0: p.n0, n1: p.n1});
+      newMatch({c0: p.c0, c1: p.c1, n0: p.n0, n1: p.n1, mode: 'host', onEnd: function (w) { net.send({t: 'end', w: w}); friendEnd(w, 0); }});
+    }
+  }, 1000);
+}
+function prepShow(me) {
+  var p = PRE; if (!p) return;
+  if (!$('sPrep').classList.contains('on')) {
+    [0, 1].forEach(function (i) { var b = $('pv' + i); b.innerHTML = ''; b.appendChild(miniCanvas(i ? p.c1 : p.c0, 120)); });
+    $('prepMe').value = me; show('sPrep'); }
+  $('pn0').textContent = p.n0 + ' · ' + CH[p.c0].name; $('pn1').textContent = p.n1 + ' · ' + CH[p.c1].name;
+  $('ps0').textContent = p.r[0] ? '✅ Готов' : '⏳ Готовится'; $('ps1').textContent = p.r[1] ? '✅ Готов' : '⏳ Готовится';
+  $('prepLeft').textContent = Math.max(0, p.left);
+  var mine = p.r[me]; $('prepGo').disabled = mine; $('prepGo').textContent = mine ? '⏳ Ждём соперника…' : '✅ Готов';
+}
+$('prepGo').onclick = function () {
+  var me = +$('prepMe').value; sfx('click'); haptic('medium');
+  if (!PRE) return; PRE.r[me] = true; prepShow(me);
+  if (me === 1) net.send({t: 'rdy'});
+};
 function friendEnd(w, meIdx) {
   if (net.ws) try { net.ws.close(); } catch (e) {}
   var won = w === meIdx; resultScreen(w < 0 ? '🤝' : won ? '🏆' : '💀', w < 0 ? 'Ничья' : won ? 'Победа!' : 'Поражение', 'Бой с другом', false);
@@ -454,7 +486,7 @@ function selScreen() {
   show('sSel');
 }
 function hero() { var h = $('heroBox'); h.innerHTML = ''; h.appendChild(miniCanvas(ME.char, 170)); $('careerSub').textContent = ME.stage >= 5 ? '👑 Чемпион! Пройти заново' : 'Этап ' + (ME.stage + 1) + ' из 5: ' + LADDER[ME.stage].t; }
-function menu() { if (net.ws) try { net.ws.close(); } catch (e) {} G && (G.run = false); music(false); hero(); show('sMenu'); }
+function menu() { if (net.ws) try { net.ws.close(); } catch (e) {} clearInterval(preTimer); PRE = null; G && (G.run = false); music(false); hero(); show('sMenu'); }
 $('goCareer').onclick = function () { sfx('click'); careerScreen(); };
 $('goQuick').onclick = function () { sfx('click'); quickFight(); };
 $('goFriend').onclick = function () { sfx('click'); $('roomBox').style.display = 'none'; $('lobNote').textContent = ''; show('sLobby'); };
