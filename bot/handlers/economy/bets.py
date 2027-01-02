@@ -2,9 +2,8 @@
 /ball (баскет), /goal (футбол). Сумма от 100 до 1 000 000, можно «5к», «1млн». Без суммы: правила игры.
 Слоты бот крутит сам. Остальные против Бакси: Бакси кидает первым (его бросок и есть нужный кубик: жмёшь
 и «Отправить»), потом кидает человек, у кого больше: x1.8, ничья: ставка назад. Бакси кидает один раз. Считается один свежий бросок этого
-человека за 30 секунд, не кинул: ставка сгорает (сообщение сразу, _burn_later). Бакси комментирует
-игры фразой от ИИ так же часто, как влезает в разговор в чате (на 777 всегда). На 777 Бакси
-комментирует (ИИ). Служебные ответы (не хватает, пауза, лимит) сами удаляются через 30 секунд.
+человека за 30 секунд, не кинул: ставка сгорает (сообщение сразу, _burn_later). Комментариев ИИ к играм нет (берегут лимит Telegram
+20 сообщений в минуту на чат). Под нагрузкой служебные ответы становятся реакцией 🤷. Служебные ответы (не хватает, пауза, лимит) сами удаляются через 30 секунд.
 Выключается в настройках чата: Фишки → Ставки. Логика: bot/economy/bets.py."""
 
 import asyncio
@@ -43,7 +42,16 @@ async def bets_filter(message: Message, chat_row=None) -> dict | bool:
 
 
 async def temp(bot: Bot, chat_id: int, text: str, reply_to: Message, ttl: int = 30) -> None:
-    """Служебный ответ, который сам исчезает: не засоряет чат."""
+    """Служебный ответ, который сам исчезает: не засоряет чат. Под нагрузкой (out.busy) вместо текста реакция 🤷
+    на сообщение человека: лимит Telegram на сообщения в чат остаётся ставкам и итогам."""
+    from bot.services import out
+    if out.busy(chat_id):
+        try:
+            from aiogram.types import ReactionTypeEmoji
+            await bot.set_message_reaction(chat_id, reply_to.message_id, [ReactionTypeEmoji(emoji="🤷")])
+            return
+        except Exception:
+            pass   # реакции в чате выключены: тогда текстом, как обычно
     sent = await say(bot, chat_id, text, reply_to=reply_to)
 
     async def _drop():
@@ -125,40 +133,7 @@ async def _result(bot: Bot, chat_id: int, user_id: int, name: str, game: str, am
         text = f"😔 {who}: {esc(what)}, −{catalog.money(amount)}"
     from bot.economy import store
     text += f"\n👛 Баланс: <b>{catalog.money((await store.wallet(user_id))['coins'])}</b>"
-    await say(bot, chat_id, text, reply_to=reply_to)
-    await _comment(bot, chat_id, name, game, amount, win, mult)
-
-
-async def _comment(bot: Bot, chat_id: int, name: str, game: str, amount: int, win: int, mult: float) -> None:
-    """Бакси комментирует игру фразой от ИИ: на 777 всегда, иначе так же часто, как сам влезает в разговор
-    в этом чате (частота из настроек чата), и не в тихие часы и не во время «помолчи»."""
-    import random
-    import time as _t
-    from datetime import datetime
-
-    from bot import config, db, presets, prompts
-    from bot.handlers.economy.life import _ai_line
-    from bot.services import plans
-    chat = await db.get_chat(chat_id)
-    if not chat:
-        return
-    if mult < 25:
-        chance, _ = plans.effective(chat)
-        hour = datetime.now(config.TZ).hour
-        if (random.random() >= chance or chat["quiet_until"] > _t.time()
-                or presets.in_quiet(hour, chat["quiet_from"], chat["quiet_to"])):
-            return
-    title = bets.GAMES[game][1].lower()
-    outcome = ("сорвал джекпот 777" if mult >= 25 else f"выиграл {catalog.num(win - amount)}" if mult > 1
-               else "отбил ставку" if mult == 1 else f"проиграл {catalog.num(amount)}")
-    if game != "slot":
-        outcome += " в игре против тебя"
-    try:
-        line = await _ai_line(chat_id, prompts.bet_task(name, title, outcome))
-        if line:
-            await say(bot, chat_id, f"💬 {esc(line)}")
-    except Exception:
-        pass
+    await say(bot, chat_id, text, reply_to=reply_to)   # 02.01.2027 комментарии ИИ к играм убраны: берегут лимит чата
 
 
 # ---------- бросок самого человека по его ставке ----------

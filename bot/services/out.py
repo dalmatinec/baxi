@@ -2,12 +2,15 @@
 чтобы ни одно сообщение бота (кроме рекламы, её текст не трогаем) не выдавало нейросеть."""
 
 import contextvars
+import logging
 import re
 
 from aiogram import Bot
 from aiogram.types import InlineKeyboardMarkup, LinkPreviewOptions, Message, ReplyParameters
 
 from bot.textutil import feminize, humanize, rename_self
+
+log = logging.getLogger(__name__)
 
 # внутри этого флага отправка идёт как есть: чужие рекламные посты и рассылки не трогаем
 RAW = contextvars.ContextVar("raw_send", default=False)
@@ -16,17 +19,54 @@ AI_TEXT = contextvars.ContextVar("ai_text", default=False)
 _TEXT_FIELDS = ("text", "caption", "title", "description", "error_message")
 
 
+# ---------- тихий счётчик: сколько бот отправил в каждый чат за минуту ----------
+# Telegram пускает в одну группу примерно 20 сообщений в минуту. Под нагрузкой (BUSY за минуту) бот сам
+# срезает лишнее: служебные ответы ставок становятся реакцией. Владельцу ничего не пишет, только лог.
+BUSY = 15
+_sent: dict[int, list[float]] = {}
+
+
+def _count(method) -> None:
+    import time
+    chat_id = getattr(method, "chat_id", None)
+    if not isinstance(chat_id, int) or chat_id > 0 or not type(method).__name__.startswith(("Send", "Copy", "Forward")):
+        return
+    now = time.monotonic()
+    marks = [t for t in _sent.get(chat_id, ()) if now - t < 60]
+    marks.append(now)
+    _sent[chat_id] = marks
+    if len(_sent) > 2000:   # старые чаты не копим
+        for cid in [c for c, m in _sent.items() if not m or now - m[-1] > 60]:
+            _sent.pop(cid, None)
+
+
+def sent_last_minute(chat_id: int) -> int:
+    import time
+    now = time.monotonic()
+    return sum(1 for t in _sent.get(chat_id, ()) if now - t < 60)
+
+
+def busy(chat_id: int) -> bool:
+    """В этом чате бот за минуту уже близко к лимиту Telegram."""
+    return sent_last_minute(chat_id) >= BUSY
+
+
 async def auto_retry(make_request, bot, method):
     """Telegram ответил «слишком часто» (429): ждём сколько он сказал и пробуем снова, до 3 раз.
-    Так рекомендуют разработчики библиотек (auto-retry): не терять сообщения при лимитах. Ждать дольше 30 сек
-    не будем: такая ошибка уйдёт наверх, как раньше."""
+    Единственное место с повтором (02.01.2027: второй повтор внутри sanitize убран, паузы больше не складываются).
+    Ждать дольше 30 сек не будем: такая ошибка уйдёт наверх."""
     import asyncio
 
     from aiogram.exceptions import TelegramRetryAfter
+    _count(method)
     for attempt in range(3):
         try:
             return await make_request(bot, method)
         except TelegramRetryAfter as exc:
+            chat_id = getattr(method, "chat_id", None)
+            log.warning("Лимит Telegram в чате %s: ждём %s сек (%s), за минуту отправлено %s", chat_id,
+                        exc.retry_after, type(method).__name__,
+                        sent_last_minute(chat_id) if isinstance(chat_id, int) else "?")
             if exc.retry_after > 30 or attempt == 2:
                 raise
             await asyncio.sleep(exc.retry_after + 0.5)
@@ -64,22 +104,7 @@ async def sanitize_requests(make_request, bot, method):
             updates["reply_markup"] = InlineKeyboardMarkup(inline_keyboard=new_rows)
     if updates:
         method = method.model_copy(update=updates)
-    return await _with_flood_retry(make_request, bot, method)
-
-
-async def _with_flood_retry(make_request, bot, method):
-    """Telegram просит подождать (слишком много сообщений): ждём и пробуем ещё раз, а не теряем сообщение.
-    Долгие паузы не ждём, чтобы бот не завис."""
-    import asyncio
-
-    from aiogram.exceptions import TelegramRetryAfter
-    try:
-        return await make_request(bot, method)
-    except TelegramRetryAfter as exc:
-        if exc.retry_after > 30:
-            raise
-        await asyncio.sleep(exc.retry_after + 0.5)
-        return await make_request(bot, method)
+    return await make_request(bot, method)   # повтор при 429 только в auto_retry
 
 NO_PREVIEW = LinkPreviewOptions(is_disabled=True)
 

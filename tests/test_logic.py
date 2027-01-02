@@ -543,3 +543,21 @@ def test_wheel_prizes():
     assert isinstance(wl.parse_prize("что-то"), str)
     ch = wl.chances(wl.DEFAULT["sectors"])
     assert abs(sum(ch) - 1) < 1e-9
+
+
+def test_send_counter_busy():
+    import pytest
+    pytest.importorskip("aiogram")
+    from types import SimpleNamespace
+
+    from bot.services import out
+
+    class SendMessage(SimpleNamespace):
+        pass
+    out._sent.clear()
+    for _ in range(out.BUSY - 1):
+        out._count(SendMessage(chat_id=-100))
+    out._count(SendMessage(chat_id=5))            # личка не считается
+    assert not out.busy(-100) and out.sent_last_minute(5) == 0
+    out._count(SendMessage(chat_id=-100))
+    assert out.busy(-100)
