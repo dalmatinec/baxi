@@ -18,7 +18,8 @@ from bot.textutil import esc
 log = logging.getLogger(__name__)
 router = Router(name="contest_admin")
 PAGE = 30
-DEFAULT = {"prize": "20 USDT", "t": 3, "conds": ["channel", "chat", "bot", "site"], "to_channel": 1, "to_chats": 1}
+NOTE_MAX = 500
+DEFAULT = {"prize": "20 USDT", "note": "", "t": 3, "conds": ["channel", "chat", "bot", "site"], "to_channel": 1, "to_chats": 1}
 REPEATS = (0, 90, 120, 180)   # 🔁 повтор поста по чатам, минут (0: выкл)
 
 
@@ -42,6 +43,7 @@ def _rep(m: int) -> str:
 
 class ContestEdit(StatesGroup):
     prize = State()
+    note = State()        # своё сообщение: новый конкурс (note_for=0) или идущий (note_for=id)
     when = State()        # своё время итогов: новый конкурс (draft) или идущий (cid)
     number = State()
 
@@ -69,7 +71,9 @@ async def _menu(target) -> None:
     last = await store.last_join(row["id"])
     ago = f"{int((time.time() - last) // 60)} мин назад" if last else "пока никого"
     state_line = "идёт" if row["status"] == "open" else "приём закончен"
-    text = (f"🎁 <b>Розыгрыш {esc(row['prize'])}</b> · {state_line}\nИтоги: {logic.when_text(row['ends_at'])}\n\n"
+    note = logic.note_of(row)
+    text = (f"🎁 <b>Розыгрыш {esc(row['prize'])}</b> · {state_line}\nИтоги: {logic.when_text(row['ends_at'])}\n"
+            + (f"📝 {note}\n" if note else "") + "\n"
             f"👥 Участников: <b>{n}</b>\n🕐 Последний: {ago}\n\n"
             + (f"Для рандома в чате: <code>рандом {n}</code>, потом 🔢 По номеру" if n else ""))
     if row["winner_uid"]:
@@ -85,7 +89,7 @@ async def _menu(target) -> None:
             [("🔢 По номеру", "cs:num"), ("⏹ Закончить приём" if row["status"] == "open" else "▶️ Открыть приём",
                                           "cs:close" if row["status"] == "open" else "cs:open")],
             [("🔍 Проверить подписки", "cs:chk"), ("📢 Пост в канал ещё раз", "cs:repost")],
-            [("🕘 Сменить время итогов", "cs:when")] if row["status"] == "open" else [],
+            [("🕘 Сменить время итогов", "cs:when"), ("📝 Своё сообщение", "cs:note")] if row["status"] == "open" else [],
             [("✖️ Отменить", "cs:cancel", "danger"), ("⬅️ Автопосты", "ad:list")]]
     await show(target, text, kb(rows))
 
@@ -166,12 +170,13 @@ async def _draft_screen(target, state: FSMContext) -> None:
     d = await _draft(state)
     conds = ", ".join((logic.COND_TEXT[c][:1].lower() + logic.COND_TEXT[c][1:]) for c in store.CONDS if c in d["conds"])
     text = ("🎁 <b>Новый конкурс</b>\n\n"
-            f"1. Приз: <b>{esc(d['prize'])}</b>\n2. Итоги: <b>{_ends_label(d)}</b>\n3. Условия: {conds}\n\n"
+            f"1. Приз: <b>{esc(d['prize'])}</b>\n2. Итоги: <b>{_ends_label(d)}</b>\n3. Условия: {conds}\n"
+            f"4. Своё сообщение: {d['note'] if d.get('note') else 'нет'}\n\n"
             f"Пост: {'в канал' if d['to_channel'] else ''}{' и ' if d['to_channel'] and d['to_chats'] else ''}"
             f"{'по чатам с рекламой' if d['to_chats'] else ''}{'никуда (только ссылка)' if not (d['to_channel'] or d['to_chats']) else ''}")
     mark = lambda c: ("✅ " if c in d["conds"] else "❌ ") + {"channel": "Канал", "chat": "Чат", "site": "Сайт"}[c]  # noqa: E731
     rows = [[("✏️ Приз", "cs:d:prize"), (f"🕘 {_ends_label(d)}", "cs:d:t")],
-            [("✏️ Своё время итогов", "cs:d:when")],
+            [("✏️ Своё время итогов", "cs:d:when"), ("📝 Своё сообщение", "cs:d:note")],
             [(mark("channel"), "cs:d:c:channel"), (mark("chat"), "cs:d:c:chat")],
             [(mark("site"), "cs:d:c:site"), ("👁 Пост", "cs:d:view")],
             [(("✅" if d["to_channel"] else "❌") + " В канал", "cs:d:ch"),
@@ -193,6 +198,10 @@ async def cb_new(cb: CallbackQuery, state: FSMContext) -> None:
 async def cb_draft(cb: CallbackQuery, bot: Bot, state: FSMContext) -> None:
     d = await _draft(state)
     what = cb.data[5:]
+    if what == "note":
+        await state.set_state(ContestEdit.note)
+        await state.update_data(note_for=0)
+        return await show(cb, NOTE_HELP, kb([[("🗑 Убрать", "cs:note0"), ("Отмена", "cs:back")]]))
     if what == "prize":
         await state.set_state(ContestEdit.prize)
         return await show(cb, "✏️ Пришли приз одной строкой, например: 20 USDT", kb([[("Отмена", "cs:back")]]))
@@ -213,7 +222,7 @@ async def cb_draft(cb: CallbackQuery, bot: Bot, state: FSMContext) -> None:
     elif what == "cc":
         d["to_chats"] = 0 if d["to_chats"] else 1
     elif what == "view":
-        fake = {"id": 0, "prize": d["prize"], "ends_at": _ends(d),
+        fake = {"id": 0, "prize": d["prize"], "ends_at": _ends(d), "note": d.get("note", ""),
                 "conds": __import__("json").dumps(d["conds"])}
         me = await bot.me()
         await cb.answer()
@@ -239,6 +248,53 @@ async def on_prize(message: Message, state: FSMContext) -> None:
     d = await _draft(state)
     d["prize"] = message.text.strip()[:60]
     await state.set_state(None)
+    await state.update_data(draft=d)
+    await _draft_screen(message, state)
+
+
+NOTE_HELP = ("📝 Пришли своё сообщение для поста, оно встанет под названием розыгрыша.\n"
+             "Например: <b>3 победителя по 20$</b>\nМожно жирный и курсив, до 500 символов.")
+
+
+@router.callback_query(F.data == "cs:note")
+async def cb_note_running(cb: CallbackQuery, state: FSMContext) -> None:
+    row = await store.current()
+    if not row:
+        return await cb.answer("Конкурс уже закончился", show_alert=True)
+    await state.set_state(ContestEdit.note)
+    await state.update_data(note_for=row["id"])
+    now = logic.note_of(row)
+    await show(cb, NOTE_HELP + (f"\n\nСейчас: {now}" if now else "") + "\n\nНовые посты и повторы выйдут с ним.",
+               kb([[("🗑 Убрать", "cs:note0"), ("Отмена", "cs:menu")]]))
+
+
+@router.callback_query(F.data == "cs:note0")
+async def cb_note_clear(cb: CallbackQuery, state: FSMContext) -> None:
+    data = await state.get_data()
+    await state.set_state(None)
+    if data.get("note_for"):
+        await store.update(data["note_for"], note="")
+        await cb.answer("Убрал")
+        return await _menu(cb)
+    d = await _draft(state)
+    d["note"] = ""
+    await state.update_data(draft=d)
+    await cb.answer("Убрал")
+    await _draft_screen(cb, state)
+
+
+@router.message(ContestEdit.note, F.text)
+async def on_note(message: Message, state: FSMContext) -> None:
+    note = (message.html_text or "").strip()
+    if len(note) > NOTE_MAX:
+        return await message.answer(f"Длинно: до {NOTE_MAX} символов, у тебя {len(note)}. Пришли короче")
+    data = await state.get_data()
+    await state.set_state(None)
+    if data.get("note_for"):
+        await store.update(data["note_for"], note=note)
+        return await _menu(message)
+    d = await _draft(state)
+    d["note"] = note
     await state.update_data(draft=d)
     await _draft_screen(message, state)
 
@@ -275,7 +331,7 @@ async def on_when(message: Message, state: FSMContext) -> None:
 async def _launch(cb: CallbackQuery, bot: Bot, state: FSMContext, d: dict) -> None:
     if await store.current():
         return await cb.answer("Уже идёт конкурс", show_alert=True)
-    cid = await store.create(d["prize"], _ends(d), d["conds"])
+    cid = await store.create(d["prize"], _ends(d), d["conds"], d.get("note", ""))
     row = await store.get(cid)
     await state.clear()
     await cb.answer("🚀 Запущен")

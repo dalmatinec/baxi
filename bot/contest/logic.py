@@ -143,9 +143,22 @@ async def can_check(bot: Bot) -> list[str]:
     return warn
 
 
+def note_of(row) -> str:
+    """Своё сообщение владельца (HTML), пусто если нет."""
+    try:
+        return (row["note"] or "").strip()
+    except (KeyError, IndexError):
+        return ""
+
+
+def _note_block(row) -> str:
+    n = note_of(row)
+    return f"\n\n{n}" if n else ""
+
+
 def post_text(row, people: int = 0) -> str:
     lines = [f"{COND_ICON[c]} {COND_TEXT[c]}" for c in store.conds_of(row)]
-    return (f"🎁 <b>Розыгрыш {row['prize']}</b>\n\nУсловия:\n" + "\n".join(lines) +
+    return (f"🎁 <b>Розыгрыш {row['prize']}</b>" + _note_block(row) + "\n\nУсловия:\n" + "\n".join(lines) +
             f"\n\nИтоги {when_text(row['ends_at'])}, победителя выберет рандом 🎲"
             + (f"\nУчастников: {people}" if people else ""))
 
@@ -155,7 +168,7 @@ def status_text(row, done: dict[str, bool] | None) -> str:
     for c in store.conds_of(row):
         mark = "✅" if (done or {}).get(c) or c == "bot" else "❌"
         lines.append(f"{mark} {COND_TEXT[c]}")
-    return (f"🎁 <b>Розыгрыш {row['prize']}</b>\nИтоги {when_text(row['ends_at'])}\n\nВыполни условия:\n"
+    return (f"🎁 <b>Розыгрыш {row['prize']}</b>" + _note_block(row) + f"\nИтоги {when_text(row['ends_at'])}\n\nВыполни условия:\n"
             + "\n".join(lines))
 
 

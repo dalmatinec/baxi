@@ -45,7 +45,8 @@ CONDS = ("channel", "chat", "bot", "site")   # bot: человек открыл 
 
 
 NEW_COLUMNS = {"repeat_min": "INTEGER NOT NULL DEFAULT 0",   # 🔁 повтор поста по чатам: раз в столько минут
-               "last_post": "REAL NOT NULL DEFAULT 0"}
+               "last_post": "REAL NOT NULL DEFAULT 0",
+               "note": "TEXT NOT NULL DEFAULT ''"}   # своё сообщение владельца в посте (например: 3 победителя по 20$)
 
 
 async def init() -> None:
@@ -87,9 +88,9 @@ async def repeat_due() -> list:
         return await cur.fetchall()
 
 
-async def create(prize: str, ends_at: float, conds: list[str]) -> int:
-    cur = await db.conn().execute("INSERT INTO contests (prize, ends_at, conds, created) VALUES (?, ?, ?, ?)",
-                                  (prize, ends_at, json.dumps(conds), time.time()))
+async def create(prize: str, ends_at: float, conds: list[str], note: str = "") -> int:
+    cur = await db.conn().execute("INSERT INTO contests (prize, ends_at, conds, created, note) VALUES (?, ?, ?, ?, ?)",
+                                  (prize, ends_at, json.dumps(conds), time.time(), note))
     await db.conn().commit()
     return cur.lastrowid
 
