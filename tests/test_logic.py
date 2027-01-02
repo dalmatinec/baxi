@@ -526,3 +526,10 @@ def test_rp_match():
     assert rp.match("пожать руку") == ("пожать руку", "")
     assert rp.match("обнимаю") is None and rp.match("дать 500") is None
     assert rp.render("обнять", "A", "B", "крепко") == "🤗 A обнимает B крепко"
+
+
+def test_summary_intent_words():
+    brain = pytest.importorskip("bot.brain")
+    rx = [r for n, r in brain._INTENTS if n == "summary"][0]
+    assert rx.search("что тут было") and rx.search("че было пока меня не было")
+    assert not rx.search(":( раньше с этим легче было") and not rx.search("лучше было бы")
