@@ -21,7 +21,7 @@ async def _menu(target) -> None:
     have = await community.links()
     lines = [f"{community.KEYS[k][1]}: " + (esc(url) if url else "не задан") for k, url in have.items()]
     text = ("📢 <b>Канал и чат Бакси</b>\n\n" + "\n".join(lines) +
-            "\n\nВ главном меню бота кнопка 🌐 Сообщество, внутри канал, чат и сайт.\n"
+            "\n\nВ главном меню бота кнопка 🚀 Проекты, внутри Baksi Cloud, канал, чат и сайт.\n"
             "<i>Пришлёшь ссылку вида @baksi_news, t.me/baksi_news или пригласительную t.me/+...</i>")
     rows = [[("✏️ Канал", "cm:set:channel", "primary"), ("✏️ Чат", "cm:set:chat", "primary")]]
     off = [(f"🗑 Убрать {'канал' if k == 'channel' else 'чат'}", f"cm:del:{k}") for k, url in have.items() if url]

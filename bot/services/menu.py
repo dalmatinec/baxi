@@ -22,7 +22,7 @@ EXTRA_ROWS: dict[str, Callable[[User], Awaitable[list[list[InlineKeyboardButton]
 SHOW_IF: dict[str, Callable[[User], Awaitable[bool]]] = {}
 
 
-START_LAYOUT = 11  # 11: нижнее меню, в сообщении 5 кнопок. 2,4: новые кнопки, 3: аватарка на приветствии, 9: 🌐 Сообщество вместо Сайта, 10: 💸 Зарабатывай вместо Игр. Сохранённое в базе меню обновляется один раз
+START_LAYOUT = 12  # 12: 🚀 Проекты вместо 🌐 Сообщество. 11: нижнее меню, в сообщении 5 кнопок. 2,4: новые кнопки, 3: аватарка на приветствии, 9: 🌐 Сообщество вместо Сайта, 10: 💸 Зарабатывай вместо Игр. Сохранённое в базе меню обновляется один раз
 
 
 async def upgrade_start() -> None:
@@ -64,6 +64,11 @@ async def load(key: str) -> dict:
             text = row["text_html"].replace(" или <b>транслит</b>", "")
             await db.save_screen("help", text, row["photo"], json.loads(row["buttons"]))
             row = await db.get_screen(key)
+    if key == "community" and row and await db.kv_get("community_v2") != "1":   # 02.01: Сообщество стало Проекты
+        await db.kv_set("community_v2", "1")
+        base = screens.defaults()["community"]
+        await db.save_screen("community", base["text"], row["photo"], [dict(b) for b in base["buttons"]])
+        row = await db.get_screen(key)
     if key == "terms" and row and await db.kv_get("terms_v3") != "1":   # 30.12: новые правила оплаты, один раз
         await db.save_screen("terms", screens.defaults()["terms"]["text"], row["photo"], json.loads(row["buttons"]))
         await db.kv_set("terms_v3", "1")
@@ -76,15 +81,14 @@ async def load(key: str) -> dict:
 
 
 async def _community_rows(user: User) -> list[list[InlineKeyboardButton]]:
-    """🌐 Сообщество: кнопки канала и чата из настроек владельца."""
+    """🚀 Проекты: кнопки канала и чата из настроек владельца."""
     from bot.services import community
     own = [InlineKeyboardButton(text=t, url=u, style="primary") for t, u in await community.menu_row()]
     return [own] if own else []
 
 
 async def _community_visible(user: User) -> bool:
-    from bot.services import community
-    return bool(await community.menu_row()) or bool(config.SITE_URL)
+    return True   # в Проектах всегда есть Baksi Cloud
 
 
 EXTRA_ROWS["community"] = _community_rows

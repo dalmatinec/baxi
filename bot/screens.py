@@ -28,7 +28,7 @@ TITLES = {
     "shop": "Магазин",
     "support": "Поддержка",
     "terms": "Правила и оплата",
-    "community": "Сообщество",
+    "community": "Проекты",
 }
 
 
@@ -141,25 +141,27 @@ def _defaults() -> dict[str, dict]:
     # ➕ Добавить в чат (зелёная, на всю ширину) / 🤖 Что умею, 🌐 Сообщество / 📣 Реклама, 💼 Свой бот
     start_buttons = [btn("➕ Добавить в чат", "screen:add", 0, "success"),
                      btn("🤖 Что умею", "screen:help", 1),
-                     btn("🌐 Сообщество", "screen:community", 1),   # канал, чат и сайт: кнопки внутри
+                     btn("🚀 Проекты", "screen:community", 1),   # Baksi Cloud, канал, чат и сайт: кнопки внутри
                      btn("📣 Реклама", "screen:ads", 2)]
     if config.IS_MAIN:
         start_buttons.append(btn("💼 Свой бот", "screen:wl", 2))
     if config.LITE:   # у Нелли нижнего меню нет: прежний набор кнопок
         start_buttons = [btn("➕ Добавить в чат", "screen:add", 1, "success"), btn("⚙️ Мои чаты", "act:mychats", 1),
                          btn("📣 Реклама", "screen:ads", 2), btn("🤖 Что я умею", "screen:help", 2),
-                         btn("🌐 Сообщество", "screen:community", 3), btn("💬 Поддержка", "act:support", 4)]
+                         btn("🚀 Проекты", "screen:community", 3), btn("💬 Поддержка", "act:support", 4)]
     return {
         "start": {
             "text": START_TEXT,
             "photo": "asset:start.jpg",   # аватарка; своя ставится в админке: Меню и тексты → Главное → Картинка
             "buttons": start_buttons,
         },
-        "community": {
-            "text": "🌐 <b>Сообщество {botname}</b>\n\n"
-                    "📢 В канале обновления, новые фишки и советы\n"
-                    "💬 В чате можно задать вопрос и попробовать меня вживую",
-            "buttons": ([btn("🌐 Сайт и справка", f"url:{config.SITE_URL}/baxi", 90)] if config.SITE_URL else [])
+        "community": {   # 02.01: вместо «Сообщества» все проекты; канал и чат добавляет menu._community_rows
+            "text": "🚀 <b>Проекты</b>\n\n"
+                    "☁️ <b>Baksi Cloud</b>: каталог готовых ботов, свой бот в 1 клик\n"
+                    "📰 <b>Baksi News</b>: обновления и новые фишки\n"
+                    "💬 <b>Baksi Chat</b>: общение и вопросы, можно попробовать меня вживую",
+            "buttons": [btn("☁️ Baksi Cloud", "url:https://t.me/baksi_managerbot", 80, "success")]
+                       + ([btn("🌐 Сайт и справка", f"url:{config.SITE_URL}/baxi", 80)] if config.SITE_URL else [])
                        + [dict(BACK, row=90)],
         },
         "help": {
