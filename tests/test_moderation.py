@@ -87,3 +87,15 @@ def test_cooldown():
     assert not c.allow("a", now=105)
     assert c.allow("b", now=105)
     assert c.allow("a", now=111)
+
+
+def test_tag_commands():
+    from bot.guard.moderation import logic as lg
+    p = lg.parse_command("+тег @vasya Главный бро")
+    assert p.action == "tag"
+    a = lg.split_args(p.rest, p.action)
+    assert a.target == "@vasya" and a.reason == "Главный бро"
+    assert lg.parse_command("-тег").action == "untag"
+    assert lg.parse_command("/tag Босс").action == "tag"
+    assert lg.parse_command("/untag@baksi_robot").action == "untag"
+    assert lg.parse_command("+т привет").action == "tr"

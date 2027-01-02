@@ -103,7 +103,7 @@ async def on_command(message: Message, bot: Bot, mod: logic.Parsed, chat_row=Non
     if action in ("call", "callall", "stopcall", "unreg"):
         from bot.guard import caller
         return await caller.command(message, bot, action, args.extra if action in ("call", "callall") else "")
-    if action in ("addadmin", "deladmin"):
+    if action in ("addadmin", "deladmin", "tag", "untag"):
         from bot.guard import promote
         return await promote.command(message, bot, action, args)
     if action in ANY_ADMIN:

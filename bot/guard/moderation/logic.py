@@ -15,7 +15,7 @@ WORDS: dict[str, str] = {
     "кик": "kick", "дел": "del",
     "пин": "pin", "анпин": "unpin",
     "+т": "tr", "-т": "deltr", "триггеры": "trs",
-    "+админ": "addadmin", "-админ": "deladmin",
+    "+админ": "addadmin", "-админ": "deladmin", "+тег": "tag", "-тег": "untag",
     "зов всех": "callall", "зов": "call", "стоп": "stopcall", "анрег": "unreg",
     "+пересылка": "fwd", "-пересылка": "unfwd", "пересылки": "fwds",
     "+долг": "dolg", "-долг": "deldolg", "долги": "dolgs",
@@ -34,7 +34,7 @@ SLASH: dict[str, str] = {
     "wl": "wl", "unwl": "unwl", "wls": "wls", "attack": "attack",
     "fwd": "fwd", "unfwd": "unfwd", "fwds": "fwds",
     "tr": "tr", "deltr": "deltr", "trs": "trs", "addt": "tr", "delt": "deltr", "triggers": "trs",
-    "wlist": "fwd", "dlist": "unfwd", "addadmin": "addadmin", "deladmin": "deladmin",
+    "wlist": "fwd", "dlist": "unfwd", "addadmin": "addadmin", "deladmin": "deladmin", "tag": "tag", "untag": "untag",
     "call": "call", "callall": "callall", "stop": "stopcall", "stopcall": "stopcall", "unreg": "unreg",
     "dolg": "dolg", "deldolg": "deldolg", "dolgs": "dolgs",
     "addtop": "addtop", "deltop": "deltop", "tops": "tops", "vtop": "addtop", "untop": "deltop",
@@ -43,11 +43,11 @@ SLASH: dict[str, str] = {
 }
 # где после команды пишется свой текст: причина, слово триггера, что за долг, число рандома, «тихо», «off».
 # У остальных лишний текст после слова значит обычную болтовню: «дел по горло» ничего не удаляет
-FREE_TEXT = {"mute", "warn", "ban", "dolg", "call", "callall", "addadmin"}
+FREE_TEXT = {"mute", "warn", "ban", "dolg", "call", "callall", "addadmin", "tag"}
 TAKES_TEXT = FREE_TEXT | {"tr", "deltr", "rand", "attack", "pin"}
 # какие действия принимают цель (ответ, @username или ID)
 NEEDS_TARGET = {"mute", "unmute", "warn", "unwarn", "warns", "ban", "unban", "kick", "fwd", "unfwd", "wl", "unwl",
-                "dolg", "deldolg", "addtop", "deltop", "addadmin", "deladmin"}
+                "dolg", "deldolg", "addtop", "deltop", "addadmin", "deladmin", "tag", "untag"}
 
 _SLASH_RE = re.compile(r"^/([a-z]+)(?:@\w+)?(?:\s+(.*))?$", re.I | re.S)
 _DUR_RE = re.compile(r"^(\d{1,4})(m|min|м|мин|h|ч|час|d|д|дн|w|н|нед)$", re.I)

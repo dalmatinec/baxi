@@ -3,7 +3,11 @@
 /addadmin ответом, @username или ID показывает права кнопками: все включены (зелёные), нажатие выключает право,
 ✅ Выдать применяет. Текст после команды становится подписью в чате (до 16 символов, ограничение Telegram).
 /deladmin забирает все права. Командовать может только тот, у кого есть право назначать админов (или создатель).
-Бот выдаёт только те права, которые есть у него самого. Кнопки нажимает только тот, кто дал команду."""
+Бот выдаёт только те права, которые есть у него самого. Кнопки нажимает только тот, кто дал команду.
+
+🏷 +тег Король или /tag (ответом, @username или ID): сразу админ без прав, только плашка с тегом (цветная, как у
+админов), без кнопок. -тег или /untag: у админа без прав забирает плашку целиком, у админа с правами стирает подпись.
+Без прав Telegram снимает админку, поэтому всегда ставим can_manage_chat (журнал действий, ничего не даёт менять)."""
 
 import logging
 import time
@@ -23,6 +27,7 @@ RIGHTS = [("can_delete_messages", "🗑 Удалять"), ("can_restrict_members
           ("can_pin_messages", "📌 Закреплять"), ("can_invite_users", "🔗 Приглашать"),
           ("can_manage_video_chats", "🎙 Эфиры"), ("can_change_info", "✏️ Профиль чата"),
           ("can_manage_topics", "🗂 Темы"), ("can_promote_members", "👑 Назначать")]
+TAG_MAX = 16                     # ограничение Telegram на подпись админа
 _pending: dict[int, dict] = {}   # id сообщения с кнопками → что выдаём
 TTL = 600
 
@@ -53,6 +58,8 @@ async def command(message: Message, bot: Bot, action: str, args) -> None:
     me = await rights.member(bot, chat_id, bot.id)
     if me is None or me.status != "administrator" or not getattr(me, PROMOTE, False):
         return await actions.error(bot, message, "mod_err_bot_right", право="назначение админов")
+    if action in ("tag", "untag"):
+        return await _tag(message, bot, action, uid, name, (args.reason or args.extra or "").strip())
     if action == "deladmin":
         try:
             await bot.promote_chat_member(chat_id, uid, **{r: False for r, _ in RIGHTS})
@@ -106,7 +113,8 @@ async def on_button(cb: CallbackQuery, bot: Bot) -> None:
     _pending.pop(key, None)
     chat_id, uid = p["chat"], p["uid"]
     try:
-        await bot.promote_chat_member(chat_id, uid, **{r: (r in p["on"]) for r, _ in RIGHTS if r in p["allowed"]})
+        await bot.promote_chat_member(chat_id, uid, can_manage_chat=True,
+                                      **{r: (r in p["on"]) for r, _ in RIGHTS if r in p["allowed"]})
         if p["title"]:
             try:
                 await bot.set_chat_administrator_custom_title(chat_id, uid, p["title"])
@@ -124,3 +132,47 @@ async def on_button(cb: CallbackQuery, bot: Bot) -> None:
         pass
     from bot.guard.moderation.handlers import _comment_later
     _comment_later(bot, chat_id, "addadmin", p["name"], "")
+
+
+def _real(m) -> bool:
+    """Есть хоть одно настоящее право (кроме журнала действий)."""
+    return any(getattr(m, r, False) for r, _ in RIGHTS)
+
+
+async def _tag(message: Message, bot: Bot, action: str, uid: int, name: str, text: str) -> None:
+    chat_id = message.chat.id
+    m = await rights.member(bot, chat_id, uid)
+    status = getattr(m, "status", "")
+    if status == "creator":
+        return await say(bot, chat_id, "🏷 Подпись создателя чата меняется только в настройках группы", reply_to=message)
+    if action == "untag":
+        if status != "administrator":
+            return await say(bot, chat_id, f"🏷 У {mention(uid, name)} нет тега", reply_to=message)
+        try:
+            if _real(m):
+                await bot.set_chat_administrator_custom_title(chat_id, uid, "")
+            else:
+                await bot.promote_chat_member(chat_id, uid, can_manage_chat=False, **{r: False for r, _ in RIGHTS})
+        except Exception as exc:
+            return await actions.failed(bot, message, message.text or action, exc)
+        rights.forget(chat_id, uid)
+        return await say(bot, chat_id, f"🏷 У {mention(uid, name)} больше нет тега", reply_to=message)
+    if not text:
+        return await say(bot, chat_id, "🏷 Напиши тег после команды\nНапример: <b>+тег Король</b>", reply_to=message)
+    if len(text) > TAG_MAX:
+        return await say(bot, chat_id, f"🏷 Тег длинный: до {TAG_MAX} символов, у тебя {len(text)}", reply_to=message)
+    try:
+        if status != "administrator":
+            await bot.promote_chat_member(chat_id, uid, can_manage_chat=True, **{r: False for r, _ in RIGHTS})
+        await bot.set_chat_administrator_custom_title(chat_id, uid, text)
+    except Exception as exc:
+        err = str(exc).lower()
+        if "emoji" in err or "rank" in err:
+            return await say(bot, chat_id, "🏷 Telegram не принял тег\nБез эмодзи, до 16 символов", reply_to=message)
+        if "can't" in err or "not enough rights" in err or "right_forbidden" in err:
+            return await say(bot, chat_id, f"🏷 {mention(uid, name)} назначал не я\nТег меняет тот, кто выдал "
+                                           "админку, или сначала -админ", reply_to=message)
+        return await actions.failed(bot, message, message.text or action, exc)
+    rights.forget(chat_id, uid)
+    extra = "" if status == "administrator" else "\nПрав нет, только плашка"
+    await say(bot, chat_id, f"🏷 {mention(uid, name)} теперь с тегом <b>{esc(text)}</b>{extra}", reply_to=message)
