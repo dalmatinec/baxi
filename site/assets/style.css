@@ -112,6 +112,8 @@ section{padding:90px 0;position:relative}
 .prod .tags{display:flex;gap:8px;flex-wrap:wrap}
 .tag{font-size:13px;font-weight:800;border:2px solid var(--ink);border-radius:999px;padding:3px 11px;background:#fff}
 .tag.ok{background:#c9f5e6}.tag.soon{background:#f3eefe}
+.grid2.small{gap:18px}.grid2.small.even{grid-template-columns:1fr 1fr}
+.grid2.small .prod{padding:22px;gap:10px}.grid2.small .prod h3{font-size:24px}.grid2.small .prod p{font-size:15px}
 .prod.soon{border-style:dashed;box-shadow:none;background:transparent}
 .ic{width:56px;height:56px;border-radius:18px;border:2px solid var(--ink);display:grid;place-items:center;font-size:26px;flex:none}
 .svc{padding:24px;display:flex;flex-direction:column;gap:10px}
@@ -173,6 +175,7 @@ details p{color:var(--ink2);margin-top:10px;font-size:15.5px}
   .stage{min-height:560px;max-width:520px}
 }
 @media (max-width:640px){
+  .grid2.small.even{grid-template-columns:1fr}
   body{font-size:16px}
   section{padding:60px 0}
   .menu{display:none;position:absolute;top:72px;left:0;right:0;flex-direction:column;gap:0;background:var(--bg);border-bottom:2px solid var(--ink)}

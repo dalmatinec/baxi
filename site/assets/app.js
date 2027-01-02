@@ -63,9 +63,9 @@
 
   const SCENES = [
     {
-      file: "baxi.py",
+      file: "baksi.py",
       code: [
-        [["k", "from"], ["", " baxi "], ["k", "import"], ["", " Bot"]],
+        [["k", "from"], ["", " baksi "], ["k", "import"], ["", " Bot"]],
         [],
         [["", "bot = "], ["f", "Bot"], ["", "(chat="], ["s", '"Наш чат"'], ["", ")"]],
         [["", "bot.character = "], ["s", '"дерзкий, но добрый"']],
