@@ -65,7 +65,7 @@ def _rp_routers() -> list:
         out.append(wheel.router)
     except ImportError:
         pass
-    try:   # 🥊 файтинг (тест): /fight в личке
+    try:   # 🥊 файтинг: /fight в чате
         from bot.fight import handlers as fight
         out.append(fight.router)
     except ImportError:

@@ -12,8 +12,8 @@ ROOMS: dict[str, dict] = {}   # код → {host, guest, hname, hchar, ts}
 
 
 def allowed(uid: int) -> bool:
-    """Пока тест: только владелец и создатель."""
-    return uid in config.OWNER_IDS or uid in config.CREATOR_IDS
+    """02.01.2027 открыт для всех (в облегчённой Нелли игр нет)."""
+    return not config.LITE
 
 
 def _user(init: str):
@@ -69,7 +69,7 @@ async def api_ws(request: web.Request) -> web.WebSocketResponse:
     ws = web.WebSocketResponse(heartbeat=20)
     await ws.prepare(request)
     if not uid or not allowed(uid):
-        await ws.send_json({"t": "err", "why": "Пока только для теста"})
+        await ws.send_json({"t": "err", "why": "Игра выключена"})
         await ws.close()
         return ws
     _cleanup()

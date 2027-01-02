@@ -19,5 +19,5 @@ async def on_fight(message: Message, bot: Bot) -> None:
     me = await bot.me()
     kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(
         text="🥊 Открыть BAKSI Fight", url=f"https://t.me/{me.username}?startapp=f{abs(message.chat.id)}")]])
-    await say(bot, message.chat.id, "🥊 <b>BAKSI Fight</b> · тест\n\n🏆 Карьера: 5 соперников, потом чемпион\n"
+    await say(bot, message.chat.id, "🥊 <b>BAKSI Fight</b>\n\n🏆 Карьера: 5 соперников, потом чемпион\n"
                                     "🤝 Бой с другом: создай комнату и дай код", reply_to=message, markup=kb)
