@@ -64,6 +64,8 @@ async def command(message: Message, bot: Bot, action: str, args) -> None:
         try:
             await bot.promote_chat_member(chat_id, uid, **{r: False for r, _ in RIGHTS})
         except Exception as exc:
+            if _not_mine(exc):
+                return await _not_mine_say(bot, message, uid, name)
             return await actions.failed(bot, message, message.text or action, exc)
         rights.forget(chat_id, uid)
         return await say(bot, chat_id, f"👤 {mention(uid, name)} больше не админ", reply_to=message)
@@ -134,6 +136,18 @@ async def on_button(cb: CallbackQuery, bot: Bot) -> None:
     _comment_later(bot, chat_id, "addadmin", p["name"], "")
 
 
+def _not_mine(exc: Exception) -> bool:
+    """Telegram не даёт трогать админа, которого назначил не бот."""
+    err = str(exc).lower()
+    return "not enough rights" in err or "can't" in err or "right_forbidden" in err or "chat_admin_required" in err
+
+
+async def _not_mine_say(bot: Bot, message: Message, uid: int, name: str) -> None:
+    await say(bot, message.chat.id, f"🏷 {mention(uid, name)} назначал не я\nTelegram даёт менять тег и права только "
+                                    "тому, кто выдал админку. Сними её вручную, потом +тег, и дальше я справлюсь сам",
+              reply_to=message)
+
+
 def _real(m) -> bool:
     """Есть хоть одно настоящее право (кроме журнала действий)."""
     return any(getattr(m, r, False) for r, _ in RIGHTS)
@@ -154,6 +168,8 @@ async def _tag(message: Message, bot: Bot, action: str, uid: int, name: str, tex
             else:
                 await bot.promote_chat_member(chat_id, uid, can_manage_chat=False, **{r: False for r, _ in RIGHTS})
         except Exception as exc:
+            if _not_mine(exc):
+                return await _not_mine_say(bot, message, uid, name)
             return await actions.failed(bot, message, message.text or action, exc)
         rights.forget(chat_id, uid)
         return await say(bot, chat_id, f"🏷 У {mention(uid, name)} больше нет тега", reply_to=message)
@@ -169,9 +185,8 @@ async def _tag(message: Message, bot: Bot, action: str, uid: int, name: str, tex
         err = str(exc).lower()
         if "emoji" in err or "rank" in err:
             return await say(bot, chat_id, "🏷 Telegram не принял тег\nБез эмодзи, до 16 символов", reply_to=message)
-        if "can't" in err or "not enough rights" in err or "right_forbidden" in err:
-            return await say(bot, chat_id, f"🏷 {mention(uid, name)} назначал не я\nТег меняет тот, кто выдал "
-                                           "админку, или сначала -админ", reply_to=message)
+        if _not_mine(exc):
+            return await _not_mine_say(bot, message, uid, name)
         return await actions.failed(bot, message, message.text or action, exc)
     rights.forget(chat_id, uid)
     extra = "" if status == "administrator" else "\nПрав нет, только плашка"
