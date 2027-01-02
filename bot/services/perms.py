@@ -9,7 +9,8 @@ from aiogram.types import Message
 from bot import config
 
 _cache: dict[tuple[int, int], tuple[float, bool]] = {}
-TTL = 300
+TTL = 300      # «админ» помним 5 минут
+TTL_NO = 20    # «не админ» только 20 секунд: только что выдали права, и бот сразу это видит
 
 
 async def is_admin(bot: Bot, message: Message) -> bool:
@@ -26,7 +27,7 @@ async def is_admin_id(bot: Bot, chat_id: int, user_id: int) -> bool:
         return True
     key = (chat_id, user_id)
     hit = _cache.get(key)
-    if hit and time.time() - hit[0] < TTL:
+    if hit and time.time() - hit[0] < (TTL if hit[1] else TTL_NO):
         return hit[1]
     try:
         member = await bot.get_chat_member(chat_id, user_id)
@@ -60,7 +61,7 @@ async def is_real_admin_id(bot: Bot, chat_id: int, user_id: int) -> bool:
         return True
     key = (chat_id, user_id)
     hit = _real_cache.get(key)
-    if hit and time.time() - hit[0] < TTL:
+    if hit and time.time() - hit[0] < (TTL if hit[1] else TTL_NO):
         return hit[1]
     try:
         m = await bot.get_chat_member(chat_id, user_id)
