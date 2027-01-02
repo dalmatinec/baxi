@@ -100,7 +100,7 @@ Telegram-бот **Бакси** (@baksi_robot) для групповых чато
 - 🎡 Колесо фортуны: папка `bot/wheel` (что где, в её `__init__.py`), мини-апп `site/wheel/index.html` (`startapp=w<чат>`).
   Бесплатно, без ставок, лимит прокрутов в день на человека. Призы и шансы: /admin → Деньги → 🎡 Колесо.
 - 🥊 Файтинг BAKSI Fight (ТЕСТ, только OWNER_IDS и CREATOR_IDS): папка `bot/fight` (что где, в её `__init__.py`), игра
-  `site/fight/` (index.html, game.js, бойцы chars/ из пакета LuizMelo CC0). Открыть: /fight в личке. Откат: удалить обе папки.
+  `site/fight/` (index.html, game.js, бойцы chars/ из пакета LuizMelo CC0). Открыть: /fight в чате. Откат: удалить обе папки.
 - 🤗 Действия ответом (обнять, поцеловать, погладить...): папка `bot/rp`, все фразы в `bot/rp/phrases.py`, без переключателя, во всех чатах.
 - 🛡 Модерация и инструменты (из baxi-guard): папка `bot/guard` (moderation, lobby, tops, triggers, debts, fc, caller.py,
   promote.py). Договорённости: `docs/GUARD_SPEC.md`. Подключение через try в handlers/__init__, db.connect, middlewares.
