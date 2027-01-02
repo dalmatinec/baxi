@@ -277,9 +277,8 @@ function render() {
   ctx.setTransform(SC, 0, 0, SC, sx, sy);
   G.f.forEach(function (f) {   // тени
     ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(f.x, GROUND + 2, 22 - Math.min(10, f.y / 12), 4, 0, 0, 7); ctx.fill(); });
-  var meI = G.opts.mode === 'guest' ? 1 : 0;
-  [1 - meI, meI].forEach(function (i) {   // свой боец рисуется поверх: всегда видно, что делаешь
-    var f = G.f[i], fr = frameOf(f), y = GROUND - f.y;
+  G.f.forEach(function (f) {   // одинаковый порядок у обоих игроков; слипаться не дают step() и BODY
+    var fr = frameOf(f), y = GROUND - f.y;
     if (f.st === 'sup') { ctx.save(); ctx.globalAlpha = .35; drawSprite(ctx, f.c, 'a2', fr[1], f.x - f.face * 16, y, f.face, SPR); ctx.restore(); }
     drawSprite(ctx, f.c, fr[0], fr[1], f.x, y, f.face, SPR, 1, f.st === 'crouch' ? .68 : 1);
     if (f.flash > 0) drawSprite(ctx, f.c, 'flash', fr[1], f.x, y, f.face, SPR, .85);
