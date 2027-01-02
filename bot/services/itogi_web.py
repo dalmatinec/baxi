@@ -206,6 +206,11 @@ def make_app(bot: Bot) -> web.Application:
         race_web.add_routes(app)
     except ImportError:
         pass
+    try:   # 🥊 файтинг, тест (bot/fight/web.py)
+        from bot.fight import web as fight_web
+        fight_web.add_routes(app)
+    except ImportError:
+        pass
     try:   # 🎡 колесо фортуны (bot/wheel/web.py)
         from bot.wheel import web as wheel_web
         wheel_web.add_routes(app)

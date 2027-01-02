@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>BAKSI Fight</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+  html,body{margin:0;height:100%;background:#0d0b1f;color:#f1efff;font-family:-apple-system,'Segoe UI',Roboto,'Noto Sans',sans-serif;overflow:hidden;touch-action:none}
+  button{font-family:inherit}
+  .scr{position:absolute;inset:0;display:none;flex-direction:column}
+  .scr.on{display:flex}
+  /* меню */
+  .menu{background:radial-gradient(120% 60% at 50% 0%,#5a1e3a 0%,#1d1236 55%,#0d0b1f 100%);align-items:center;padding:18px 16px}
+  .logo{font-size:40px;font-weight:900;letter-spacing:2px;margin-top:14px;background:linear-gradient(180deg,#ffe066,#ff7a00);-webkit-background-clip:text;color:transparent;text-shadow:0 4px 0 #0004}
+  .logo small{display:block;font-size:13px;letter-spacing:6px;color:#ffb3c6;-webkit-text-fill-color:#ffb3c6;text-align:center}
+  .hero{margin:10px 0 4px;height:170px;display:flex;align-items:flex-end;justify-content:center}
+  .big{width:100%;max-width:360px;border:0;border-radius:18px;padding:16px;margin-top:10px;font-size:17px;font-weight:800;color:#fff;display:flex;align-items:center;gap:12px;text-align:left}
+  .big i{font-style:normal;font-size:26px}.big span small{display:block;font-size:12px;font-weight:500;opacity:.8;margin-top:2px}
+  .b-red{background:linear-gradient(90deg,#ff4f8b,#ff6a3d);box-shadow:0 6px 20px #ff4f8b44}
+  .b-blue{background:linear-gradient(90deg,#4361ee,#4cc9f0)}
+  .b-dark{background:#ffffff14}
+  .row{display:flex;gap:8px;width:100%;max-width:360px;margin-top:10px}
+  .row .big{margin-top:0;flex:1;justify-content:center;font-size:15px;padding:13px}
+  .note{color:#a99fc8;font-size:12px;text-align:center;margin-top:14px;line-height:1.5}
+  /* выбор бойца */
+  .sel{background:linear-gradient(180deg,#1d1236,#0d0b1f);padding:14px}
+  .ttl{font-size:20px;font-weight:900;text-align:center;margin:6px 0 10px}
+  .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .ch{background:#ffffff0d;border:2px solid #ffffff12;border-radius:16px;padding:6px 4px 8px;text-align:center}
+  .ch.on{border-color:#ffd166;background:#ffd1661a}
+  .ch canvas{width:100%;height:auto;image-rendering:pixelated}
+  .ch b{display:block;font-size:13px}.ch small{font-size:10.5px;color:#cdbfe6}
+  .info{margin-top:10px;background:#ffffff0d;border-radius:16px;padding:10px 14px;font-size:13px;line-height:1.7}
+  .bar{display:inline-block;width:110px;height:7px;border-radius:4px;background:#ffffff14;vertical-align:middle;margin-left:6px;overflow:hidden}
+  .bar i{display:block;height:100%}
+  /* лестница карьеры */
+  .lad{margin-top:6px}
+  .step{display:flex;align-items:center;gap:10px;background:#ffffff0d;border-radius:14px;padding:8px 12px;margin-top:6px;font-size:14px}
+  .step.done{opacity:.55}.step.cur{outline:2px solid #ffd166;background:#ffd16614}
+  .step canvas{width:46px;height:46px;image-rendering:pixelated}
+  .step b{flex:1}.step small{color:#cdbfe6;font-size:11.5px;display:block;font-weight:500}
+  /* лобби */
+  .code{font-size:46px;font-weight:900;letter-spacing:10px;text-align:center;margin:16px 0 6px;color:#ffd166}
+  input.cin{width:100%;font-size:30px;font-weight:800;letter-spacing:10px;text-align:center;border-radius:16px;border:2px solid #ffffff22;background:#ffffff10;color:#fff;padding:12px;outline:none}
+  /* бой */
+  .fight{background:#0d0b1f}
+  #arena{position:relative;width:100%;flex:none}
+  #cv{display:block;width:100%;height:100%}
+  .hud{position:absolute;left:8px;right:8px;top:max(8px,env(safe-area-inset-top));display:flex;align-items:flex-start;gap:8px;pointer-events:none}
+  .pl{flex:1}.pl.r{text-align:right}
+  .pn{font-size:12.5px;font-weight:800;text-shadow:0 2px 0 #0008}
+  .hp{height:13px;border-radius:8px;background:#0008;overflow:hidden;border:2px solid #0009;margin-top:3px;position:relative}
+  .hp i{position:absolute;top:0;bottom:0;border-radius:6px;transition:width .15s}
+  .hp i.lag{background:#ff3b3b88;transition:width .8s .2s}
+  .pl.r .hp i{right:0}.pl:not(.r) .hp i{left:0}
+  .mt{height:6px;border-radius:4px;background:#0007;margin-top:3px;overflow:hidden;position:relative}
+  .mt i{position:absolute;top:0;bottom:0;background:linear-gradient(90deg,#7b2ff7,#f107a3)}
+  .pl.r .mt i{right:0}
+  .dots{font-size:11px;margin-top:2px;letter-spacing:2px}
+  .tm{width:46px;height:46px;flex:none;border-radius:50%;background:#000a;border:2px solid #ffd166;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:19px}
+  .banner{position:absolute;left:0;right:0;top:38%;text-align:center;font-size:44px;font-weight:900;color:#ffd166;text-shadow:0 4px 0 #b3202c,0 0 24px #ff6a00;pointer-events:none;transform:scale(1);transition:transform .15s}
+  .combo{position:absolute;top:22%;font-size:24px;font-weight:900;color:#fff;text-shadow:0 3px 0 #b3202c,0 0 14px #ff6a00;pointer-events:none;opacity:0;transition:opacity .2s}
+  .tools{position:absolute;right:8px;top:74px;display:flex;flex-direction:column;gap:6px}
+  .tools button{width:34px;height:34px;border-radius:10px;border:0;background:#0008;color:#fff;font-size:16px;pointer-events:auto}
+  .pad{position:relative;flex:1;background:radial-gradient(120% 90% at 50% 0%,#1f1640,#0d0b1f);touch-action:none}
+  .joy{position:absolute;left:18px;top:50%;transform:translateY(-58%);width:140px;height:140px;border-radius:50%;background:radial-gradient(circle,#ffffff12,#ffffff06);border:2px solid #ffffff22}
+  .stick{position:absolute;left:41px;top:41px;width:58px;height:58px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#b9b5e6);box-shadow:0 6px 16px #0008}
+  .joy b{position:absolute;color:#ffffff44;font-size:13px}
+  .btns{position:absolute;right:14px;top:50%;transform:translateY(-58%);width:176px;height:176px}
+  .bt{position:absolute;width:70px;height:70px;border-radius:50%;border:0;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:24px;color:#fff;box-shadow:0 6px 0 #0007,inset 0 -4px 0 #0003}
+  .bt small{font-size:9.5px;font-weight:800;margin-top:-1px}
+  .bt.dn{transform:translateY(4px);box-shadow:0 2px 0 #0007}
+  #bA{left:53px;top:0;background:linear-gradient(#ff5a7a,#d61f4a)}#bB{left:106px;top:53px;background:linear-gradient(#ffd166,#f08a00)}
+  #bG{left:0;top:53px;background:linear-gradient(#4cc9f0,#1b78c4)}#bJ{left:53px;top:106px;background:linear-gradient(#5ef0a0,#1aa866)}
+  #bS{position:absolute;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);width:200px;height:46px;border-radius:24px;border:0;color:#fff;font-weight:900;font-size:15px;background:#ffffff14}
+  #bS.rdy{background:linear-gradient(90deg,#7b2ff7,#f107a3);box-shadow:0 0 22px #f107a388;animation:pulse 1s infinite}
+  @keyframes pulse{50%{transform:translateX(-50%) scale(1.05)}}
+  /* итог */
+  .res{background:radial-gradient(120% 60% at 50% 0%,#5a1e3a,#0d0b1f);align-items:center;justify-content:center;padding:20px;text-align:center}
+  .res h2{font-size:38px;margin:10px 0 4px}
+  .lock{align-items:center;justify-content:center;text-align:center;padding:30px;font-size:16px;line-height:1.6;color:#cdbfe6}
+</style>
+</head>
+<body>
+<!-- главное меню -->
+<div class="scr menu" id="sMenu">
+  <div class="logo">BAKSI<small>F I G H T</small></div>
+  <div class="hero" id="heroBox"></div>
+  <button class="big b-red" id="goCareer"><i>🏆</i><span>Карьера<small id="careerSub">Турнир: 5 соперников, потом чемпион</small></span></button>
+  <button class="big b-blue" id="goFriend"><i>🤝</i><span>Бой с другом<small>Живой бой по коду комнаты</small></span></button>
+  <button class="big b-dark" id="goQuick"><i>🥊</i><span>Быстрый бой<small>Против бота, без карьеры</small></span></button>
+  <div class="row"><button class="big b-dark" id="goChar">🧍 Боец</button><button class="big b-dark" id="sndMenu">🔊 Звук</button><button class="big b-dark" id="musMenu">🎵 Музыка</button></div>
+  <div class="note">Тест: видишь только ты. Джойстик: ходить и прыгать<br>👊 быстрый удар · ⚔️ сильный · 🛡 блок · ⚡ супер, когда шкала полная</div>
+</div>
+<!-- выбор бойца -->
+<div class="scr sel" id="sSel">
+  <div class="ttl">Выбери бойца</div>
+  <div class="grid" id="grid"></div>
+  <div class="info" id="info"></div>
+  <div class="row"><button class="big b-dark" id="selBack">⬅️ Назад</button><button class="big b-red" id="selOk">✅ Готово</button></div>
+</div>
+<!-- карьера -->
+<div class="scr sel" id="sCareer">
+  <div class="ttl">🏆 Турнир BAKSI</div>
+  <div class="lad" id="ladder"></div>
+  <div class="row"><button class="big b-dark" id="carBack">⬅️ Меню</button><button class="big b-red" id="carGo">🥊 В бой</button></div>
+  <div class="note" id="carNote"></div>
+</div>
+<!-- бой с другом -->
+<div class="scr sel" id="sLobby">
+  <div class="ttl">🤝 Бой с другом</div>
+  <button class="big b-red" id="mkRoom"><i>➕</i><span>Создать комнату<small>Получишь код, дай его другу</small></span></button>
+  <div id="roomBox" style="display:none;text-align:center"><div class="code" id="roomCode">····</div><div class="note" id="roomNote">Ждём соперника… Он вводит этот код у себя</div></div>
+  <div class="note" style="margin-top:22px">или войди по коду друга</div>
+  <input class="cin" id="codeIn" inputmode="numeric" maxlength="4" placeholder="0000">
+  <div class="row"><button class="big b-dark" id="lobBack">⬅️ Меню</button><button class="big b-blue" id="joinRoom">🚪 Войти</button></div>
+  <div class="note" id="lobNote"></div>
+</div>
+<!-- бой -->
+<div class="scr fight" id="sFight">
+  <div id="arena"><canvas id="cv"></canvas>
+    <div class="hud">
+      <div class="pl"><div class="pn" id="n0">Игрок</div><div class="hp"><i class="lag" id="l0"></i><i id="h0"></i></div><div class="mt"><i id="m0"></i></div><div class="dots" id="d0"></div></div>
+      <div class="tm" id="tm">60</div>
+      <div class="pl r"><div class="pn" id="n1">Соперник</div><div class="hp"><i class="lag" id="l1"></i><i id="h1"></i></div><div class="mt"><i id="m1"></i></div><div class="dots" id="d1"></div></div>
+    </div>
+    <div class="banner" id="banner"></div>
+    <div class="combo" id="c0" style="left:14px"></div><div class="combo" id="c1" style="right:14px"></div>
+    <div class="tools"><button id="tSnd">🔊</button><button id="tMus">🎵</button><button id="tQuit">✖️</button></div>
+  </div>
+  <div class="pad" id="pad">
+    <div class="joy" id="joy"><div class="stick" id="stick"></div><b style="left:63px;top:6px">▲</b><b style="left:8px;top:60px">◀</b><b style="right:8px;top:60px">▶</b></div>
+    <div class="btns"><button class="bt" id="bA">👊<small>УДАР</small></button><button class="bt" id="bB">⚔️<small>СИЛЬНЫЙ</small></button>
+      <button class="bt" id="bG">🛡<small>БЛОК</small></button><button class="bt" id="bJ">⤴<small>ПРЫЖОК</small></button></div>
+    <button id="bS">⚡ СУПЕРУДАР</button>
+  </div>
+</div>
+<!-- итог -->
+<div class="scr res" id="sRes">
+  <div id="resIcon" style="font-size:64px">🏆</div><h2 id="resTitle">Победа!</h2><div class="note" id="resSub" style="font-size:14px"></div>
+  <div class="row" style="margin-top:22px"><button class="big b-dark" id="resMenu">🏠 Меню</button><button class="big b-red" id="resNext">▶️ Дальше</button></div>
+</div>
+<div class="scr lock" id="sLock"><div>🥊 <b>BAKSI Fight</b><br><br>Игра пока в тесте и скоро откроется для всех</div></div>
+<script src="game.js"></script>
+</body>
+</html>

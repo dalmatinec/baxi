@@ -116,6 +116,7 @@ html,body{margin:0;height:100%;background:#070a1c;color:#fff;font-family:Manrope
   if (param.charAt(0) === 'b') { location.replace('/bag/' + location.search + location.hash); return; }   // 🎁 мешок Деда Мороза
   if (param.charAt(0) === 'r') { location.replace('/race/' + location.search + location.hash); return; }  // 🏁 гонка
   if (param.charAt(0) === 'w') { location.replace('/wheel/' + location.search + location.hash); return; }  // 🎡 колесо
+  if (param.charAt(0) === 'f') { location.replace('/fight/' + location.search + location.hash); return; }  // 🥊 файтинг
   // с 1 января 2027 (полночь по Алматы) итоги закрыты: кнопка открывает сайт Бакси
   if (Date.now() >= Date.UTC(2026, 11, 31, 19, 0)) { location.replace('/baxi'); return; }
   if (!init) { fail('Открой итоги через кнопку 🎁 Мои итоги в чате с Бакси'); return; }
