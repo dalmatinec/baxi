@@ -32,6 +32,11 @@ from bot.handlers.admin import thanks  # noqa: E402
 from bot.handlers.admin import itogi as itogi_admin  # noqa: E402
 
 router.include_routers(thanks.router, itogi_admin.router, *seasonal.admin_routers())
+try:   # 🎡 колесо фортуны
+    from bot.wheel import admin as wheel_admin
+    router.include_router(wheel_admin.router)
+except ImportError:
+    pass
 if config.IS_MAIN:
     router.include_router(clients.router)
 

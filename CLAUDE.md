@@ -97,6 +97,8 @@ Telegram-бот **Бакси** (@baksi_robot) для групповых чато
   daily_stats как всегда, счётчики itogi_counts с приставкой года (`2027:h5`, `itogi._keys`). Картинки 2026 в админке:
   Чаты и люди → 🎄 Итоги чатов.
 
+- 🎡 Колесо фортуны: папка `bot/wheel` (что где, в её `__init__.py`), мини-апп `site/wheel/index.html` (`startapp=w<чат>`).
+  Бесплатно, без ставок, лимит прокрутов в день на человека. Призы и шансы: /admin → Деньги → 🎡 Колесо.
 - 🤗 Действия ответом (обнять, поцеловать, погладить...): папка `bot/rp`, все фразы в `bot/rp/phrases.py`, без переключателя, во всех чатах.
 - 🛡 Модерация и инструменты (из baxi-guard): папка `bot/guard` (moderation, lobby, tops, triggers, debts, fc, caller.py,
   promote.py). Договорённости: `docs/GUARD_SPEC.md`. Подключение через try в handlers/__init__, db.connect, middlewares.

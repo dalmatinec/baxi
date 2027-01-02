@@ -53,12 +53,19 @@ def _pay_routers() -> list:
 
 
 def _rp_routers() -> list:
-    """🤗 Обнять, поцеловать... ответом (bot/rp). Нет папки: фишки нет."""
+    """🤗 Обнять, поцеловать... ответом (bot/rp) и 🎡 колесо (bot/wheel). Нет папки: фишки нет."""
+    out = []
     try:
         from bot.rp import handlers as rp
-        return [rp.router]
+        out.append(rp.router)
     except ImportError:
-        return []
+        pass
+    try:
+        from bot.wheel import handlers as wheel
+        out.append(wheel.router)
+    except ImportError:
+        pass
+    return out
 
 
 def _from_human(message) -> bool:

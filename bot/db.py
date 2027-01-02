@@ -519,6 +519,11 @@ async def connect() -> None:
         await contest_store.init()
     except ImportError:
         pass
+    try:   # 🎡 колесо фортуны: папка bot/wheel
+        from bot.wheel import logic as wheel_logic
+        await wheel_logic.init()
+    except ImportError:
+        pass
     await _purge_old_games()
     await _purge_petition()
     await _notes_no_at()

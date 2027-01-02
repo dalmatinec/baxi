@@ -533,3 +533,13 @@ def test_summary_intent_words():
     rx = [r for n, r in brain._INTENTS if n == "summary"][0]
     assert rx.search("что тут было") and rx.search("че было пока меня не было")
     assert not rx.search(":( раньше с этим легче было") and not rx.search("лучше было бы")
+
+
+def test_wheel_prizes():
+    wl = pytest.importorskip("bot.wheel.logic")
+    assert wl.parse_prize("монеты 25000")["value"] == 25000
+    assert wl.parse_prize("xp 100")["kind"] == "xp"
+    assert wl.parse_prize("спонсор Подписка от @shop")["value"] == "Подписка от @shop"
+    assert isinstance(wl.parse_prize("что-то"), str)
+    ch = wl.chances(wl.DEFAULT["sectors"])
+    assert abs(sum(ch) - 1) < 1e-9

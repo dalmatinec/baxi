@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Колесо фортуны</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;background:#0d0b1f;color:#f1efff;font-family:-apple-system,'Segoe UI',Roboto,'Noto Sans',sans-serif;overflow:hidden}
+  body{background:radial-gradient(120% 60% at 50% 0%,#3b2a8f 0%,#18123d 55%,#0d0b1f 100%)}
+  .top{display:flex;justify-content:space-between;align-items:center;padding:14px 16px 0;font-size:14px;color:#cfcaf5}
+  .top b{color:#fff}
+  #mute{background:#ffffff14;border:0;color:#fff;border-radius:12px;padding:6px 10px;font-size:15px}
+  h1{text-align:center;margin:10px 0 0;font-size:24px}
+  .sub{text-align:center;color:#a9a6d8;font-size:13px;margin-top:2px}
+  #stage{position:relative;width:min(88vw,360px);height:min(88vw,360px);margin:14px auto 0;touch-action:none}
+  #wheel,#conf{position:absolute;inset:0;width:100%;height:100%}
+  #conf{pointer-events:none}
+  #res{text-align:center;min-height:64px;margin-top:10px}
+  #res .big{font-size:34px;font-weight:900;color:#ffd166;text-shadow:0 0 24px #ffb70388}
+  #res .small{color:#a9a6d8;font-size:13px}
+  #go{display:block;width:calc(100% - 32px);margin:8px 16px 0;border:0;border-radius:16px;padding:15px;font-size:17px;font-weight:800;
+      color:#2a1a00;background:linear-gradient(90deg,#ffd166,#ffb703);box-shadow:0 6px 20px #ffb70344}
+  #go:disabled{background:#ffffff14;color:#b8b5e0;box-shadow:none}
+  .feed{margin:12px 16px 0;background:#ffffff0f;border-radius:14px;padding:8px 12px;font-size:12.5px;line-height:1.7;color:#d9d6ff;min-height:20px}
+  .hint{text-align:center;color:#7f7aa8;font-size:12px;margin-top:8px}
+  .msg{padding:60px 24px;text-align:center;color:#cfcaf5;font-size:16px;line-height:1.5}
+</style>
+</head>
+<body>
+<div class="top"><span>🎡 <b>Колесо фортуны</b></span><span>👛 <b id="coins">…</b> <button id="mute">🔊</button></span></div>
+<div id="app">
+  <h1>Крути и выигрывай</h1>
+  <div class="sub" id="chat">&nbsp;</div>
+  <div id="stage"><canvas id="wheel"></canvas><canvas id="conf"></canvas></div>
+  <div id="res"><div class="small" id="left">&nbsp;</div></div>
+  <button id="go" disabled>🎡 Крутить</button>
+  <div class="hint">Можно крутануть пальцем</div>
+  <div class="feed" id="feed"></div>
+</div>
+<script>
+(function () {
+  var tg = window.Telegram && Telegram.WebApp; if (tg) { tg.ready(); tg.expand(); }
+  var param = (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) || new URLSearchParams(location.search).get('w') || '';
+  var W = param.replace(/^w/, '');
+  function api(path, post) {
+    return fetch('/api/wheel/' + path + '?w=' + encodeURIComponent(W), {method: post ? 'POST' : 'GET',
+      headers: {'X-Init-Data': (tg && tg.initData) || '', 'Content-Type': 'application/json'}, body: post ? '{}' : undefined});
+  }
+  var $ = function (id) { return document.getElementById(id); };
+  var cv = $('wheel'), ctx = cv.getContext('2d'), conf = $('conf'), cctx = conf.getContext('2d');
+  var DPR = Math.min(2, window.devicePixelRatio || 1), S = 0;
+  var sectors = [], angle = 0, spinning = false, left = 0, perDay = 3;
+  function fmt(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' '); }
+  function size() {
+    var r = $('stage').getBoundingClientRect(); S = r.width * DPR;
+    [cv, conf].forEach(function (c) { c.width = S; c.height = S; }); draw();
+  }
+  // ---------- рисунок ----------
+  function draw(win) {
+    var n = sectors.length; if (!n) return;
+    var c = S / 2, R = S / 2 - 26 * DPR, step = Math.PI * 2 / n;
+    ctx.clearRect(0, 0, S, S);
+    ctx.beginPath(); ctx.arc(c, c, R + 18 * DPR, 0, Math.PI * 2); ctx.fillStyle = '#1a1338'; ctx.fill();
+    ctx.lineWidth = 3 * DPR; ctx.strokeStyle = '#ffd166'; ctx.stroke();
+    ctx.save(); ctx.translate(c, c); ctx.rotate(angle);
+    for (var i = 0; i < n; i++) {
+      var a0 = -Math.PI / 2 - step / 2 + i * step;
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, R, a0, a0 + step); ctx.closePath();
+      ctx.fillStyle = sectors[i].color; ctx.fill();
+      ctx.lineWidth = (win === i ? 5 : 1) * DPR; ctx.strokeStyle = win === i ? '#fff' : 'rgba(255,255,255,.18)'; ctx.stroke();
+      ctx.save(); ctx.rotate(a0 + step / 2 + Math.PI / 2); ctx.rotate(-Math.PI / 2);
+      ctx.fillStyle = '#fff'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+      var lab = sectors[i].label, fs = (lab.length <= 3 ? 20 : lab.length <= 5 ? 17 : 14) * DPR;
+      ctx.font = '800 ' + fs + 'px -apple-system,Segoe UI,Roboto,sans-serif';
+      ctx.fillText(lab, R - 16 * DPR, 0);
+      ctx.restore();
+    }
+    ctx.restore();
+    for (var k = 0; k < 24; k++) {   // лампочки
+      var a = k / 24 * Math.PI * 2, lit = spinning ? ((k + Math.floor(Date.now() / 90)) % 2) : k % 2;
+      ctx.beginPath(); ctx.arc(c + (R + 9 * DPR) * Math.cos(a), c + (R + 9 * DPR) * Math.sin(a), 3.2 * DPR, 0, Math.PI * 2);
+      ctx.fillStyle = lit ? '#ffe066' : '#fff'; ctx.fill();
+    }
+    ctx.beginPath(); ctx.arc(c, c, R * .17, 0, Math.PI * 2); ctx.fillStyle = '#1a1338'; ctx.fill();
+    ctx.lineWidth = 3 * DPR; ctx.strokeStyle = '#ffd166'; ctx.stroke();
+    ctx.fillStyle = '#ffd166'; ctx.font = '900 ' + (R * .16) + 'px Segoe UI,Roboto,sans-serif'; ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle'; ctx.fillText('B', c, c + 1);
+    ctx.beginPath(); ctx.moveTo(c - 14 * DPR, 2 * DPR); ctx.lineTo(c + 14 * DPR, 2 * DPR); ctx.lineTo(c, 34 * DPR); ctx.closePath();
+    ctx.fillStyle = '#ffd166'; ctx.fill(); ctx.lineWidth = 2 * DPR; ctx.strokeStyle = '#1a1338'; ctx.stroke();
+  }
+  // ---------- звук и вибрация ----------
+  var AC = null, muted = false;
+  try { muted = localStorage.getItem('wheel_mute') === '1'; } catch (e) {}
+  $('mute').textContent = muted ? '🔇' : '🔊';
+  $('mute').onclick = function () { muted = !muted; $('mute').textContent = muted ? '🔇' : '🔊';
+    try { localStorage.setItem('wheel_mute', muted ? '1' : '0'); } catch (e) {} };
+  function tone(freq, dur, type, vol) {
+    if (muted) return;
+    try {
+      AC = AC || new (window.AudioContext || window.webkitAudioContext)();
+      var o = AC.createOscillator(), g = AC.createGain(); o.type = type || 'square'; o.frequency.value = freq;
+      g.gain.setValueAtTime(vol || .08, AC.currentTime); g.gain.exponentialRampToValueAtTime(.0001, AC.currentTime + dur);
+      o.connect(g); g.connect(AC.destination); o.start(); o.stop(AC.currentTime + dur);
+    } catch (e) {}
+  }
+  function tick() { tone(1300 + Math.random() * 200, .035, 'square', .05);
+    if (tg && tg.HapticFeedback) tg.HapticFeedback.impactOccurred('light'); }
+  function win(kind) {
+    if (kind === 'empty') { tone(180, .35, 'sine', .12); if (tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('warning'); return; }
+    [660, 880, 1320].forEach(function (f, i) { setTimeout(function () { tone(f, .18, 'triangle', .1); }, i * 110); });
+    if (tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('success');
+    confetti();
+  }
+  // ---------- конфетти ----------
+  function confetti() {
+    var parts = [], cols = ['#ffd166', '#f72585', '#4cc9f0', '#5ef0a0', '#fff'];
+    for (var i = 0; i < 90; i++) parts.push({x: S / 2, y: S / 2, vx: (Math.random() - .5) * 14 * DPR, vy: (Math.random() - .9) * 12 * DPR,
+      s: (4 + Math.random() * 5) * DPR, c: cols[i % 5], r: Math.random() * 6});
+    var t0 = performance.now();
+    (function step(t) {
+      cctx.clearRect(0, 0, S, S);
+      parts.forEach(function (p) { p.vy += .35 * DPR; p.x += p.vx; p.y += p.vy; p.r += .2;
+        cctx.save(); cctx.translate(p.x, p.y); cctx.rotate(p.r); cctx.fillStyle = p.c; cctx.fillRect(-p.s / 2, -p.s / 2, p.s, p.s * 1.6); cctx.restore(); });
+      if (t - t0 < 2200) requestAnimationFrame(step); else cctx.clearRect(0, 0, S, S);
+    })(t0);
+  }
+  // ---------- прокрут ----------
+  function spinTo(index, done) {
+    var n = sectors.length, step = Math.PI * 2 / n;
+    var jitter = (Math.random() - .5) * step * .6;
+    var target = -index * step + jitter, start = angle, base = start - (start % (Math.PI * 2));
+    var end = base + Math.PI * 2 * 5 + target; if (end - start < Math.PI * 2 * 4) end += Math.PI * 2;
+    var dur = 4200, t0 = performance.now(), lastSeg = Math.floor((start + step / 2) / step);
+    spinning = true;
+    (function frame(t) {
+      var p = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - p, 4);
+      angle = start + (end - start) * e;
+      var seg = Math.floor((angle + step / 2) / step); if (seg !== lastSeg) { lastSeg = seg; tick(); }
+      draw(); if (p < 1) requestAnimationFrame(frame); else { spinning = false; angle = end % (Math.PI * 2); draw(index); done(); }
+    })(t0);
+  }
+  function setLeft() {
+    $('left').textContent = left ? '🎟 Осталось сегодня: ' + left + ' из ' + perDay : '🎟 На сегодня всё, завтра снова';
+    $('go').disabled = !left || spinning;
+    $('go').textContent = left ? '🎡 Крутить бесплатно' : '⏳ Завтра снова';
+  }
+  function go() {
+    if (spinning || !left) return;
+    $('go').disabled = true; $('res').innerHTML = '<div class="small">&nbsp;</div>';
+    api('spin', true).then(function (r) { return r.json(); }).then(function (d) {
+      if (!d.ok) { left = 0; setLeft(); $('res').innerHTML = '<div class="small">Прокруты на сегодня кончились</div>'; return; }
+      spinTo(d.index, function () {
+        left = d.left; perDay = d.per_day; $('coins').textContent = fmt(d.coins);
+        $('res').innerHTML = '<div class="big">' + esc(d.prize) + '</div><div class="small" id="left"></div>';
+        setLeft(); win(d.kind);
+      });
+    }).catch(function () { $('go').disabled = false; });
+  }
+  function esc(s) { return String(s).replace(/[&<>]/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;'}[c]; }); }
+  $('go').onclick = go;
+  // свайп: провёл пальцем по колесу, и оно крутится
+  var sx = 0, sy = 0, st = 0;
+  $('stage').addEventListener('pointerdown', function (e) { sx = e.clientX; sy = e.clientY; st = performance.now(); });
+  $('stage').addEventListener('pointerup', function (e) {
+    var d = Math.hypot(e.clientX - sx, e.clientY - sy), v = d / Math.max(1, performance.now() - st);
+    if (d > 40 && v > .3) go();
+  });
+  window.addEventListener('resize', size);
+  api('state').then(function (r) { return r.json(); }).then(function (d) {
+    if (!d.ok) { $('app').innerHTML = '<div class="msg">🎡 Открой колесо кнопкой из чата<br><br>В чате напиши <b>колесо</b></div>'; return; }
+    sectors = d.sectors; left = d.left; perDay = d.per_day; $('coins').textContent = fmt(d.coins);
+    $('chat').textContent = d.chat; size(); setLeft();
+    $('feed').innerHTML = d.feed.length ? d.feed.map(function (f) { return esc(f.name) + ': ' + esc(f.prize); }).join('<br>') : 'Здесь будут выигрыши этого чата';
+    (function idle() { if (!spinning) draw(); setTimeout(idle, 180); })();   // лампочки мигают
+  }).catch(function () { $('app').innerHTML = '<div class="msg">Нет связи, попробуй ещё раз</div>'; });
+})();
+</script>
+</body>
+</html>
