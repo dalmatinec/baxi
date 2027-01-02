@@ -19,12 +19,12 @@ var META = [
   {frames: {idle: 4, run: 8, jump: 2, fall: 2, a1: 4, a2: 4, hit: 4, flash: 4, death: 4}, cx: 42, feet: 68},
   {frames: {idle: 4, run: 8, jump: 2, fall: 2, a1: 4, a2: 4, hit: 4, flash: 4, death: 4}, cx: 54, feet: 74}];
 var CH = [
-  {name: 'Странник', sub: 'ровный во всём', spd: 1.0, pow: 1.0, hp: 100, reach: 44},
-  {name: 'Тень', sub: 'быстрый, хрупкий', spd: 1.25, pow: .85, hp: 88, reach: 40},
-  {name: 'Ронин', sub: 'длинный клинок', spd: .95, pow: 1.1, hp: 96, reach: 50},
-  {name: 'Голем', sub: 'медленный танк', spd: .78, pow: 1.2, hp: 124, reach: 46},
-  {name: 'Призрак', sub: 'дальний удар', spd: 1.05, pow: .95, hp: 94, reach: 54},
-  {name: 'Демон', sub: 'бьёт больнее всех', spd: .85, pow: 1.3, hp: 110, reach: 48}];
+  {name: 'Странник', sub: 'ровный во всём', spd: 1.0, pow: 1.0, hp: 100, reach: 41},
+  {name: 'Тень', sub: 'быстрый, хрупкий', spd: 1.25, pow: .85, hp: 88, reach: 32},
+  {name: 'Ронин', sub: 'длинный клинок', spd: .95, pow: 1.1, hp: 96, reach: 35},
+  {name: 'Голем', sub: 'медленный танк', spd: .78, pow: 1.2, hp: 124, reach: 41},
+  {name: 'Призрак', sub: 'дальний удар', spd: 1.05, pow: .95, hp: 94, reach: 52},
+  {name: 'Демон', sub: 'бьёт больнее всех', spd: .85, pow: 1.3, hp: 110, reach: 45}];
 var IMG = [];
 function loadChars(done) {
   var left = 0;
@@ -104,6 +104,8 @@ function toggleMus() { musOn = !musOn; store('fx_mus', musOn ? '1' : '0'); syncT
 var W = 400, H = 330, GROUND = 298, SPR = 3.1, G = null;   // H, GROUND и SPR пересчитывает resize()
 var FD = {a1: .075, a2: .1, sup: .12};   // длительность кадра атаки
 var DMG = {a1: 7, a2: 12, sup: 24};
+var BODY = [20, 20, 22, 26, 22, 28];   // ширина тела бойца в точках исходного кадра
+function reachOf(f) { return CH[f.c].reach * SPR * .9; }   // reach: докуда достаёт удар от центра, в точках кадра
 function fighter(c, x, face, name) {
   var s = CH[c];
   return {c: c, name: name, x: x, y: 0, vx: 0, vy: 0, face: face, hp: s.hp, maxhp: s.hp, meter: 0, st: 'idle', t: 0,
@@ -135,9 +137,16 @@ function step(dt) {
   if (G.f[1].ai && G.phase === 'fight') aiThink(G.f[1], G.f[0], dt);
   G.f.forEach(function (f, i) { update(f, G.f[1 - i], dt, i); });
   // не проходят друг сквозь друга
-  var dx = f1.x - f0.x, minD = 40;
-  if (Math.abs(dx) < minD && Math.abs(f0.y - f1.y) < 40) { var push = (minD - Math.abs(dx)) / 2 * (dx >= 0 ? 1 : -1); f0.x -= push; f1.x += push; }
-  G.f.forEach(function (f) { f.x = Math.max(24, Math.min(W - 24, f.x)); });
+  // не проходят друг сквозь друга: расстояние по ширине тел, у стены толкаем того, кто не у стены
+  var minD = (BODY[f0.c] + BODY[f1.c]) / 2 * SPR, dx = f1.x - f0.x;
+  if (Math.abs(dx) < minD && Math.abs(f0.y - f1.y) < 50) { var push = (minD - Math.abs(dx)) / 2 * (dx >= 0 ? 1 : -1); f0.x -= push; f1.x += push; }
+  var lo = 26, hi = W - 26;
+  G.f.forEach(function (f) { f.x = Math.max(lo, Math.min(hi, f.x)); });
+  dx = f1.x - f0.x;
+  if (Math.abs(dx) < minD && Math.abs(f0.y - f1.y) < 50) {
+    var side = dx >= 0 ? 1 : -1, a = f0, b = f1;
+    if (a.x <= lo + 1 || a.x >= hi - 1) b.x = a.x + side * minD; else if (b.x <= lo + 1 || b.x >= hi - 1) a.x = b.x - side * minD;
+  }
   G.sparks.forEach(function (s) { s.t += dt; }); G.sparks = G.sparks.filter(function (s) { return s.t < .35; });
   G.shake = Math.max(0, G.shake - dt * 30);
   if (G.phase === 'ko' && G.pt > 2.6) nextRound();
@@ -174,7 +183,7 @@ function update(f, o, dt, i) {
 }
 function gravity(f, dt) { f.vy -= 1300 * dt; f.y += f.vy * dt; if (f.y <= 0) { f.y = 0; f.vy = 0; } }
 function tryHit(f, o, kind) {
-  var s = CH[f.c], reach = s.reach + (kind === 'a2' ? 8 : kind === 'sup' ? 14 : 0), dx = (o.x - f.x) * f.face;
+  var s = CH[f.c], reach = reachOf(f) * (kind === 'a2' ? 1.08 : kind === 'sup' ? 1.2 : 1), dx = (o.x - f.x) * f.face;
   if (dx < -6 || dx > reach || Math.abs(o.y - f.y) > 46 || o.st === 'dead') return;
   if (o.st === 'crouch' && kind === 'a1') { event(['s', 'whoosh']); return; }   // присел: быстрый удар проходит выше
   var dmg = DMG[kind] * s.pow, blocked = o.st === 'block' && o.face === -f.face;
@@ -210,12 +219,12 @@ function aiThink(f, o, dt) {
   var a = f.ai; a.t -= dt; a.hold -= dt;
   if (a.hold <= 0) f.inp = {l: a.plan.l, r: a.plan.r};
   if (a.t > 0) return; a.t = a.react * (.7 + Math.random() * .6);
-  var d = Math.abs(o.x - f.x), reach = CH[f.c].reach, towards = o.x > f.x ? 'r' : 'l', away = towards === 'r' ? 'l' : 'r';
+  var d = Math.abs(o.x - f.x), reach = reachOf(f), towards = o.x > f.x ? 'r' : 'l', away = towards === 'r' ? 'l' : 'r';
   var attacking = o.st === 'a1' || o.st === 'a2' || o.st === 'sup';
   a.plan = {};
   if (attacking && d < reach + 20 && Math.random() < a.blk) { f.inp = o.st === 'a1' && Math.random() < .4 ? {dn: true} : {blk: true}; a.hold = .35; return; }
   if (f.meter >= 100 && d < reach + 30 && Math.random() < .6) { f.inp = {sup: true}; a.hold = .1; return; }
-  if (d <= reach + 2) {
+  if (d <= reach - 4) {
     if (Math.random() < a.aggr) { f.inp = Math.random() < .65 ? {a1: true} : {a2: true}; a.hold = .08; }
     else if (Math.random() < .5) { a.plan[away] = true; f.inp = {}; f.inp[away] = true; a.hold = .25; }
     else if (Math.random() < .3) { f.inp = {up: true}; f.inp[towards] = true; a.hold = .1; }
@@ -231,7 +240,7 @@ var BG = null;
 function resize() {   // арена почти две трети экрана, под ней кнопки
   var w = window.innerWidth, h = Math.max(Math.round(w * .8), Math.round(window.innerHeight * .62));
   $('arena').style.height = h + 'px'; cv.width = w * DPR; cv.height = h * DPR; SC = cv.width / W;
-  H = W * h / w; GROUND = H - 34; SPR = Math.min(4.2, H / 100); BG = null;
+  H = W * h / w; GROUND = H - 34; SPR = 3; BG = null;   // размер бойца от ширины арены, а не от высоты
 }
 function background() {   // рисуем один раз: закат, луна, город, пол
   var c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height; var g = c.getContext('2d');
@@ -268,8 +277,9 @@ function render() {
   ctx.setTransform(SC, 0, 0, SC, sx, sy);
   G.f.forEach(function (f) {   // тени
     ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(f.x, GROUND + 2, 22 - Math.min(10, f.y / 12), 4, 0, 0, 7); ctx.fill(); });
-  G.f.forEach(function (f, i) {
-    var fr = frameOf(f), y = GROUND - f.y;
+  var meI = G.opts.mode === 'guest' ? 1 : 0;
+  [1 - meI, meI].forEach(function (i) {   // свой боец рисуется поверх: всегда видно, что делаешь
+    var f = G.f[i], fr = frameOf(f), y = GROUND - f.y;
     if (f.st === 'sup') { ctx.save(); ctx.globalAlpha = .35; drawSprite(ctx, f.c, 'a2', fr[1], f.x - f.face * 16, y, f.face, SPR); ctx.restore(); }
     drawSprite(ctx, f.c, fr[0], fr[1], f.x, y, f.face, SPR, 1, f.st === 'crouch' ? .68 : 1);
     if (f.flash > 0) drawSprite(ctx, f.c, 'flash', fr[1], f.x, y, f.face, SPR, .85);
@@ -482,7 +492,7 @@ function selScreen() {
   var c = CH[selPick];
   function bar(v, col) { return '<span class="bar"><i style="width:' + Math.round(v * 100) + '%;background:' + col + '"></i></span>'; }
   $('info').innerHTML = '<b>' + c.name + '</b> · ' + c.sub + '<br>💪 Сила ' + bar(c.pow / 1.35, '#ff5a7a') + '<br>⚡ Скорость ' + bar(c.spd / 1.3, '#ffd166') +
-    '<br>❤️ Здоровье ' + bar(c.hp / 130, '#5ef0a0') + '<br>📏 Дальность ' + bar(c.reach / 56, '#4cc9f0');
+    '<br>❤️ Здоровье ' + bar(c.hp / 130, '#5ef0a0') + '<br>📏 Дальность ' + bar(c.reach / 54, '#4cc9f0');
   show('sSel');
 }
 function hero() { var h = $('heroBox'); h.innerHTML = ''; h.appendChild(miniCanvas(ME.char, 170)); $('careerSub').textContent = ME.stage >= 5 ? '👑 Чемпион! Пройти заново' : 'Этап ' + (ME.stage + 1) + ' из 5: ' + LADDER[ME.stage].t; }
