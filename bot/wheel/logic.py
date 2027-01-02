@@ -82,7 +82,17 @@ async def used_today(user_id: int) -> int:
     return rows[0]["n"] if rows else 0
 
 
+UNLIMITED = 999   # владелец и создатель крутят без лимита: показать людям, как работает
+
+
+def unlimited(user_id: int) -> bool:
+    from bot import config
+    return user_id in config.OWNER_IDS or user_id in config.CREATOR_IDS
+
+
 async def left_today(user_id: int) -> int:
+    if unlimited(user_id):
+        return UNLIMITED
     c = await cfg()
     return max(0, int(c["per_day"]) - await used_today(user_id))
 
@@ -90,7 +100,7 @@ async def left_today(user_id: int) -> int:
 async def spin(user_id: int, chat_id: int, name: str = "", rng: random.Random | None = None) -> tuple[int, dict, str] | None:
     """Крутануть: (номер сектора, сектор, что выдали словами) или None, если прокруты на сегодня кончились."""
     c = await cfg()
-    if await used_today(user_id) >= int(c["per_day"]):
+    if not unlimited(user_id) and await used_today(user_id) >= int(c["per_day"]):
         return None
     sectors = c["sectors"]
     i = (rng or random).choices(range(len(sectors)), weights=[max(0, s["weight"]) for s in sectors])[0]

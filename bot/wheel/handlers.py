@@ -25,7 +25,8 @@ def app_link(username: str, chat_id: int) -> str:
 
 
 def caption(who_html: str, got: str, left: int, per_day: int) -> str:
-    tail = f"🎟 Осталось сегодня: <b>{left}</b> из {per_day}" if left else "🎟 На сегодня всё, завтра снова"
+    tail = ("🎟 Без лимита" if left >= logic.UNLIMITED else f"🎟 Осталось сегодня: <b>{left}</b> из {per_day}" if left
+            else "🎟 На сегодня всё, завтра снова")
     return f"🎡 <b>Колесо фортуны</b> · {who_html}\nВыпало: <b>{got}</b>\n\n{tail}"
 
 

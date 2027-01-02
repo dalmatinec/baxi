@@ -142,7 +142,7 @@
     })(t0);
   }
   function setLeft() {
-    $('left').textContent = left ? '🎟 Осталось сегодня: ' + left + ' из ' + perDay : '🎟 На сегодня всё, завтра снова';
+    $('left').textContent = left >= 999 ? '🎟 Без лимита' : left ? '🎟 Осталось сегодня: ' + left + ' из ' + perDay : '🎟 На сегодня всё, завтра снова';
     $('go').disabled = !left || spinning;
     $('go').textContent = left ? '🎡 Крутить бесплатно' : '⏳ Завтра снова';
   }
