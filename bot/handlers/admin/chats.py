@@ -18,15 +18,15 @@ router = Router(name="admin-chats")
 
 def _status(c) -> str:
     if not c["active"]:
-        return "⚠️ бота нет в чате (удалили или вышел)"
+        return "⚠️ Бота нет в чате (удалили или вышел)"
     if not c["approved"]:
-        return "⏳ ждёт одобрения, бот молчит"
+        return "⏳ Ждёт одобрения, бот молчит"
     if c["free"]:
-        return "🆓 бесплатный тариф: без нейросети"
+        return "🆓 Бесплатный тариф: без нейросети"
     if c["rent_until"]:
-        kind = "🎁 пробный" if c["trial"] else "📅 аренда"
+        kind = "🎁 Пробный" if c["trial"] else "📅 Аренда"
         return f"{kind} до {approval.until_text(c['rent_until'])}"
-    return "✅ работает, без срока"
+    return "✅ Работает, без срока"
 
 
 async def _card(target, chat_id: int) -> None:
@@ -41,37 +41,65 @@ async def _card(target, chat_id: int) -> None:
                           kb([[("📦 Перенести всё в другой чат", f"mc:mv:{chat_id}", "primary")],
                               [("🗑 Убрать из списка", f"ch:del:{chat_id}", "danger")],
                               [("⬅️ Удалённые чаты", "ch:dead"), BACK_MENU]]))
-    text = (f"💬 <b>{esc(c['title'] or str(chat_id))}</b>\n"
-            f"{_status(c)}\n\n"
-            f"🎭 Бот здесь: <b>{esc(c['bot_name'])}</b>, болтает {pct(c['chance'])}\n"
-            f"👥 Участников: {c['members'] or '?'}\n"
-            f"👤 Добавил: {approval.adder_html(c)}\n"
-            f"📣 Реклама в чате: {'✅ идёт' if c['ads'] else '❌ выключена'}")
-    cid = chat_id
+    title = esc(c["title"] or str(chat_id))
     pending = c["active"] and not c["approved"]
+    who = approval.adder_html(c)
+    if pending:
+        tail = "\n\n🎁 Пробный уже был: Разрешить даст бесплатный тариф" if c["trial_used"] else ""
+        text = (f"💬 <b>{title}</b>\n{_status(c)}\n\n👥 <b>{c['members'] or '?'}</b> участников\n"
+                f"👤 Добавил: {who}{tail}")
+        rows = [[("✅ Разрешить", f"ap:ok:{chat_id}", "success")]
+                + ([] if c["trial_used"] else [(f"🎁 Пробные {config.TRIAL_DAYS} дн", f"ap:trial:{chat_id}")]),
+                [("🚫 Отказать", f"ap:no:{chat_id}", "danger")] + _contact_btn(c),
+                [("⬅️ Чаты", "ch:list"), BACK_MENU]]
+        return await show(target, text, kb(rows))
+    today = await db.fetch_all("SELECT SUM(msgs) AS n FROM daily_stats WHERE chat_id = ? AND day = ?",
+                               (chat_id, db.today()))
+    msgs = (today[0]["n"] or 0) if today else 0
+    text = (f"💬 <b>{title}</b>\n{_status(c)}\n\n"
+            f"👥 <b>{c['members'] or '?'}</b> участников · 💬 сегодня <b>{msgs}</b> {plural(msgs, ('сообщение', 'сообщения', 'сообщений'))}\n"
+            f"🎭 <b>{esc(c['bot_name'])}</b>, болтает {pct(c['chance'])} · 📣 реклама {'✅' if c['ads'] else '❌'}\n"
+            f"👤 Добавил: {who}")
     await show(target, text, kb([
-        [("✅ Разрешить", f"ap:ok:{cid}", "success"), (f"🎁 Пробные {config.TRIAL_DAYS} дн", f"ap:trial:{cid}")]
-        if pending else [],
-        [("⚙️ Настроить бота в чате", f"mc:o:{cid}", "primary")] if not pending else [],
-        [("📅 Доступ и аренда", f"ch:s:{cid}:rent"),
-         (f"📣 Реклама: {'✅' if c['ads'] else '❌'}", f"ch:ads:{cid}")],
-        [("👁 Итоги картинками", f"ch:rp:{cid}"),
-         (f"🎨 Цвет: {STYLES[style_for(cid, c['card_style'])][0]}", f"ch:cs:{cid}")] if not pending else [],
-        [("🗣 Написать от бота", f"ch:say:{cid}"), ("🎙 Сказать голосом", f"ch:sayv:{cid}")]
-        if not pending else [],
+        [("⚙️ Настроить бота", f"mc:o:{chat_id}", "primary")],
+        [("📅 Аренда", f"ch:s:{chat_id}:rent"), (f"📣 Реклама {'✅' if c['ads'] else '❌'}", f"ch:ads:{chat_id}")],
+        [("🗣 Написать от бота", f"ch:say:{chat_id}"), ("👁 Итоги дня", f"ch:rp:{chat_id}")],
+        [("🛠 Ещё", f"ch:mo:{chat_id}")],
+        [("⬅️ Чаты", "ch:list"), BACK_MENU]]))
+
+
+async def _more(target, chat_id: int) -> None:
+    """🛠 Ещё: редкие настройки и опасные кнопки чата."""
+    c = await db.get_chat(chat_id)
+    if c is None:
+        return await show(target, "Чат не найден.", kb([[("⬅️ Чаты", "ch:list")]]))
+    cid = chat_id
+    await show(target, f"🛠 <b>{esc(c['title'] or str(cid))} · ещё</b>\n<i>Редкие настройки и опасные кнопки</i>", kb([
+        [("🎙 Сказать голосом", f"ch:sayv:{cid}"), (f"🎙 Голос: {'✅' if c['voice'] else 'выкл'}", f"ch:vc:{cid}")],
         [(f"🔔 Тегать: {'✅' if c['tag_user'] else 'выкл'}", f"ch:tg:{cid}"),
-         (f"🎙 Голос: {'✅' if c['voice'] else 'выкл'}", f"ch:vc:{cid}")] if not pending else [],
-        [("🚫 Отказать", f"ap:no:{cid}", "danger")] if pending else [],
-    ] + _contact(c) + [[("🧠 Стереть заметки", f"ch:nz:{cid}"), ("🚪 Выйти из чата", f"ch:bye:{cid}")]
-                       if not pending else [],
-                       [("⬅️ Чаты", "ch:list"), BACK_MENU]]))
+         (f"🎨 Цвет: {STYLES[style_for(cid, c['card_style'])][0]}", f"ch:cs:{cid}")],
+    ] + _contact(c) + [
+        [("🧠 Стереть заметки", f"ch:nz:{cid}"), ("🚪 Выйти из чата", f"ch:bye:{cid}", "danger")],
+        [("⬅️ К чату", f"ch:o:{cid}")]]))
+
+
+@router.callback_query(F.data.startswith("ch:mo:"))
+async def cb_more(cb: CallbackQuery, state: FSMContext) -> None:
+    await state.clear()
+    await _more(cb, int(cb.data.split(":")[2]))
+
+
+def _contact_btn(c) -> list[tuple]:
+    if not c["added_by"]:
+        return []
+    return [(f"✍️ Написать {short(c['added_name'], 14) if c['added_name'] else 'ему'}", f"sup:{c['added_by']}")]
 
 
 def _contact(c) -> list[list[tuple]]:
     """Связь с тем, кто добавил бота: через бота и напрямую по юзернейму."""
     if not c["added_by"]:
         return []
-    row = [("✍️ Написать ему", f"sup:{c['added_by']}")]
+    row = _contact_btn(c)
     if c["added_username"]:
         row.append((f"💬 @{c['added_username']}", f"https://t.me/{c['added_username']}"))
     return [row]
@@ -87,7 +115,8 @@ async def _section(target, chat_id: int, sec: str = "rent") -> None:
             "<i>Аренда: бот сам предупредит за 3 дня до конца (пробный период: за день) и выйдет, когда срок "
             "кончится.</i>")
     rows = [[("✅ Разрешить", f"ap:ok:{cid}", "success")] if c["active"] and not c["approved"] else [],
-            [("📅 +30 дней", f"ap:rent:{cid}", "primary"), (f"🎁 Пробные {config.TRIAL_DAYS} дн", f"ap:trial:{cid}")]
+            [("📅 +30 дней", f"ap:rent:{cid}", "primary")]
+            + ([] if c["trial_used"] else [(f"🎁 Пробные {config.TRIAL_DAYS} дн", f"ap:trial:{cid}")])
             if c["active"] else [],
             [("♾ Без срока", f"ap:inf:{cid}"), ("🆓 На бесплатный", f"ap:free:{cid}")] if c["active"] else [],
             [("⬅️ К чату", f"ch:o:{cid}"), BACK_MENU],
@@ -214,10 +243,10 @@ async def cb_clear_chat_notes(cb: CallbackQuery) -> None:
         return await show(cb, "🧠 <b>Стереть заметки о людях этого чата?</b>\n\nБот забудет имена, увлечения и прочее, "
                               "что запомнил, и узнает людей заново: первая заметка через 20 сообщений человека. "
                               "Переписка, ранги, монеты и репутация останутся.",
-                          kb([[("Нет", f"ch:o:{cid}")], [("🧠 Да, стереть", f"ch:NZ:{cid}", "danger")]]))
+                          kb([[("Нет", f"ch:mo:{cid}")], [("🧠 Да, стереть", f"ch:NZ:{cid}", "danger")]]))
     n = await db.clear_notes(chat_id=cid)
     await cb.answer(f"Стёр заметки: {n}", show_alert=True)
-    await _card(cb, cid)
+    await _more(cb, cid)
 
 
 @router.callback_query(F.data.startswith("ch:rp:"))
@@ -238,8 +267,8 @@ async def cb_card_style(cb: CallbackQuery) -> None:
     chat = await db.get_chat(cid)
     nxt = (style_for(cid, chat["card_style"]) + 1) % len(STYLES)
     await db.update_chat(cid, card_style=nxt)
-    await cb.answer(f"🎨 {STYLES[nxt][0]}. Посмотреть: Итоги картинками")
-    await _card(cb, cid)
+    await cb.answer(f"🎨 {STYLES[nxt][0]}. Посмотреть: Итоги дня")
+    await _more(cb, cid)
 
 
 @router.callback_query(F.data.startswith("ch:gone:"))
@@ -263,7 +292,7 @@ async def cb_voice(cb: CallbackQuery) -> None:
     if chat:
         await db.update_chat(cid, voice=0 if chat["voice"] else 1)
         await cb.answer("🎙 Голос включён" if not chat["voice"] else "🎙 Голос выключен")
-    await _card(cb, cid)
+    await _more(cb, cid)
 
 
 @router.callback_query(F.data.startswith("ch:ads:"))
@@ -287,7 +316,11 @@ async def cb_approval(cb: CallbackQuery) -> None:
     bot = cb.bot
     if action == "ok":
         await approval.approve(bot, chat_id)
-        await cb.answer("✅ Разрешил")
+        if chat["trial_used"]:   # пробный уже был: второй раз не даём и без срока тоже, только бесплатный
+            await db.update_chat(chat_id, free=1)
+            await cb.answer("✅ Разрешил на 🆓 бесплатном: пробный уже был", show_alert=True)
+        else:
+            await cb.answer("✅ Разрешил")
     elif action == "rent":
         await approval.approve(bot, chat_id, rent_days=approval.RENT_DAYS, announce=not chat["approved"])
         chat = await db.get_chat(chat_id)
@@ -296,6 +329,8 @@ async def cb_approval(cb: CallbackQuery) -> None:
         await db.update_chat(chat_id, approved=1, pending_since=0, rent_until=0, trial=0, free=1)
         await cb.answer("🆓 Чат на бесплатном тарифе")
     elif action == "trial":
+        if chat["trial_used"]:
+            return await cb.answer("🎁 Пробный у этого чата уже был. Дай 🆓 бесплатный или аренду", show_alert=True)
         await approval.approve(bot, chat_id, rent_days=config.TRIAL_DAYS, announce=not chat["approved"], trial=True)
         await db.update_chat(chat_id, trial_used=1)
         chat = await db.get_chat(chat_id)
@@ -327,7 +362,7 @@ async def _tag_screen(target, cid: int) -> None:
                        "сообщения в этом чате. В других чатах ничего не меняется. Если бот и так отвечает этому "
                        "человеку, второй раз не тегает.\n\nID можно узнать в /admin → люди или у @userinfobot.",
                kb([[("🔕 Выключить", f"ch:tgoff:{cid}")] if c["tag_user"] else [],
-                   [("⬅️ К чату", f"ch:o:{cid}")]]))
+                   [("⬅️ Ещё", f"ch:mo:{cid}")]]))
 
 
 @router.callback_query(F.data.startswith("ch:tg:"))
