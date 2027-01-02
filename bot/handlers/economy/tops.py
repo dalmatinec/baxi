@@ -30,7 +30,7 @@ async def _race_on() -> bool:
 
 
 async def menu_rows() -> list:
-    keys = ["ranks", "rich", "marr", "rep", "quiz", "bank"] + (["race", "rec"] if await _race_on() else [])
+    keys = ["ranks", "rich", "marr", "rep", "quiz", "bank"] + (["race"] if await _race_on() else [])   # ⏱ рекорды убраны 02.01
     btns = [(f"{TITLES[k][0]} {TITLES[k][1]}", f"tp:{k}:c") for k in keys]
     return [btns[i:i + 2] for i in range(0, len(btns), 2)]
 
